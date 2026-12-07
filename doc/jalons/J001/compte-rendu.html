@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tache de sang nettoyable</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #5b6370; --line: #d8dde3; --soft: #f4f6f8;
+    --accent: #8f1d1d; --accent-soft: #f7e9e9;
+    --code-bg: #1e1f22; --code-ink: #e6e6e6; --code-muted: #9aa0a6; --code-key: #e8a96b; --code-tool: #7fb4ff;
+  }
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 10.2pt/1.45 "Segoe UI", "Noto Sans", Arial, sans-serif; }
+  h1 { font-size: 22pt; margin: 0 0 2mm; letter-spacing: -0.3px; }
+  .sub { color: var(--muted); margin: 0 0 6mm; font-size: 10pt; }
+  h2 { font-size: 14pt; margin: 7mm 0 3mm; display: flex; align-items: center; gap: 3mm; break-after: avoid; }
+  h2 .n { background: var(--accent); color: #fff; border-radius: 3px; padding: 0 2.4mm; font-size: 12pt; }
+  h3 { font-size: 11pt; margin: 5mm 0 2mm; break-after: avoid; }
+  p { margin: 0 0 2.4mm; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.6pt; background: var(--soft); border: 1px solid var(--line); border-radius: 3px; padding: 0 1mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; align-items: start; }
+  .two-6040 { display: grid; grid-template-columns: 58fr 42fr; gap: 5mm; align-items: start; }
+  figure { margin: 0 0 3mm; break-inside: avoid; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 3px; }
+  figcaption { color: var(--muted); font-size: 8.4pt; margin-top: 1.2mm; }
+  figcaption b { color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; font-size: 8.8pt; margin: 1mm 0 3mm; break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 1.3mm 2mm; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 600; }
+  .kv td:first-child { width: 28%; color: var(--muted); }
+  .prompt { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 2.5mm 3.5mm; margin: 2mm 0 3mm; break-inside: avoid; }
+  .prompt b { color: var(--accent); }
+  .strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; }
+  .strip figcaption { text-align: center; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3mm; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 2mm 0 3mm; }
+  .steps li { counter-increment: s; position: relative; padding: 1.2mm 0 1.2mm 9mm; border-bottom: 1px dashed var(--line); break-inside: avoid; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 1mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--accent); color: #fff; font-size: 8.5pt; text-align: center; line-height: 6mm; }
+  .page-break { break-before: page; }
+  /* Blocs « Claude Code » */
+  .cc { background: var(--code-bg); color: var(--code-ink); border-radius: 6px; margin: 3mm 0 4mm; overflow: hidden; break-inside: avoid; }
+  .cc-head { display: flex; justify-content: space-between; padding: 1.6mm 3.5mm; background: #2b2d31; color: var(--code-muted); font-size: 8.2pt; }
+  .cc-body { padding: 2.5mm 3.5mm 3mm; }
+  .cc code { background: #3a3d42; color: #e6e6e6; border-color: #4a4d52; }
+  .cc ul.msg { margin: 0 0 1.5mm; padding-left: 5mm; }
+  .who { font-size: 8.4pt; font-weight: 700; margin: 1.5mm 0 0.8mm; }
+  .who.me { color: #c9d1d9; } .who.cl { color: var(--code-key); }
+  .msg { font-size: 9pt; margin: 0 0 1.5mm; }
+  .msg.me { background: #2d3036; border-radius: 4px; padding: 1.8mm 2.5mm; }
+  .tool { background: #26282c; border: 1px solid #3a3d42; border-radius: 4px; margin: 1.5mm 0; }
+  .tool-name { color: var(--code-tool); font-size: 8pt; padding: 1mm 2.5mm; border-bottom: 1px solid #3a3d42; }
+  .tool-name span { color: var(--code-muted); }
+  pre { margin: 0; padding: 1.8mm 2.5mm; font: 7.6pt/1.42 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-word; color: var(--code-ink); }
+  pre .c { color: #8a929b; }
+  .res { color: #a5d6a7; border-top: 1px dashed #3a3d42; }
+  .note { font-size: 8.4pt; color: var(--muted); }
+  .bilan { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .box { border: 1px solid var(--line); border-radius: 4px; padding: 3mm; background: #fff; break-inside: avoid; }
+  .box h4 { margin: 0 0 1.5mm; font-size: 10pt; }
+  .box ul { margin: 0; padding-left: 4.5mm; }
+  .box li { margin-bottom: 1mm; }
+  .files { font-size: 8.4pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 2mm; margin-top: 4mm; }
+</style>
+</head>
+<body>
+
+<h1>Tache de sang nettoyable et animée</h1>
+<p class="sub">NETTOYEUR · simulation immersive à la première personne (Unreal Engine 5.7.4, C++ et Blueprints) · modélisation dans Blender 5.3 et intégration via les MCP Blender et Unreal, pilotés depuis Claude Code (un orchestrateur et des agents spécialisés)</p>
+
+<h2><span class="n">1</span> L'objet et son lien avec le GDD</h2>
+
+<div class="two-6040">
+  <figure>
+    <img src="captures/blender/09_effacement_progression_0.png" alt="Tache de sang dans Blender, espace Shading">
+    <figcaption>Blender, espace « Shading » : la flaque et ses 6 gouttes sur un sol d'aperçu, avec en dessous le graphe du matériau <code>MI_TacheSang</code> et son nœud <b>Progression</b>.</figcaption>
+  </figure>
+  <div>
+    <p><b>Le besoin dans le GDD.</b> Dans NETTOYEUR, le joueur arrive <i>après</i> un crime et doit faire disparaître les traces avant une inspection qui calcule un score de détection. Le GDD place le <b>sang statique</b> (« flaque sur carrelage », §5.3) dans les preuves de base. Il demande aussi un <b>nettoyage partiel</b> : « nettoyer partiellement une surface diminue l'intensité, sans nécessairement la mettre à zéro » (§5.5), plutôt qu'un simple interrupteur marche/arrêt.</p>
+    <p><b>La feature.</b> Avant ce jalon, la preuve nettoyable était un cube rouge. Il fallait 4 essuyages (touche E), mais rien ne changeait à l'écran avant sa disparition d'un coup. La tache de sang rend la <b>progression visible</b> : à chaque essuyage, elle <b>s'efface en 0,4 s</b>, des gouttes et des bords vers le cœur de la flaque. Au 4ᵉ essuyage, elle disparaît à la fin de l'animation.</p>
+  </div>
+</div>
+
+<table class="kv">
+  <tr><td>Dimensions</td><td>60 × 45 cm (flaque d'environ 51 × 37 cm et 6 gouttes satellites), 2,8 mm d'épaisseur au centre</td></tr>
+  <tr><td>Géométrie</td><td>1 488 triangles (budget « petit objet » : 2 000), 1 UV, 1 matériau, pivot au centre de la base</td></tr>
+  <tr><td>Textures (1024²)</td><td><code>T_TacheSang_BC</code> (couleur), <code>_ORM</code> (occlusion, rugosité, métal), <code>_Masque</code> (ordre d'effacement)</td></tr>
+  <tr><td>Matériau</td><td><code>M_TacheSang</code> (Masked) et son instance <code>MI_TacheSang</code>. Le paramètre <code>Progression</code> va de 0 (sale) à 1 (propre).</td></tr>
+  <tr><td>Blueprint</td><td><code>BP_TacheSang</code>, enfant de <code>BP_PreuveNettoyable</code> (profil d'interaction [Essuyer])</td></tr>
+  <tr><td>Code C++</td><td><code>APreuveNettoyable</code> anime le paramètre par un <i>Material Instance Dynamic</i></td></tr>
+  <tr><td>Dossiers</td><td><code>Art/</code> (.blend, .fbx, textures) et <code>Content/Nettoyeur/</code> (Props, Materiaux, Preuves), versionnés avec Git LFS</td></tr>
+</table>
+
+<div class="prompt"><b>Le prompt de départ</b>, tel qu'envoyé à Claude (l'orchestrateur) :<br>
+« Je veux qu'on s'occupe de ce jalon avec l'implémentation d'une tache de sang avec des animation pour la progression du nettoyage qui sera implémenter dans unreal comme objet essuiable »</div>
+
+<h3>Comment la tache s'intègre au gameplay</h3>
+<table>
+  <tr><th style="width:32%">Système du GDD / du projet</th><th>Rôle de la tache</th></tr>
+  <tr><td>Interactions par profil (<code>UInteractionProfileComponent</code>, décision D002)</td><td>La tache hérite du profil [Essuyer]. Le personnage n'a aucun code propre aux taches : il vérifie seulement que la cible visée autorise l'action.</td></tr>
+  <tr><td>Visée unique et prompt (<code>UInteractionComponent</code>, <code>UWidgetInteraction</code>, tâche T001)</td><td>Viser la tache affiche « E : Nettoyer » et la barre de progression. La collision de la tache ne bloque que le canal de visée : on peut marcher dessus.</td></tr>
+  <tr><td>Nettoyage progressif (<code>UComposantNettoyage</code>, +0,25 par essuyage)</td><td>L'<b>état</b> (<code>ProgressionNettoyage</code>) change tout de suite. L'<b>apparence</b> (le paramètre du matériau) le rejoint en 0,4 s. État et apparence restent séparés, comme le demande le GDD (§5.2).</td></tr>
+  <tr><td>Futur score de détection (gravité × intensité, §5.4)</td><td>La même valeur 0 → 1 servira d'intensité restante. Un nettoyage partiel laisse une tache plus petite, visible et mesurable.</td></tr>
+</table>
+
+<h2 class="page-break"><span class="n">2</span> Travail de l'objet : prompts et Blender</h2>
+<p><b>Méthode.</b> J'ai décrit la feature en langage naturel à Claude Code. Il travaille en <b>orchestrateur</b> :</p>
+<ul>
+  <li>il écrit la fiche de tâche (<code>doc/taches/J001-jalon-tache-de-sang.md</code>) ;</li>
+  <li>il découpe le travail ;</li>
+  <li>il confie chaque partie à un agent spécialisé : <code>blender-modelisation</code>, <code>gameplay-cpp</code>, <code>editeur-contenu</code>, <code>rendu</code> et <code>qa</code>.</li>
+</ul>
+<p>L'agent Blender a piloté mon Blender ouvert via le <b>MCP Blender</b> : <code>execute_blender_code</code> exécute du Python (<code>bpy</code>, <code>bmesh</code>) dans la scène, et <code>look</code> renvoie une image pour contrôler le résultat. L'objet est construit de façon procédurale, sans asset téléchargé ni génération 3D par IA. Pendant ce temps, l'agent C++ codait l'animation.</p>
+<p class="note">Les blocs sombres reproduisent la conversation. Les prompts sont cités mot pour mot. Les appels d'outils sont des extraits du code réellement exécuté, tirés du journal de la session (raccourcis aux lignes essentielles).</p>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · session orchestrateur</span><span>Capture 2.1 : la demande et le découpage</span></div>
+  <div class="cc-body">
+    <div class="who me">Moi</div>
+    <div class="msg me">Je veux qu'on s'occupe de ce jalon avec l'implémentation d'une tache de sang avec des animation pour la progression du nettoyage qui sera implémenter dans unreal comme objet essuiable</div>
+    <div class="who cl">Claude (orchestrateur)</div>
+    <div class="msg">Plan :</div>
+    <ul class="msg">
+      <li>créer la fiche J001 et la branche <code>tache/J001-tache-de-sang</code> ;</li>
+      <li><b>en parallèle</b> : la tache dans Blender (mesh, textures, masque d'effacement, aperçu animé) et l'animation en C++ ;</li>
+      <li>ensuite, l'import et le matériau dans Unreal par MCP, puis la QA et ce compte rendu.</li>
+    </ul>
+    <div class="tool"><div class="tool-name">Agent › blender-modelisation <span>· extrait du prompt envoyé</span></div>
+<pre>Livrables : SM_TacheSang.blend : flaque ~0,60 × 0,45 m + 4 à 8 gouttes satellites, épaisseur ≤ 3 mm,
+pivot centre de la base Z=0, ≤ 2 000 triangles, UV0 propre. T_TacheSang_Masque.png (niveaux de gris :
+gouttes et bords ≈ 0, cœur ≈ 1, avec bruit pour un bord d'effacement irrégulier). Matériau d'aperçu avec
+une valeur « Progression » animée 0 → 1 : pixel visible si Masque > Progression.</pre></div>
+    <div class="tool"><div class="tool-name">Agent › gameplay-cpp <span>· extrait du prompt envoyé</span></div>
+<pre>BeginPlay : créer un UMaterialInstanceDynamic sur MeshPreuve (slot 0) seulement si le matériau a ce paramètre.
+Essuyer() : l'état change immédiatement comme avant ; l'apparence rejoint la cible en douceur sur
+DureeAnimationEssuyage. Tick activé uniquement pendant l'animation.</pre></div>
+  </div>
+</div>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · agent blender-modelisation</span><span>Capture 2.2 : préparer la scène, construire la flaque</span></div>
+  <div class="cc-body">
+    <div class="tool"><div class="tool-name">MCP Blender › get_addon_status · get_scene_info</div>
+<pre class="res">Blender 5.3.0, add-on à jour, génération IA et bibliothèques désactivées ; scène par défaut</pre></div>
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· unités, cadence, fichier source</span></div>
+<pre>us.system = 'METRIC'; us.scale_length = 1.0; us.length_unit = 'METERS'   <span class="c"># 1 m Blender = 100 cm Unreal</span>
+sc.render.fps = 30; sc.frame_start = 1; sc.frame_end = 60
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, r"Art\Sources\Props\SM_TacheSang.blend"))</pre></div>
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· flaque en anneaux concentriques (bmesh)</span></div>
+<pre>def ajouter_forme(bm, f, N, rhos):
+    for rho in rhos:                                   <span class="c"># rho : 1 = bord, 0 = centre</span>
+        for i in range(N):
+            x, y = contour(f, 2*math.pi*i/N, rho)       <span class="c"># ellipse + ondulations = silhouette de flaque</span>
+            ring.append(bm.verts.new((x, y, hauteur(f, rho))))   <span class="c"># z = 0,5 mm + (H − 0,5 mm)·√(1 − rho²)</span>
+    ...  bm.faces.new((A[i], A[j], B[j], B[i]))              <span class="c"># quads entre deux anneaux, éventail au centre</span>
+ajouter_forme(bm, FLAQUE, 48, [1.0, 0.995, 0.97, 0.92, 0.84, 0.72, 0.56, 0.38, 0.18])</pre>
+<pre class="res">faces vers le bas: 0 · puis 6 gouttes (16 sommets, 4 anneaux) → 816 faces, 1 488 triangles, 0,60 × 0,45 × 0,0028 m</pre></div>
+  </div>
+</div>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · agent blender-modelisation</span><span>Capture 2.3 : UV, textures et masque d'effacement</span></div>
+  <div class="cc-body">
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· projection UV de dessus</span></div>
+<pre>uv = me.uv_layers.new(name="UVMap"); K = 0.62               <span class="c"># 62 cm de tache = toute la texture</span>
+for loop in me.loops:
+    co = me.vertices[loop.vertex_index].co
+    uv.data[loop.index].uv = (0.5 + co.x / K, 0.5 + co.y / K)</pre></div>
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· script de textures (numpy), gardé dans le .blend</span></div>
+<pre><span class="c"># --- Masque d'effacement : 0 = s'efface en premier, 1 = en dernier ---</span>
+base   = np.clip(1.0 - rF * rF, 0, 1)    <span class="c"># 1 − rho² : la surface restante ≈ 1 − Progression</span>
+bruite = np.clip(base + 0.45 * (n1 - 0.5) * np.sin(np.pi * base), 0, 1)   <span class="c"># bord irrégulier</span>
+masqueF = 0.02 + 0.97 * bruite           <span class="c"># flaque : 0,02 au bord → 0,99 au cœur</span>
+masqueG = 0.02 + 0.10 * lisse(0.0, 0.7, tG) * (0.7 + 0.6 * n2)   <span class="c"># gouttes : parties dès le 1er essuyage</span></pre>
+<pre class="res">3 PNG 1024² écrits. Corrigé deux fois après contrôle visuel avec look : BC trop sombre, puis masque qui
+effaçait 50 % dès le premier quart (passé en 1 − rho²). Mesure finale : il reste 74 % / 50 % / 23 % / 3 %
+de la flaque à Progression 0,25 / 0,5 / 0,75 / 0,95.</pre></div>
+  </div>
+</div>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · agent blender-modelisation</span><span>Capture 2.4 : matériau d'aperçu, animation et export</span></div>
+  <div class="cc-body">
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· graphe MI_TacheSang</span></div>
+<pre>gt = N.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'    <span class="c"># Visible = Masque > Progression → Alpha</span>
+sub = N.new('ShaderNodeMath'); sub.operation = 'SUBTRACT'       <span class="c"># écart = Masque − Progression</span>
+mr = N.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'   <span class="c"># bande de bord, largeur 0,04</span>
+mixc.blend_type = 'MULTIPLY'; mixc.inputs[7].default_value = (0.35, 0.3, 0.3, 1)   <span class="c"># bande plus sombre</span>
+mixr.inputs[3].default_value = 0.85                                 <span class="c"># bande plus mate (sang étalé)</span></pre></div>
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· images clés de Progression</span></div>
+<pre>prefs.keyframe_new_interpolation_type = 'LINEAR'                    <span class="c"># Bézier donnait 0,156 au lieu de 0,25</span>
+val.outputs[0].default_value = 0.0; val.outputs[0].keyframe_insert("default_value", frame=1)
+val.outputs[0].default_value = 1.0; val.outputs[0].keyframe_insert("default_value", frame=60)</pre></div>
+    <div class="tool"><div class="tool-name">MCP Blender › execute_blender_code <span>· préréglage Nettoyeur_SM, export FBX, réimport de contrôle</span></div>
+<pre>bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+r = bpy.ops.export_scene.fbx(filepath=out, **kw)    <span class="c"># sélection seule, −Y avant, Z haut, échelle d'unité FBX</span></pre>
+<pre class="res">FBX 52 Ko. Réimporté dans une scène temporaire : 1 objet, 0,600 × 0,450 × 0,0028 m, 1 488 triangles, 1 UV, 1 matériau</pre></div>
+  </div>
+</div>
+
+<h3 class="page-break">Captures Blender</h3>
+<div class="grid2">
+  <figure><img src="captures/blender/01_forme_de_base_flaque.png"><figcaption><b>Capture 2.5.</b> Forme de base : la flaque en 9 anneaux concentriques (filaire), bombée au centre.</figcaption></figure>
+  <figure><img src="captures/blender/02_gouttes_satellites.png"><figcaption><b>Capture 2.6.</b> Ajout des 6 gouttes satellites, jointes à la flaque dans un seul objet <code>SM_TacheSang</code>.</figcaption></figure>
+  <figure><img src="captures/blender/03_vue_dessus_dimensions_panneauN.png"><figcaption><b>Capture 2.7.</b> Vue de dessus, panneau N : dimensions 0,6 × 0,45 × 0,0028 m, rotation 0, échelle 1.</figcaption></figure>
+  <figure><img src="captures/blender/04_UV_projection_vue_de_dessus.png"><figcaption><b>Capture 2.8.</b> Espace « Édition d'UV » : projection depuis la vue de dessus, sans déformation ni chevauchement.</figcaption></figure>
+</div>
+<div class="grid3">
+  <figure><img src="captures/blender/05_texture_T_TacheSang_BC.png"><figcaption><b>2.9.</b> <code>T_TacheSang_BC</code> : rouge très sombre au cœur, plus bruni au bord (sang qui sèche).</figcaption></figure>
+  <figure><img src="captures/blender/06_texture_T_TacheSang_ORM.png"><figcaption><b>2.10.</b> <code>T_TacheSang_ORM</code> : rugosité 0,18 au cœur humide, 0,55 au bord séché.</figcaption></figure>
+  <figure><img src="captures/blender/07_texture_T_TacheSang_Masque.png"><figcaption><b>2.11.</b> <code>T_TacheSang_Masque</code> : sombre = s'efface en premier, clair = en dernier.</figcaption></figure>
+</div>
+<figure><img src="captures/blender/08_materiau_MI_TacheSang_noeuds.png"><figcaption><b>Capture 2.12.</b> Le graphe du matériau d'aperçu <code>MI_TacheSang</code>. Un nœud « Supérieur à » compare le masque à <b>Progression</b> et alimente l'Alpha. Deux « Plage de valeurs » créent la bande de bord, plus sombre et plus mate. C'est cette logique qui sera recopiée dans Unreal.</figcaption></figure>
+
+<h3>L'animation de l'effacement dans Blender (Progression animée de l'image 1 à l'image 60)</h3>
+<div class="strip">
+  <figure><img src="captures/blender/09_effacement_progression_0.png"><figcaption>0</figcaption></figure>
+  <figure><img src="captures/blender/10_effacement_progression_025.png"><figcaption>0,25</figcaption></figure>
+  <figure><img src="captures/blender/11_effacement_progression_050.png"><figcaption>0,5</figcaption></figure>
+  <figure><img src="captures/blender/12_effacement_progression_075.png"><figcaption>0,75</figcaption></figure>
+  <figure><img src="captures/blender/13_effacement_progression_100.png"><figcaption>1</figcaption></figure>
+</div>
+<p class="note"><b>Captures 2.13 à 2.17.</b> Les gouttes partent d'abord, puis la flaque se rétracte de façon irrégulière vers son cœur. À 1, il ne reste rien.</p>
+<div class="grid3">
+  <figure><img src="captures/blender/14_statistiques_triangles_orientation_faces.png"><figcaption><b>2.18.</b> Statistiques (1 488 triangles) et orientation des faces : aucune face inversée.</figcaption></figure>
+  <figure><img src="captures/blender/15_export_FBX_Nettoyeur_SM.png"><figcaption><b>2.19.</b> Export FBX avec le préréglage <code>Nettoyeur_SM</code> : objets sélectionnés, −Y avant, Z haut.</figcaption></figure>
+  <figure><img src="captures/blender/16_export_FBX_transformation_et_animation.png"><figcaption><b>2.20.</b> Suite de la fenêtre d'export : pas d'animation exportée, car le mesh est statique.</figcaption></figure>
+</div>
+
+<h2 class="page-break"><span class="n">3</span> Intégration dans NETTOYEUR avec le MCP d'Unreal Engine</h2>
+<p>L'éditeur Unreal était ouvert avec le plugin EngineWire (MCP Unreal). Toute l'intégration a été faite depuis la conversation par deux agents, l'un après l'autre (un seul agent à la fois dans l'éditeur) :</p>
+<ul>
+  <li><code>editeur-contenu</code> : import, Blueprint et placement ;</li>
+  <li><code>rendu</code> : matériau, tests et captures en jeu.</li>
+</ul>
+<p>Ils ont utilisé les outils <code>ue_status</code>, <code>ue_python</code>, <code>ue_create_blueprint</code>, <code>ue_spawn_actor</code>, <code>ue_set_camera</code>, <code>ue_screenshot</code> et <code>ue_play</code>. Je n'ai fait aucun clic manuel pour l'import, le matériau ou le Blueprint. Chaque action est retraduite en clics dans les journaux des agents, pour pouvoir la refaire à la main.</p>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · session orchestrateur</span><span>Capture 3.1 : lancement de l'intégration</span></div>
+  <div class="cc-body">
+    <div class="who me">Moi</div>
+    <div class="msg me">C'est ouvert, tu peux y aller et prend le format le plus pratique pour toi pour le rendu.</div>
+    <div class="tool"><div class="tool-name">Agent › editeur-contenu <span>· extrait du prompt envoyé</span></div>
+<pre>Importer Art/Export/Props/SM_TacheSang.fbx → Content/Nettoyeur/Props/ (Generate Missing Collision, pas de
+matériaux ni textures importés, Nanite non). Vérifier taille (~60 × 45 × 0,28 cm). Si la collision simple est
+trop fine pour la visée, la remplacer par une boîte de quelques cm. Créer BP_TacheSang, enfant de
+BP_PreuveNettoyable. Placer 2 instances au sol, 1 mm au-dessus du sol (z-fighting). Captures numérotées.</pre></div>
+  </div>
+</div>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · agent editeur-contenu</span><span>Capture 3.2 : import, Blueprint, placement</span></div>
+  <div class="cc-body">
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· import Interchange du FBX</span></div>
+<pre>pipeline : build_nanite=False, collision=True, fallback_collision_type=BOX, combine_static_meshes=True,
+           import_materials=False, import_textures=False, import_animations=False  → /Game/Nettoyeur/Props/</pre>
+<pre class="res">SM_TacheSang : 60,0 × 45,0 × 0,28 cm · 1 488 triangles · 1 boîte de collision</pre></div>
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· import des 3 textures et réglages</span></div>
+<pre class="res">T_TacheSang_BC : sRGB · T_TacheSang_ORM : sRGB décoché, compression Masks · T_TacheSang_Masque : sRGB décoché, Grayscale</pre></div>
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_create_blueprint · ue_python</div>
+<pre>BP_TacheSang, parent /Game/Nettoyeur/Preuves/BP_PreuveNettoyable
+MeshPreuve : static_mesh = SM_TacheSang, échelle 1, set_collision_enabled(QUERY_ONLY),
+             tout en Ignore sauf Visibility = Block, cast_shadow = False → compile_blueprint</pre></div>
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· test de visée : 93 sphere_trace_single (rayon 10, Visibility, 300 cm)</span></div>
+<pre class="res">boîte générée de 0,28 cm : 87/93 visées touchent → boîte remplacée par 60 × 45 × 2 cm : 93/93</pre></div>
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_spawn_actor ×2</div>
+<pre class="res">BP_TacheSang_1 (150, 0, 210,1) · BP_TacheSang_2 (−60, −150, 210,1, lacet 35°) : sol à Z = 210, taches 1 mm au-dessus</pre></div>
+  </div>
+</div>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · agent rendu</span><span>Capture 3.3 : matériau, instance, surcharge du Blueprint</span></div>
+  <div class="cc-body">
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· M_TacheSang (Masked), 23 nœuds créés par MaterialEditingLibrary</span></div>
+<pre><span class="c"># Effacement : écart = Masque − Progression ; Opacity Mask = saturate(écart × 1000), Clip 0,5</span>
+sub = n(E.MaterialExpressionSubtract, -1000, 500)
+MEL.connect_material_expressions(msk, 'R', sub, 'A')
+MEL.connect_material_expressions(prog, '', sub, 'B')
+mulO = n(E.MaterialExpressionMultiply, -700, 650); mulO.set_editor_property('const_b', 1000.0)
+satO = n(E.MaterialExpressionSaturate, -500, 650); MEL.connect_material_property(satO, '', P.MP_OPACITY_MASK)</pre>
+<pre class="res">1ʳᵉ compilation en échec : Sampler Type du masque (Grayscale → Linear Grayscale). Corrigé, compilation sans avertissement.</pre></div>
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· instance et slot 0 du Blueprint</span></div>
+<pre>c = unreal.find_object(None, '/Game/Nettoyeur/Preuves/BP_TacheSang.Default__BP_TacheSang_C:MeshPreuve')
+c.modify(); c.set_editor_property('override_materials', [mi])     <span class="c"># MI_TacheSang sur l'élément 0</span>
+unreal.BlueprintEditorLibrary.compile_blueprint(bp); unreal.EditorAssetLibrary.save_loaded_asset(bp)</pre></div>
+  </div>
+</div>
+
+<div class="cc">
+  <div class="cc-head"><span>Claude Code · agent rendu</span><span>Capture 3.4 : vérifier l'animation en jeu</span></div>
+  <div class="cc-body">
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· mesure image par image après un essuyage</span></div>
+<pre>def cb(dt):
+    t = unreal.GameplayStatics.get_time_seconds(w) - t0
+    unreal.J001_LOG.append((round(t, 3), round(mid.get_scalar_parameter_value('Progression'), 3),
+                            a.get_editor_property('hidden'), str(c.get_collision_enabled())))
+unreal.J001_H = unreal.register_slate_post_tick_callback(cb)
+a.call_method('Essuyer')</pre>
+<pre class="res">2ᵉ essuyage : 0,25 → 0,5 en 0,41 s, puis Tick éteint · 4ᵉ : 1,0 atteint à 0,42 s, puis acteur masqué et collision coupée</pre></div>
+    <div class="tool"><div class="tool-name">MCP Unreal › ue_python <span>· en Play (PIE) : editor_request_begin_play, visée réelle, 4 × TenterNettoyage()</span></div>
+<pre class="res">GetCurrentFocus = BP_TacheSang_1 · prompt « E : Nettoyer » · barre +¼ et fondu ~0,4 s à chaque appel · tache disparue au 4ᵉ</pre></div>
+  </div>
+</div>
+
+<ol class="steps">
+  <li><b>Import</b> du FBX (Interchange) et des 3 textures, avec les réglages du pipeline : sRGB seulement pour la couleur, compression Masks et Grayscale pour les données.</li>
+  <li><b>Collision</b> : boîte simple de 2 cm de haut, testée avec 93 visées simulées. Elle ne bloque que le canal Visibility : le joueur et les objets passent dessus.</li>
+  <li><b>Blueprint</b> <code>BP_TacheSang</code>, enfant de la preuve nettoyable : il garde le profil [Essuyer], le +25 % par essuyage et le prompt.</li>
+  <li><b>Matériau</b> <code>M_TacheSang</code> (Masked) qui reproduit la logique Blender, et son instance <code>MI_TacheSang</code> réglable sans recompiler.</li>
+  <li><b>Placement</b> de 2 taches dans <code>Lvl_FirstPerson</code>, et <b>test</b> en Simulate puis en Play : mesure du fondu de 0,4 s et disparition à la fin.</li>
+</ol>
+
+<h3 class="page-break">Captures Unreal : import et Blueprint</h3>
+<div class="grid2">
+  <figure><img src="captures/unreal/01_content_browser_import_SM_TacheSang.png"><figcaption><b>Capture 3.5.</b> Content Browser : <code>SM_TacheSang</code> importé dans <code>Nettoyeur/Props</code>.</figcaption></figure>
+  <figure><img src="captures/unreal/03_static_mesh_editor_SM_TacheSang_stats_collision.png"><figcaption><b>Capture 3.6.</b> Éditeur de Static Mesh : 1 488 triangles, collision affichée, Nanite désactivé.</figcaption></figure>
+  <figure><img src="captures/unreal/06_texture_T_TacheSang_Masque_Grayscale_sans_sRGB.png"><figcaption><b>Capture 3.7.</b> Le masque d'effacement dans Unreal : sRGB décoché, compression Grayscale.</figcaption></figure>
+  <figure><img src="captures/unreal/07_BP_TacheSang_composants_details.png"><figcaption><b>Capture 3.8.</b> <code>BP_TacheSang</code> : composant <code>MeshPreuve</code> = <code>SM_TacheSang</code>, collision personnalisée (Visibility uniquement).</figcaption></figure>
+  <figure><img src="captures/unreal/08_niveau_taches_placees_organiseur_details.png"><figcaption><b>Capture 3.9.</b> Les deux taches placées dans <code>Lvl_FirstPerson</code> (Outliner et Details).</figcaption></figure>
+  <figure><img src="captures/unreal/10_niveau_collision_simple_boite_2cm.png"><figcaption><b>Capture 3.10.</b> La boîte de collision de 2 cm qui rend la tache visable.</figcaption></figure>
+</div>
+
+<h3 class="page-break">Captures Unreal : matériau et progression</h3>
+<figure><img src="captures/unreal/11_M_TacheSang_graphe_materiau.png"><figcaption><b>Capture 3.11.</b> Le graphe de <code>M_TacheSang</code>, créé entièrement par <code>ue_python</code> : Masque − Progression → Opacity Mask, bande de bord par smoothstep, puis assombrissement et rugosité dans la bande.</figcaption></figure>
+<div class="grid2">
+  <figure><img src="captures/unreal/12_MI_TacheSang_parametres.png"><figcaption><b>Capture 3.12.</b> <code>MI_TacheSang</code> et ses paramètres : Progression, largeur de la bande, teinte…</figcaption></figure>
+  <figure><img src="captures/unreal/13_BP_TacheSang_materiau_element0_MI_TacheSang.png"><figcaption><b>Capture 3.13.</b> Dans le Blueprint, l'élément 0 du mesh utilise <code>MI_TacheSang</code>.</figcaption></figure>
+</div>
+<div class="strip">
+  <figure><img src="captures/unreal/14_niveau_progression_000.png"><figcaption>0 %</figcaption></figure>
+  <figure><img src="captures/unreal/15_niveau_progression_025.png"><figcaption>25 %</figcaption></figure>
+  <figure><img src="captures/unreal/16_niveau_progression_050.png"><figcaption>50 %</figcaption></figure>
+  <figure><img src="captures/unreal/17_niveau_progression_075.png"><figcaption>75 %</figcaption></figure>
+  <figure><img src="captures/unreal/18_niveau_progression_100.png"><figcaption>100 %</figcaption></figure>
+</div>
+<p class="note"><b>Captures 3.14 à 3.18.</b> Le paramètre Progression réglé par MCP de 0 à 1 dans le niveau : même effacement que dans Blender. La teinte orange vient d'une lumière de test de la scène.</p>
+
+<h3>Captures Unreal : en jeu (Play)</h3>
+<div class="grid2">
+  <figure><img src="captures/unreal/23_pie_visee_prompt_E_Nettoyer.png"><figcaption><b>Capture 3.19.</b> En jeu, viser la tache affiche « E : Nettoyer » et la barre de progression.</figcaption></figure>
+  <figure><img src="captures/unreal/20_simulate_essuyage_3_pendant_le_fondu.png"><figcaption><b>Capture 3.20.</b> Pendant le fondu du 3ᵉ essuyage : le front d'effacement avance vers le cœur.</figcaption></figure>
+  <figure><img src="captures/unreal/25_pie_apres_E_2_sur_4.png"><figcaption><b>Capture 3.21.</b> Après 2 essuyages sur 4 : barre à moitié, flaque réduite et gouttes disparues.</figcaption></figure>
+  <figure><img src="captures/unreal/27_pie_apres_E_4_sur_4_tache_disparue.png"><figcaption><b>Capture 3.22.</b> Après le 4ᵉ essuyage : la tache a disparu à la fin du fondu et la visée passe au sol.</figcaption></figure>
+</div>
+
+<h2 class="page-break">Bilan</h2>
+<div class="bilan">
+  <div class="box"><h4>Ce qui a bien marché</h4>
+    <ul>
+      <li>Tout le pipeline (Blender → FBX → import Unreal → matériau → Blueprint → placement → test en jeu) a été piloté depuis la conversation, avec un contrôle visuel (<code>look</code>, captures) à chaque étape.</li>
+      <li>L'échelle (1 m = 100 cm) et le pivot étaient justes du premier coup : la tache mesure 60 × 45 cm dans Unreal comme dans Blender.</li>
+      <li>La même logique de matériau (Masque &gt; Progression, bande de bord) a été prototypée dans Blender, puis recopiée telle quelle dans Unreal.</li>
+      <li>Le travail Blender et le C++ ont avancé <b>en parallèle</b>. L'intégration Unreal est restée en série (un seul agent dans l'éditeur).</li>
+      <li>Le cube de test garde exactement l'ancien comportement : le C++ ne crée de matériau dynamique que si le matériau a le paramètre.</li>
+    </ul>
+  </div>
+  <div class="box"><h4>Limites rencontrées et solutions</h4>
+    <ul>
+      <li><b>Collision trop fine</b> (0,28 cm) : 6 visées sur 93 ratées → remplacée par une boîte de 2 cm (93/93).</li>
+      <li><b>Sampler Type du masque</b> refusé à la 1ʳᵉ compilation du matériau → passé en <i>Linear Grayscale</i>.</li>
+      <li><b>Captures</b> : les captures du MCP (Blender et Unreal) peuvent être périmées ou échouer quand la fenêtre est en arrière-plan. Solution : forcer le redessin, ou passer la fenêtre au premier plan et la capturer par l'API Windows, puis vérifier chaque image.</li>
+      <li><code>ue_stop_play</code> échoue en 5.7 → arrêt du Play par <code>editor_request_end_play</code>.</li>
+      <li>Blender s'est fermé pendant une interruption de session : le travail a été récupéré depuis la sauvegarde automatique, sans perte.</li>
+    </ul>
+  </div>
+</div>
+<div class="box" style="margin-top:4mm"><h4>Reste à faire</h4>
+  <ul>
+    <li>« Mission terminée » s'affiche dès la première preuve nettoyée. C'est une dette connue, prévue dans les tâches T003 et T004 (registre des preuves et score).</li>
+    <li>La bande de bord est peu visible sous la lumière orange de test. Elle est à réévaluer sous un éclairage neutre (paramètres <code>LargeurBande</code> et <code>AssombrissementBande</code> de l'instance).</li>
+    <li>Brancher l'intensité restante sur le futur score de détection (GDD §5.4).</li>
+  </ul>
+</div>
+
+<p class="files"><b>Fichiers :</b>
+<code>Art/Sources/Props/SM_TacheSang.blend</code> · <code>Art/Export/Props/SM_TacheSang.fbx</code> · <code>Art/Textures/T_TacheSang_{BC,ORM,Masque}.png</code> ·
+<code>Content/Nettoyeur/Props/SM_TacheSang</code> · <code>Content/Nettoyeur/Materiaux/{M_TacheSang, MI_TacheSang, T_TacheSang_*}</code> · <code>Content/Nettoyeur/Preuves/BP_TacheSang</code> ·
+<code>Source/Nettoyeur/PreuveNettoyable.h/.cpp</code> · fiche <code>doc/taches/J001-jalon-tache-de-sang.md</code> et journaux des agents dans <code>doc/agents/</code> · branche <code>tache/J001-tache-de-sang</code>.</p>
+
+</body>
+</html>

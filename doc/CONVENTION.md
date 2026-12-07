@@ -1,6 +1,6 @@
 # Convention de documentation — obligatoire pour tous les agents
 
-Le but : que le développeur puisse **refaire seul** tout ce qu'un agent a fait, et **comprendre** pourquoi. La documentation est un support d'apprentissage d'Unreal Engine et du C++.
+Le but : que le développeur puisse **refaire seul** tout ce qu'un agent a fait, et **comprendre** pourquoi. La documentation est un support d'apprentissage d'Unreal Engine, du C++ et de Blender.
 
 ## 1. Ce qui doit être documenté — tout
 
@@ -11,7 +11,9 @@ Le but : que le développeur puisse **refaire seul** tout ce qu'un agent a fait,
 | Code C++ | Comment c'est implémenté, fichier par fichier ; les principes et morceaux de code **pas encore expliqués** |
 | Configuration (`.Build.cs`, `.ini`, `.uproject`, Project Settings, plugins) | Où, valeur avant → après, pourquoi |
 | Action dans l'éditeur Unreal | Étapes **à la manière d'un humain** : panneau, menu, clic, nœud, paramètre, connexion |
-| Action réalisée par script / MCP (EngineWire, Python) | **Retraduite en équivalent manuel.** On écrit les clics, jamais « j'ai lancé un script » |
+| Action dans Blender | Étapes **à la manière d'un humain** : mode (Object/Edit/Pose), menu, raccourci, outil, modificateur et ses valeurs, onglet du panneau Propriétés |
+| Export (Blender → FBX) et import (FBX → Unreal) | Fichier source, fichier produit, **chaque option** de la fenêtre d'export ou d'import qui diffère de la valeur par défaut, écarts par rapport à `doc/art/pipeline.md` |
+| Action réalisée par script / MCP (EngineWire, MCP Blender, Python) | **Retraduite en équivalent manuel.** On écrit les clics et raccourcis, jamais « j'ai lancé un script » |
 | Compilation | Méthode (Build.bat / Live Coding), résultat, erreurs et leur correction |
 | Test | Procédure exacte, résultat attendu, résultat obtenu |
 | Git | Branche, commits (message) |
@@ -33,6 +35,19 @@ Le but : que le développeur puisse **refaire seul** tout ce qu'un agent a fait,
 > 4. Nomme l'asset `BP_TacheSang`, puis double-clique dessus pour l'ouvrir.
 > 5. Bouton **Class Defaults** en haut → panneau **Details** → catégorie **Preuve** → `Gravite` = **2**.
 > 6. **Compile** puis **Save**.
+
+### Blender — à éviter
+> J'ai exécuté un script `bpy` qui a créé le seau et ajouté un Bevel.
+
+### Blender — attendu
+> 1. Dans le **viewport 3D**, en **Object Mode**, `Maj+A` → **Mesh** → **Cylinder**.
+> 2. Dans le panneau **Ajuster la dernière opération** (en bas à gauche) : Vertices = **24**, Radius = **0,15 m**, Depth = **0,30 m**.
+> 3. `Tab` pour passer en **Edit Mode**, `3` pour la sélection par faces, clique la face du haut, `X` → **Faces** pour l'ouvrir.
+> 4. `Tab` pour revenir en Object Mode. Panneau **Propriétés** → onglet **Modificateurs** (clé à molette) → **Ajouter un modificateur** → **Générer** → **Bevel** : Amount = **0,005 m**, Segments = **2**.
+> 5. `Ctrl+A` → **Toutes les transformations** pour appliquer échelle et rotation (exigé par le pipeline).
+> 6. `Ctrl+S` pour sauvegarder `Art/Sources/Props/SM_Seau.blend`.
+
+Pour Blender, nommer les éléments comme dans l'interface en **français** si Blender est en français, sinon en anglais, avec l'autre langue entre parenthèses quand c'est utile. Toujours donner le raccourci clavier **et** le chemin par menu.
 
 ## 3. La règle « pas encore expliqué »
 
@@ -71,9 +86,14 @@ Extraits de code commentés quand c'est utile.
 ### 3. Configuration
 - `<fichier ou réglage>` : avant → après — raison.
 
-### 4. Étapes dans l'éditeur
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
 1. ...
 2. ...
+
+### 4 bis. Export / import (tâches art)
+- Source → produit (ex. `Art/Sources/Props/SM_Seau.blend` → `Art/Export/Props/SM_Seau.fbx` → `Content/Nettoyeur/Props/SM_Seau`).
+- Options qui diffèrent de `doc/art/pipeline.md` (« Aucune » si le pipeline a été suivi tel quel).
+- Mesures de contrôle : dimensions réelles, nombre de triangles, nombre de matériaux, avertissements d'import.
 
 ### 5. Compilation et tests
 - Compilation : méthode → résultat (erreurs rencontrées → correction).
