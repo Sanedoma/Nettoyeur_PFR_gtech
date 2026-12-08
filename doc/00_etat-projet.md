@@ -64,32 +64,19 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-Aucune : description du déroulement d'une mission soumise au développeur avant T004 / T002 (lancer visé). Demande du 2026-12-08 : l'état de la mission s'affiche sur un **tableau dans le van** (T005).
+**T004** — Brancher le nettoyage sur les preuves (branche `tache/T004-nettoyage-preuves`, depuis T003).
 
-## Feuille de route de la Version A (D012)
-| Tâche | Titre | Ce que ça apporte à la boucle |
-|---|---|---|
-| T002 | Lancer un objet | Manipulation physique complète (en pause) |
-| T003 | Preuves + registre + score | Le cœur : chaque preuve compte, le score existe |
-| T004 | Nettoyage → intensité | Nettoyer fait baisser le score |
-| T005 | Inspection, résultat, recommencer | **Boucle fermée** : début → fin → rejouer |
-| T006 | Objet déplacé | 2ᵉ famille : remettre en place |
-| T007 | Corps proxy + contenant | 3ᵉ famille : cacher au lieu de nettoyer |
-| T008 | Accroupissement | Dernier point de déplacement de la Version A |
-| T009 | Niveau de la première mission | Partie jouable de bout en bout |
+## Feuille de route
+Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020), vision validée dans `doc/design/deroulement-mission.md`.
 
 ## Backlog
-| Tâche | Titre | Agent | Statut |
-|---|---|---|---|
-| T000 | Vérifier la config éditeur + documenter l'existant | editeur-contenu, gameplay-cpp | ✅ Terminé (2026-11-12) |
-| T001 | Unifier la visée et faire passer le nettoyage par le profil | gameplay-cpp | ✅ Terminé (2026-11-16) |
-| T002 | Ajouter le lancer d'objet | gameplay-cpp + editeur-contenu | ⏸️ Lancer fonctionnel ; extension « lancer visé » (trajectoire + molette) à faire après T003 |
-| J001 | Jalon tache de sang animée | tous | ✅ QA, en attente du développeur |
-| T003 | Composant de preuve + registre + score en debug | gameplay-cpp | ✅ Validé (2026-12-08), merge après T002 et J001 |
-| T004 | Brancher le nettoyage sur l'intensité des preuves | gameplay-cpp + editeur-contenu | À faire |
-| T005 | Fin de mission : inspection, résultat, recommencer | gameplay-cpp + editeur-contenu | À faire |
-| T006 | Preuve « objet déplacé » | gameplay-cpp + editeur-contenu | À faire |
-| T007 | Proxy du corps et contenant | gameplay-cpp + editeur-contenu | À faire |
-| T008 | Accroupissement | gameplay-cpp + editeur-contenu | À faire |
-| T009 | Niveau de la première mission | editeur-contenu + qa | À faire |
-| A001–A003 | Pipeline (seau), charte, blockout appartement | piste art | À faire |
+| Tâche | Titre | Statut |
+|---|---|---|
+| T000 | Vérifier la config éditeur + documenter l'existant | ✅ Terminé (2026-11-12) |
+| T001 | Unifier la visée, nettoyage par profil, prompt par interaction | ✅ Terminé, mergé (2026-11-16) |
+| T002 | Lancer un objet (+ suite : lancer visé) | ⏸️ Lancer fonctionnel ; suite « lancer visé » à faire |
+| J001 | Jalon tache de sang animée | ✅ QA, en attente du développeur |
+| T003 | Preuves + registre + score | ✅ Validé (2026-12-08), non mergé (D011) |
+| T004 | Nettoyage → preuves | En cours |
+| T005–T020 | Voir `doc/feuille-de-route.md` | À faire |
+| A001–A003 | Piste art | À faire |

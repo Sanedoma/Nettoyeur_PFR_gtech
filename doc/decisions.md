@@ -62,3 +62,7 @@
 ## D014 — Une preuve détruite reste dans le total du score — 2026-12-08
 **Décision (validée par le développeur) :** quand l'acteur d'une preuve est détruit, sa gravité reste dans le total maximal ; elle compte 0 au numérateur (retirée de la scène). Seule une preuve **Invalide** sort du total (D013). Implémenté en T004.
 **Raison :** sinon détruire une preuve déjà nettoyée fait monter le score (QA T003 : 38,9 % → 50 %) ; GDD §5.5 « total calculé à partir des traces attendues dans la mission ».
+
+## D015 — Vision de mission validée et feuille de route « code complet » — 2026-12-08
+**Décision (développeur) :** le déroulement d'une mission est celui de `doc/design/deroulement-mission.md` (QG = menu et boutique ; outils dans le van, gérés en mission ; tableau du van avec preuves découvertes, sans score ; van conduisible pouvant contenir des preuves ; action proposée seulement avec l'outil adéquat ; corps caché / enterré / embarqué ; fin de chrono → rester caché ou fuir sans être vu ; police au retour avec jauge de méfiance ; options offensives non létales ; rapport au QG ; missions express plus tard). L'objectif est de terminer **tout le code de la boucle** avant l'art, les VFX, le son et l'optimisation. La feuille de route `doc/feuille-de-route.md` (T004–T020) **remplace D012** ; les fiches T005–T009 de D012 sont supprimées (jamais commencées). Le GDD reçoit un §4.6.
+**Raison :** demande du développeur du 2026-12-08.
