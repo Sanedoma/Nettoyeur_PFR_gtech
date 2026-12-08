@@ -4,6 +4,225 @@
 
 ---
 
+## T003 — Composant de preuve, registre global et score de détection — 2026-12-08
+
+**Objectif :** chaque preuve porte ses données (type, nom, gravité, intensité, état) dans un composant ; un registre unique par monde les rassemble et recalcule le **score de détection** (0 à 100 %) à chaque changement. Des commandes console permettent de tester le tout en Play sans le nettoyage (branché en T004).
+**Étape du GDD :** §11 étapes 4 et 5 ; §5.1 à §5.5 ; §10.2 (`UEvidenceComponent`, `UEvidenceSubsystem`) ; §10.5 (le composant notifie, le Subsystem calcule).
+**Branche :** `tache/T003-preuves-score` (créée depuis `tache/J001-tache-de-sang`, décision D011).
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Evidence/EvidenceTypes.h` — **créé** — les deux enums `EEvidenceType` (Sang, Empreinte, ObjetDeplace, Corps, Ouverture) et `EEvidenceState` (Active, Neutralisee, Masquee, Invalide). Fichier à part pour que le composant, le registre et plus tard l'inspection partagent les mêmes listes sans s'inclure les uns les autres.
+- `Source/Nettoyeur/Evidence/EvidenceComponent.h` / `.cpp` — **créés** — `UEvidenceComponent` : les données d'**une** preuve, son enregistrement auprès du registre, et les fonctions qui la modifient.
+- `Source/Nettoyeur/Evidence/EvidenceSubsystem.h` / `.cpp` — **créés** — `UEvidenceSubsystem` : le registre de toutes les preuves du monde, le calcul du score, l'affichage de debug, la catégorie de log `LogPreuves` et les six commandes console `Nettoyeur.*`.
+- `doc/taches/T003-preuves-et-score.md` — modifié : statut « Prêt pour QA », section « À vérifier par qa ».
+- `doc/notions.md` — modifié : 7 notions ajoutées, ligne `TArray` complétée.
+- **Non modifiés** (volontairement) : `PreuveNettoyable.*` et `ComposantNettoyage.*` (branchés en T004), `Nettoyeur.Build.cs` (voir §3).
+
+Pourquoi un sous-dossier `Evidence/` : le GDD §10.4 range le code par système (`Source/Nettoyeur/Evidence/`, `Interaction/`…). Les fichiers existants restent à la racine (les déplacer casserait des includes et n'est demandé par aucune fiche) ; les nouveaux systèmes commencent dans leur dossier.
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble : qui fait quoi
+```
+APreuveNettoyable, cube de test, futur corps...   (l'acteur : apparence, collision)
+   └── UEvidenceComponent      (l'ÉTAT de la preuve : Type, Gravite, Intensite, Etat)
+          │ BeginPlay  → Registre->EnregistrerPreuve(this)
+          │ changement → Registre->NotifierChangementPreuve(this) + OnEvidenceChanged
+          │ EndPlay    → Registre->DesenregistrerPreuve(this)
+          ▼
+   UEvidenceSubsystem (un par monde)  → RecalculerScore() → ScoreDetection → OnScoreChanged
+```
+C'est l'application directe du GDD §10.5 : « un composant de trace notifie le Subsystem lorsqu'il change ; le Subsystem calcule le score à partir du registre ; l'interface lit le résultat, elle ne calcule pas le score ». Le score est donc une [source unique de vérité, pilotée par événement](#notion-source-unique-evenement) : aucun Tick, aucun sondage ; il n'est recalculé que lorsqu'une preuve apparaît, change ou disparaît.
+
+#### 2.2 `EvidenceTypes.h` — les deux enums
+Même technique que `EInteractionType` (voir [UENUM](#notion-uenum)). Les noms C++ sont sans accent (`Neutralisee`), le texte de l'éditeur en a (`UMETA(DisplayName = "Neutralisée")`). Il n'y a **pas** d'état « Révélée » : le GDD §5.2 précise que c'est une propriété d'affichage (lampe UV), pas un état de la preuve.
+
+| État | Numérateur (ce qui reste visible) | Dénominateur (total maximal) | Pourquoi |
+|---|---|---|---|
+| Active | Gravite × Intensite | Gravite | cas normal |
+| Neutralisee | 0 | Gravite | la neutraliser doit **faire baisser** le score : elle reste dans le total |
+| Masquee | 0 (**v1, provisoire**) | Gravite | GDD §5.5 exige une règle explicite ; elle pourra devenir une fraction quand l'inspection (T005+) existera |
+| Invalide | 0 | 0 | donnée incohérente (debug) : on l'ignore complètement |
+
+#### 2.3 `UEvidenceComponent`
+**Propriétés** (catégorie **Preuve** dans le panneau Détails) : `Type`, `NomAffiche` ([FText](#notion-ftext-loctext), pour l'écran de résultat T005), `Gravite` (≥ 0), `Intensite` (0..1, 1 = intacte), `Etat`. Elles sont `EditAnywhere` pour régler la **valeur de départ** de chaque preuve, et `BlueprintReadOnly` : un Blueprint peut les lire mais doit passer par les fonctions pour les changer, sinon le registre ne serait pas prévenu. Le commentaire du `.h` le dit, comme pour `ProgressionNettoyage` de `APreuveNettoyable`.
+
+**`BeginPlay`** ([notion](#notion-beginplay)) :
+1. borne `Intensite` entre 0 et 1 et `Gravite` à 0 minimum. Les `ClampMin/ClampMax` ne s'appliquent qu'à la saisie dans l'éditeur ; un Blueprint ou du C++ peut écrire 3,5. On garantit ainsi le critère « une preuve neuve a une intensité entre 0 et 1 » ;
+2. récupère le registre du monde et s'y enregistre :
+```cpp
+if (UWorld* Monde = GetWorld())
+{
+    if (UEvidenceSubsystem* Registre = Monde->GetSubsystem<UEvidenceSubsystem>())
+    {
+        Registre->EnregistrerPreuve(this);
+    }
+}
+```
+Les deux `if` protègent de tout plantage : pas de monde (objet modèle de la classe), ou pas de registre (monde de l'éditeur, voir `DoesSupportWorldType` §2.4).
+
+**`EndPlay`** : l'inverse — `DesenregistrerPreuve(this)` puis `Super::EndPlay(...)`. *Ce que BeginPlay branche, EndPlay le débranche* (voir [EndPlay](#notion-adddynamic-endplay)). `EndPlay` est appelée quand l'acteur est **détruit** (`Destroy()`), à l'**arrêt de Play** et au changement de niveau : c'est ce qui remplit le critère « un acteur détruit est retiré du registre et le score se met à jour ».
+
+**Les trois fonctions qui modifient la preuve** (toutes `BlueprintCallable`) :
+- `ReduireIntensite(Quantite)` : l'**action de nettoyage**. Ne fait rien si la preuve n'est pas Active ou si `Quantite <= 0`. Retire la quantité, borne à 0 et, à 0, passe la preuve **Neutralisee** (GDD §5.2 : « neutralisée … après nettoyage complet » ; plan §11 étape 6 : « neutraliser à zéro »). C'est la fonction que T004 appellera depuis `Essuyer()`.
+- `DefinirIntensite(Valeur)` : réglage **brut** (borné 0..1) qui ne touche **jamais** à l'état. Sert aux tests et à l'initialisation. Séparer les deux évite une règle cachée : si `DefinirIntensite(0)` neutralisait, on ne pourrait plus remettre la preuve à 0,5 pour un test sans aussi rétablir son état.
+- `DefinirEtat(NouvelEtat)` : ex. `Masquee` quand on cachera le corps (T007).
+
+Chacune ne prévient les autres **que si la valeur change vraiment** (`IsNearlyEqual` pour un `float`, `==` pour l'enum), puis appelle `NotifierChangement()` :
+```cpp
+OnEvidenceChanged.Broadcast(this);                       // apparence, son... (plus tard)
+Registre->NotifierChangementPreuve(this);               // recalcul du score
+```
+`OnEvidenceChanged` est un [delegate dynamique multicast](#notion-delegate-dynamique-multicast) déclaré au-dessus de la classe avec `DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEvidenceChanged, UEvidenceComponent*, Preuve)`. Personne ne l'écoute encore : il existe pour que l'apparence (matériau de la tache en T004, son, effet) puisse **suivre** l'état sans que le composant connaisse l'apparence — la séparation état / apparence du GDD §5.2 (dette n° 3). Le type `UEvidenceComponent*` est utilisé dans la macro **avant** la classe : d'où la [déclaration anticipée](#notion-declaration-anticipee) `class UEvidenceComponent;` juste au-dessus.
+
+**`GetContributionScore()`** (`BlueprintPure`) : `Gravite × Intensite` si Active, sinon 0. **`GetContributionMaximale()`** : `Gravite`, sauf Invalide (0). Les deux règles du tableau §2.2 sont donc écrites **à un seul endroit**, dans le composant, avec leur commentaire ; le registre ne fait qu'additionner.
+
+#### 2.4 `UEvidenceSubsystem`
+
+<a id="notion-world-subsystem"></a>
+> **Notion nouvelle — Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize` / `Deinitialize`)**
+> Un **Subsystem** est un objet qu'Unreal **crée et détruit tout seul**, en un seul exemplaire, en suivant la durée de vie d'autre chose. Il suffit d'écrire une classe qui dérive du bon type : aucun acteur à placer, aucun Blueprint, aucune ligne pour le créer. Il en existe plusieurs familles selon ce qu'ils suivent : `UEngineSubsystem` (tout le moteur), `UGameInstanceSubsystem` (toute la partie, survit aux changements de niveau), `ULocalPlayerSubsystem` (un joueur), et **`UWorldSubsystem`** : **un par monde**, créé quand le monde (le niveau en cours) s'initialise, détruit quand il se ferme.
+> - On le récupère avec `GetWorld()->GetSubsystem<UEvidenceSubsystem>()` (renvoie `nullptr` s'il n'existe pas dans ce monde). En Blueprint : nœud **Get EvidenceSubsystem** (catégorie *Subsystems*), sans aucune référence à brancher.
+> - `Initialize(Collection)` est appelée à sa création, `Deinitialize()` à sa destruction (toujours appeler `Super::`). Ce sont l'équivalent du constructeur « de jeu » et de l'`EndPlay` pour un Subsystem.
+> - `DoesSupportWorldType(Type)` (redéfinie ici) choisit **dans quels mondes** il est créé. Dans l'éditeur il existe plusieurs mondes : le niveau ouvert dans l'éditeur (`EWorldType::Editor`), la copie lancée par Play (`PIE`, *Play In Editor*), le jeu empaqueté (`Game`), des aperçus (miniatures, éditeur de Blueprint). Ici : seulement `Game` et `PIE` — le registre n'a pas de sens quand on édite le niveau.
+> - Pourquoi un World Subsystem pour les preuves : les preuves appartiennent au **niveau de la mission** ; au rechargement du niveau (recommencer, T005), l'ancien registre disparaît avec l'ancien monde et un neuf est créé, vide. Aucun risque de garder des preuves d'une partie précédente. C'est ce que le GDD §10.2 décrit (« registre des traces de la mission »).
+> Doc : [Programming Subsystems](https://dev.epicgames.com/documentation/en-us/unreal-engine/programming-subsystems-in-unreal-engine). (Ajoutée à `doc/notions.md`.)
+
+**Le registre** est un [TArray](#notion-tarray) de pointeurs **faibles** :
+```cpp
+TArray<TWeakObjectPtr<UEvidenceComponent>> Preuves;
+```
+
+<a id="notion-tweakobjectptr"></a>
+> **Notion nouvelle — `TWeakObjectPtr<T>` (pointeur faible)**
+> Un [TObjectPtr](#notion-tobjectptr) dans une `UPROPERTY` est une référence **forte** : tant qu'on le garde, le ramasse-miettes ne détruit pas l'objet. Un **`TWeakObjectPtr`** est une référence **faible** : il désigne l'objet **sans le garder en vie**, et il **sait** quand l'objet a été détruit.
+> - `Pointeur.Get()` renvoie l'objet, ou `nullptr` s'il n'existe plus ; `Pointeur.IsValid()` répond vrai/faux.
+> - On le crée depuis un pointeur normal : `TWeakObjectPtr<UEvidenceComponent>(Preuve)`.
+> - Deux `TWeakObjectPtr` vers le même objet sont égaux (`==`), même si l'objet est en cours de destruction : c'est ce qui permet `Preuves.Remove(...)` dans `EndPlay`.
+> Pourquoi ici : le registre **observe** les preuves, il ne les **possède** pas (c'est l'acteur qui possède son composant). Avec un pointeur fort, une preuve détruite resterait en mémoire tant que le registre la tient ; avec un pointeur brut (`UEvidenceComponent*`) non déclaré `UPROPERTY`, on garderait une adresse vers un objet détruit et le jeu planterait en la lisant. Le pointeur faible est la seule option sûre et sans fuite. Défense en profondeur : `EndPlay` retire déjà la preuve, mais si un composant disparaissait sans `EndPlay`, `Get()` rendrait simplement `nullptr` et `RecalculerScore` le retire avec `RemoveAll`.
+> Doc : [Smart Pointers / Weak Object Pointers](https://dev.epicgames.com/documentation/en-us/unreal-engine/smart-pointers-in-unreal-engine). (Ajoutée à `doc/notions.md`.)
+
+Le tableau n'est **pas** une `UPROPERTY` : un `TWeakObjectPtr` n'a pas besoin du ramasse-miettes, et le registre n'a pas à être sauvegardé ni affiché.
+
+Opérations utilisées sur le `TArray` (complément de la [notion TArray](#notion-tarray)) :
+- `AddUnique(x)` : ajoute seulement si `x` n'y est pas déjà → une preuve ne peut pas compter deux fois ;
+- `Remove(x)` : retire toutes les occurrences, renvoie le nombre retiré ;
+- `RemoveAll(lambda)` : retire tous les éléments pour lesquels la [lambda](#notion-lambda) répond vrai (ici : pointeur devenu invalide) ;
+- `Reserve(n)` : réserve la place de `n` éléments d'avance (évite des réallocations, pure optimisation) ;
+- `IsValidIndex(i)` : vrai si `0 <= i < Num()` (utilisé par les commandes console avant `Liste[i]`).
+
+**`EnregistrerPreuve`** : `AddUnique` puis `RecalculerScore()`. **`DesenregistrerPreuve`** : `Remove` puis recalcul, **sauf** si le monde se ferme (`Monde->bIsTearingDown`) : à l'arrêt de Play toutes les preuves partent une par une, inutile de recalculer et de diffuser un score à chaque fois. **`NotifierChangementPreuve`** : recalcule seulement si la preuve est enregistrée (une preuve modifiée avant son `BeginPlay` sera comptée à son enregistrement).
+
+**`GetPreuves()`** (`BlueprintCallable`) renvoie un `TArray<UEvidenceComponent*>` des preuves encore valides, dans l'ordre d'enregistrement. C'est ce que liront l'écran de résultat (T005) et les commandes console. Elle est `const` : en Blueprint, une fonction `const` marquée `BlueprintCallable` devient automatiquement un **nœud pur** (sans broche d'exécution), ce qui convient à une lecture. À l'inverse, `LoguerEtat()` est aussi `const` mais **fait** quelque chose (écrire dans le log) : on force `BlueprintPure = false` pour qu'elle garde ses broches d'exécution.
+
+#### 2.5 La formule du score (`RecalculerScore`)
+GDD §5.5, formule simple de la v1 (sans facteur de visibilité) :
+
+```
+score = 100 × Σ GetContributionScore()     (gravité × intensité des preuves Actives)
+            / Σ GetContributionMaximale()   (gravité de toutes les preuves sauf Invalides)
+```
+- Le **dénominateur** est le « total maximal » : ce que vaudrait le numérateur si toutes les preuves étaient intactes (intensité 1) et Actives. Le résultat est donc toujours entre 0 et 100 ; on le borne quand même avec `FMath::Clamp(…, 0, 100)` par sécurité.
+- **Pas de division par zéro** : si le dénominateur est nul (aucune preuve, ou toutes de gravité 0, ou toutes Invalides), le score vaut **0** sans diviser. Le test utilise `UE_KINDA_SMALL_NUMBER` (0,0001) plutôt que `> 0` : avec des `float`, une somme « presque nulle » diviserait par un nombre minuscule et donnerait un résultat absurde.
+- **Exemple chiffré** (valeurs du GDD §5.4) : sang gravité 2 à moitié nettoyé (intensité 0,5) + empreinte gravité 7 intacte → numérateur 2 × 0,5 + 7 × 1 = 8 ; dénominateur 2 + 7 = 9 ; score = 100 × 8 / 9 = **88,9 %**. On finit le sang (Neutralisée) → 100 × 7 / 9 = **77,8 %**. On neutralise aussi l'empreinte → 0 / 9 = **0 %**.
+- **Pourquoi la gravité et pas « 1 par preuve »** : une empreinte (7) oubliée doit peser plus lourd qu'une petite tache (2). Pourquoi l'intensité : un nettoyage partiel réduit le score, mais pas à zéro (GDD §6, « nettoyage partiel détectable »).
+
+Après le calcul : mise à jour de l'affichage, puis `OnScoreChanged.Broadcast(ScoreDetection)` **seulement si le score a changé** (`IsNearlyEqual`). Un passage de Neutralisée à Masquée, par exemple, ne change pas le score : l'affichage de debug est rafraîchi (l'état a changé) mais aucun abonné n'est dérangé.
+
+#### 2.6 Affichage de debug à l'écran
+
+<a id="notion-onscreen-debug"></a>
+> **Notion nouvelle — `GEngine->AddOnScreenDebugMessage` (texte de debug à l'écran)**
+> `GEngine` est le pointeur global vers le moteur (toujours tester qu'il n'est pas nul). `GEngine->AddOnScreenDebugMessage(Cle, Duree, Couleur, Texte)` écrit `Texte` en haut à gauche de la fenêtre de jeu pendant `Duree` secondes. La **clé** est importante : un nouveau message avec la **même clé** **remplace** l'ancien au lieu de s'empiler (avec la clé `-1`, chaque appel ajoute une ligne). `GEngine->RemoveOnScreenDebugMessage(Cle)` l'efface. C'est l'équivalent C++ du nœud Blueprint **Print String** (case *Print to Screen*). Ces messages n'apparaissent pas dans un jeu empaqueté en *Shipping*, et la commande console `DisableAllScreenMessages` les masque tous (`EnableAllScreenMessages` pour les rétablir). (Ajoutée à `doc/notions.md`.)
+
+Ici : clé = `GetUniqueID()` du registre (un numéro unique par objet, donc une ligne par monde), durée 100 000 s (le message est remplacé à chaque changement, il n'a pas à expirer), couleur jaune. Le message n'est écrit que si `bAfficherDebug` est vrai (commande `Nettoyeur.AfficherScore 1` ou nœud Blueprint *Definir Affichage Debug*), et il est effacé dans `Deinitialize` pour ne pas rester à l'écran après l'arrêt de Play. Pas de Tick : le texte n'est réécrit qu'au recalcul du score — c'est le « booléen de debug » exigé par les règles du projet.
+
+#### 2.7 Journal : la catégorie `LogPreuves`
+
+<a id="notion-log-category"></a>
+> **Notion nouvelle — Catégorie de log (`DECLARE_LOG_CATEGORY_EXTERN` / `DEFINE_LOG_CATEGORY`)**
+> Jusqu'ici le code écrivait avec `UE_LOG(LogTemp, ...)` (voir [UE_LOG](#notion-ue-log-drawdebug)). `LogTemp` est une catégorie « fourre-tout ». Une catégorie **à soi** permet de **filtrer** l'Output Log (menu **Filtres → Catégories → LogPreuves**) et de régler sa verbosité séparément. Deux lignes :
+> - dans le `.h` : `DECLARE_LOG_CATEGORY_EXTERN(LogPreuves, Log, All);` — **déclare** la catégorie (`Log` = niveau affiché par défaut, `All` = niveau maximal compilé) ; tout fichier qui inclut ce `.h` peut l'utiliser ;
+> - dans **un seul** `.cpp` : `DEFINE_LOG_CATEGORY(LogPreuves);` — la **crée** (comme une variable globale : déclarée partout, définie une fois).
+> Niveaux utilisés : `Display` (toujours affiché, gris clair), `Warning` (jaune), `Error` (rouge). Changer la verbosité en jeu : commande `Log LogPreuves Verbose`. (Ajoutée à `doc/notions.md`.)
+
+#### 2.8 Commandes console de test
+
+<a id="notion-commande-console"></a>
+> **Notion nouvelle — Commande console C++ (`FAutoConsoleCommandWithWorldAndArgs`)**
+> La **console** d'Unreal (touche `²` / `` ` `` en jeu, ou champ **Cmd** en bas de l'**Output Log**) exécute des commandes texte (`stat fps`, `slomo 0.5`…). On peut ajouter les siennes en C++ en créant un **objet global** :
+> ```cpp
+> FAutoConsoleCommandWithWorldAndArgs CommandeScore(
+>     TEXT("Nettoyeur.Score"),                     // nom tapé dans la console
+>     TEXT("Ecrit le score ..."),                   // aide (affichée par l'autocomplétion)
+>     FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterScore)); // fonction appelée
+> ```
+> L'objet s'enregistre auprès du gestionnaire de console **dès le chargement du module** et se retire à sa destruction : rien d'autre à faire. La fonction appelée reçoit `const TArray<FString>& Args` (les mots tapés après le nom : `Nettoyeur.TestIntensite 0 0.5` → `Args[0] = "0"`, `Args[1] = "0.5"`) et `UWorld* Monde`, le monde dans lequel la commande a été tapée. `FConsoleCommandWithWorldAndArgsDelegate` est un delegate **non dynamique** (plus léger, invisible des Blueprints) ; `CreateStatic` le relie à une fonction libre (pas à un objet). Variantes : `FAutoConsoleCommand` (sans monde), `TAutoConsoleVariable` (une **variable** console, ex. `r.ScreenPercentage 50`).
+> Alternative écartée : `UFUNCTION(Exec)` ne marche que sur certaines classes (PlayerController, CheatManager, GameMode, HUD…), pas sur un Subsystem ni un composant de preuve. (Ajoutée à `doc/notions.md`.)
+
+Les six commandes (détail et exemples dans la fiche T003, section « À vérifier par qa ») :
+
+| Commande | Rôle |
+|---|---|
+| `Nettoyeur.Score` | log du score + liste numérotée des preuves |
+| `Nettoyeur.AfficherScore [0\|1]` | affichage à l'écran (sans argument : bascule) |
+| `Nettoyeur.TestIntensite <preuve> <0..1>` | `DefinirIntensite` |
+| `Nettoyeur.TestReduire <preuve> <quantité>` | `ReduireIntensite` (simule le nettoyage de T004) |
+| `Nettoyeur.TestEtat <preuve> <Active\|Neutralisee\|Masquee\|Invalide>` | `DefinirEtat` |
+| `Nettoyeur.TestDetruire <preuve>` | `Destroy()` de l'acteur porteur → teste `EndPlay` |
+
+Détails d'implémentation :
+- `<preuve>` est un **numéro** (celui affiché par `Nettoyeur.Score`, via `FString::IsNumeric` puis `FCString::Atoi`) ou un **nom** : nom de l'objet, nom affiché dans l'Organiseur (`GetActorNameOrLabel()`), ou `NomAffiche`, sans tenir compte des majuscules (`Equals(..., ESearchCase::IgnoreCase)`).
+- **Trouver le bon monde** (`TrouverRegistre`) : tapée dans la fenêtre de jeu, la commande reçoit le monde PIE. Tapée dans l'Output Log de l'éditeur ou envoyée par MCP, elle peut recevoir le monde **de l'éditeur**, qui n'a pas de registre (§2.4). Dans ce cas, on parcourt `GEngine->GetWorldContexts()` (la liste de tous les mondes ouverts) et on prend le premier monde de jeu (`IsGameWorld()` = PIE ou Game). Sans Play : un avertissement « lancer Play » et rien d'autre.
+- Après chaque commande de test, `LoguerEtat()` écrit le nouvel état : le testeur voit l'effet sans retaper `Nettoyeur.Score`.
+- Toute erreur d'usage (argument manquant, nom inconnu, état inconnu) écrit un `Warning` explicatif et ne fait **rien** : aucune commande ne peut faire planter le jeu.
+- Lire le nom d'une valeur d'enum (`"Neutralisee"`) et retrouver une valeur depuis un texte passe par la réflexion des enums : voir la notion ci-dessous.
+
+<a id="notion-uenum-reflexion"></a>
+> **Notion nouvelle — Réflexion des enums : `StaticEnum<T>()`, `GetNameStringByValue`, `NumEnums`, et petite fonction `template`**
+> Pour un `UENUM`, UHT génère un objet `UEnum` qui décrit la liste : `StaticEnum<EEvidenceState>()` le renvoie. On peut alors convertir dans les deux sens :
+> - valeur → texte : `Enum->GetNameStringByValue(static_cast<int64>(Valeur))` → `"Neutralisee"` (le nom C++, sans accent, pratique pour les logs ; le `DisplayName` avec accent sert à l'éditeur) ;
+> - texte → valeur : on parcourt les entrées `0 .. NumEnums() - 2` avec `GetNameStringByIndex(i)` et `GetValueByIndex(i)`. Le `- 1` sur `NumEnums()` vient d'une entrée cachée `EEvidenceState_MAX` qu'UHT ajoute à la fin de chaque enum.
+> `static_cast<int64>(Valeur)` convertit explicitement l'enum en nombre (un `enum class` ne se convertit jamais tout seul).
+> Pour ne pas écrire deux fois la même fonction (une pour `EEvidenceType`, une pour `EEvidenceState`), `NomValeurEnum` est un **template** : `template <typename TEnum> FString NomValeurEnum(TEnum Valeur)`. `TEnum` est un « type à trous » ; le compilateur fabrique lui-même une version par type utilisé (`NomValeurEnum(Preuve->Type)` → version `EEvidenceType`). C'est le même mécanisme qui fait marcher `TArray<T>` ou `GetSubsystem<T>()`. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-namespace-anonyme"></a>
+> **Notion nouvelle — `namespace { ... }` anonyme et `#if !UE_BUILD_SHIPPING`**
+> - Les fonctions d'aide du `.cpp` (`DecrirePreuve`, `TrouverRegistre`, `ExecuterScore`…) sont dans un **namespace anonyme** : `namespace { ... }`. Tout ce qui est dedans n'est visible **que dans ce fichier `.cpp`**. Utile parce qu'Unreal compile souvent plusieurs `.cpp` ensemble (*unity build*) : deux fichiers qui auraient chacun une fonction `TrouverRegistre` entreraient sinon en conflit. C'est la façon C++ de dire « fonction privée au fichier ».
+> - `#if !UE_BUILD_SHIPPING ... #endif` : directive du **préprocesseur** (exécutée avant la compilation). Le code entre les deux n'est compilé que si la build n'est **pas** *Shipping* (la version finale distribuée). Les commandes de test n'existent donc ni dans le jeu final ni pour un joueur qui ouvrirait la console. En éditeur et en *Development*, elles sont là. (Ajoutée à `doc/notions.md`.)
+
+### 3. Configuration
+- `Nettoyeur.Build.cs` : **inchangé**. Vérification faite : aucun nouveau module n'est nécessaire (`Engine` contient les Subsystems, `Core` la console et les logs).
+- **Includes et sous-dossier `Evidence/`** : avec `DefaultBuildSettings = V6` (fichier `NettoyeurEditor.Target.cs`), Unreal ajoute `Source/` aux chemins d'include du projet, mais **pas** `Source/Nettoyeur/` (vérifié dans `Intermediate/.../Nettoyeur.Shared.rsp` : seul `/I ".../Source"` y figure ; les `.gen.cpp` incluent `"Nettoyeur/PreuveNettoyable.h"`). Conséquences :
+  - entre fichiers du même dossier, `#include "EvidenceComponent.h"` marche, car le compilateur cherche d'abord à côté du fichier qui inclut (c'est déjà ainsi que `ComposantNettoyage.cpp` inclut `"InteractionComponent.h"`) ;
+  - depuis un fichier de la racine (ex. `PreuveNettoyable.cpp` en T004) : `#include "Evidence/EvidenceComponent.h"` (chemin relatif au fichier) ;
+  - depuis n'importe où : `#include "Nettoyeur/Evidence/EvidenceComponent.h"` (relatif à `Source/`).
+  Aucun `PublicIncludePaths` à ajouter.
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune pour le code. Pour **tester**, la fiche T003 (section « À vérifier par qa », §1) décrit comment poser deux cubes de test temporaires avec le composant **Evidence** dans `Lvl_FirstPerson`. On n'ajoute **pas** le composant à `BP_PreuveNettoyable` / `BP_TacheSang` : T004 le crée en C++ dans `APreuveNettoyable`, un composant ajouté à la main dans le Blueprint ferait doublon.
+
+En Blueprint, une fois compilé, on dispose de : **Get EvidenceSubsystem** → *Get Score Detection*, *Get Preuves*, *Definir Affichage Debug*, *Loguer Etat*, *Bind Event to On Score Changed* ; sur un composant Evidence : *Reduire Intensite*, *Definir Intensite*, *Definir Etat*, *Get Contribution Score*, *Bind Event to On Evidence Changed*.
+
+### 4 bis. Export / import (tâches art)
+Aucun.
+
+### 5. Compilation et tests
+- Compilation : **non lancée**. L'éditeur était ouvert pendant la tâche (Live Coding bloque `Build.bat`), et l'ajout de classes, `UPROPERTY` et `UFUNCTION` impose de **fermer l'éditeur** puis de lancer `Build.bat` (commande de `CLAUDE.md` §7). Signatures relues dans les en-têtes du moteur 5.7 installé : `UWorldSubsystem::DoesSupportWorldType` (protégée, `const EWorldType::Type`), `UEngine::AddOnScreenDebugMessage(uint64, float, FColor, const FString&, ...)`, `RemoveOnScreenDebugMessage(uint64)`, `FAutoConsoleCommandWithWorldAndArgs(const TCHAR*, const TCHAR*, const FConsoleCommandWithWorldAndArgsDelegate&, uint32)`, `AActor::GetActorNameOrLabel()`, `UEnum::GetNameStringByIndex` (retire bien le préfixe `EEvidenceState::`), `UE_KINDA_SMALL_NUMBER` (l'ancien `KINDA_SMALL_NUMBER` peut être marqué obsolète et produire un avertissement).
+- Tests : **non faits** par `gameplay-cpp` (pas de compilation possible). Procédure complète et valeurs attendues (0 preuve → 0 % ; 2 et 7 intactes → 100 % ; sang à 0,5 → 88,9 % ; sang neutralisé → 77,8 % ; destruction → registre mis à jour…) : fiche T003, « À vérifier par qa ».
+
+### 6. Git
+- Branche `tache/T003-preuves-score`. Pas de commit par `gameplay-cpp` : l'orchestrateur commite (`T003: ajouter le composant de preuve, le registre et le score de détection`).
+
+### 7. Résultat et points ouverts
+- Code écrit, à compiler éditeur fermé puis à tester par `qa`.
+- **À confirmer par l'orchestrateur (proposition pour `decisions.md`)** : règle v1 « Masquée = 0 au numérateur, gravité comptée au dénominateur » (provisoire) ; « Invalide = hors du total ».
+- `ReduireIntensite` neutralise à 0, `DefinirIntensite` ne change jamais l'état : T004 doit passer par `ReduireIntensite` depuis `Essuyer()` et faire suivre l'apparence via `OnEvidenceChanged` (ou garder l'animation actuelle de J001).
+- La dette n° 14 (progression par preuve → « mission terminée » à la première preuve) n'est **pas** corrigée ici : le score global existe désormais (`OnScoreChanged`), T004/T005 pourront s'y brancher à la place de la progression d'une preuve.
+- Aucun asset à créer pour T003 ; rien à faire pour `editeur-contenu` hors des cubes de test temporaires.
+
+---
+
 ## J001 — Animation de la progression du nettoyage — 2026-11-16
 
 **Objectif :** à chaque essuyage (E), la preuve s'efface **visiblement et progressivement** (fondu animé ~0,4 s) au lieu de rester identique puis de disparaître d'un coup. La logique est en C++, l'effet visuel (des bords vers le centre) est fait par le matériau `M_TacheSang` (agent `rendu`).

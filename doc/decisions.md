@@ -54,3 +54,7 @@
 ## D012 — Feuille de route de la Version A (première boucle) — 2026-12-08
 **Décision :** la Version A du GDD (§2.1) est atteinte par les tâches T003 (preuves + registre + score), T004 (nettoyage → intensité), T005 (inspection, résultat, recommencer), T006 (objet déplacé), T007 (corps proxy + contenant), T008 (accroupissement), T009 (niveau de la première mission). La boucle est fermée dès T005 ; T006–T007 ajoutent les décisions (nettoyer / remettre / cacher) ; T009 assemble. La lampe UV, les decals et l'inspection mise en scène restent en Version B.
 **Raison :** fermer la boucle le plus tôt possible (GDD §11 : « une boucle complète, même avec des graphismes temporaires ») puis l'enrichir sans casser le socle.
+
+## D013 — Règles de score des preuves Masquée et Invalide (v1) — 2026-12-08
+**Décision :** une preuve **Masquée** contribue 0 au score mais sa gravité reste dans le total (cacher fait baisser le score, comme nettoyer) ; une preuve **Invalide** sort complètement du calcul (numérateur et total). Règle provisoire, à revoir quand T007 (contenant) sera testé.
+**Raison :** GDD §5.5 (« une trace masquée utilise une règle explicitement définie ») ; Invalide est un état de debug (§5.2) qui ne doit pas fausser le score.
