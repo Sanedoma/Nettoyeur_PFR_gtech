@@ -1,7 +1,7 @@
 # État réel du projet — NETTOYEUR
 
 > Tenu par l'orchestrateur. Seul ce fichier fait foi sur ce qui est **réellement** implémenté.
-> Dernière mise à jour : 2026-11-16 — fin de T001 (visée unique, nettoyage par le profil, prompt par interaction).
+> Dernière mise à jour : 2026-12-08 — feuille de route de la Version A (T003 à T009, D012), début de T003.
 
 ## Position dans le plan du GDD
 
@@ -59,17 +59,37 @@ Lancer, accroupissement, Evidence Component, registre/Subsystem, score, contenan
 - Fichier non suivi `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/0/I6/M8RK6YKWGV6E3Q8C5UHZX3.uasset` (un PointLight dans `Lvl_FirstPerson`) : garder ou supprimer ?
 - `BP_FirstPersonCharacter_Backup` : garder ou supprimer ?
 
-## Tâche en cours
-**T002** — Ajouter le lancer d'objet (voir la fiche).
+## Branches (D011)
+`master` (T001) ← `tache/T002-lancer-objet` (⏸️ problème Launch à décrire) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (en cours).
+`organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
-## Prochaine tâche
-T003 — Composant de preuve + registre + score en debug (après validation de T002).
+## Tâche en cours
+**T003** — Composant de preuve, registre, score de détection (debug).
+
+## Feuille de route de la Version A (D012)
+| Tâche | Titre | Ce que ça apporte à la boucle |
+|---|---|---|
+| T002 | Lancer un objet | Manipulation physique complète (en pause) |
+| T003 | Preuves + registre + score | Le cœur : chaque preuve compte, le score existe |
+| T004 | Nettoyage → intensité | Nettoyer fait baisser le score |
+| T005 | Inspection, résultat, recommencer | **Boucle fermée** : début → fin → rejouer |
+| T006 | Objet déplacé | 2ᵉ famille : remettre en place |
+| T007 | Corps proxy + contenant | 3ᵉ famille : cacher au lieu de nettoyer |
+| T008 | Accroupissement | Dernier point de déplacement de la Version A |
+| T009 | Niveau de la première mission | Partie jouable de bout en bout |
 
 ## Backlog
 | Tâche | Titre | Agent | Statut |
 |---|---|---|---|
 | T000 | Vérifier la config éditeur + documenter l'existant | editeur-contenu, gameplay-cpp | ✅ Terminé (2026-11-12) |
 | T001 | Unifier la visée et faire passer le nettoyage par le profil | gameplay-cpp | ✅ Terminé (2026-11-16) |
-| T002 | Ajouter le lancer d'objet | gameplay-cpp + editeur-contenu | En cours |
-| T003 | Composant de preuve + registre + score en debug | gameplay-cpp | À faire |
+| T002 | Ajouter le lancer d'objet | gameplay-cpp + editeur-contenu | ⏸️ En pause (Launch fonctionne par MCP le 2026-12-08 : 6 m/s pour 25 kg ; problème vu en jeu à décrire) |
+| J001 | Jalon tache de sang animée | tous | ✅ QA, en attente du développeur |
+| T003 | Composant de preuve + registre + score en debug | gameplay-cpp | En cours |
 | T004 | Brancher le nettoyage sur l'intensité des preuves | gameplay-cpp + editeur-contenu | À faire |
+| T005 | Fin de mission : inspection, résultat, recommencer | gameplay-cpp + editeur-contenu | À faire |
+| T006 | Preuve « objet déplacé » | gameplay-cpp + editeur-contenu | À faire |
+| T007 | Proxy du corps et contenant | gameplay-cpp + editeur-contenu | À faire |
+| T008 | Accroupissement | gameplay-cpp + editeur-contenu | À faire |
+| T009 | Niveau de la première mission | editeur-contenu + qa | À faire |
+| A001–A003 | Pipeline (seau), charte, blockout appartement | piste art | À faire |

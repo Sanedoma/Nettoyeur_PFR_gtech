@@ -30,3 +30,10 @@ Nettoyer une tache fait **réellement** baisser le score de détection, sans cas
 - [ ] Nettoyer les deux preuves → score 0 %.
 - [ ] Grab, Pull, Lancer inchangés.
 - [ ] Journal conforme.
+
+## Hérité de T001 et J001 (orchestrateur, 2026-12-08)
+- Branche créée depuis `tache/T003-preuves-score` (D011).
+- Remarques QA T001 : la barre du prompt n'est jamais remise à 0 en passant à une deuxième preuve ; un acteur [Wipe] qui n'est pas une `APreuveNettoyable` affiche le prompt sans effet ; la progression 1.0 peut être diffusée deux fois. À corriger ici.
+- J001 : `Essuyer()` change l'état immédiatement puis anime l'apparence ; la preuve est cachée à la fin de l'animation. Garder cet ordre (donnée d'abord) en passant par `UEvidenceComponent` ; `BP_TacheSang` (enfant de `BP_PreuveNettoyable`) doit hériter du réglage gravité 2.
+- Dette n° 15 restante : Clamp sur propriété non éditable de `PreuveNettoyable.h`, includes du `.h` du personnage.
+- Le « Mission terminée » Blueprint reste jusqu'à T005, qui le retire : ne pas le corriger ici.

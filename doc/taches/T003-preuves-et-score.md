@@ -36,3 +36,9 @@ Brancher le nettoyage (T004), objet déplacé par comparaison de transform (tâc
 
 ## Hérité de T000 (ajouté par l'orchestrateur, 2026-11-12)
 - Dette n° 3 (état/apparence mélangés) et n° 14 (progression par preuve et non totale → « mission terminée » à la première preuve, logique en Blueprint dans `BP_FirstPersonCharacter`).
+
+## Reprise (orchestrateur, 2026-12-08)
+- **Branche** `tache/T003-preuves-score` créée depuis `tache/J001-tache-de-sang` (128a24f) et non `master` : T002 (lancer) et J001 ne sont pas encore mergées (voir `decisions.md` D011). Ordre de merge : T002 → J001 → T003.
+- Depuis J001, `APreuveNettoyable` anime son apparence (paramètre `Progression` du matériau, 0,4 s) : la séparation état / apparence a commencé côté preuve ; T003 ne touche **pas** à `APreuveNettoyable` (c'est T004).
+- Ajouter une **commande console** (ex. `Nettoyeur.Score` via `UFUNCTION(Exec)` ou `FAutoConsoleCommand`) qui affiche le score et la liste des preuves : elle servira de test à T004–T007 et à QA par MCP.
+- `UEvidenceComponent` porte aussi un `NomAffiche` (FText) : il sera listé par l'écran de résultat (T005).
