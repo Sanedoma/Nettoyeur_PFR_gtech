@@ -75,6 +75,7 @@
 - **Changer le composant racine d'un Blueprint (Make New Root)** — la racine porte la position de l'acteur ; un mesh qui simule doit être racine → [explication](agents/editeur-contenu.md#notion-changer-racine)
 - **Collision simple d'un Static Mesh (boîte, sphère, capsule, convexe)** — formes simples utilisées par les traces et la physique ; menu Collision de l'éditeur de mesh ; peut être plus grande que le mesh → [explication](agents/editeur-contenu.md#notion-collision-simple-mesh)
 - **Collision personnalisée (Custom : Query Only, Object Type, réponses par canal)** — visable sans bloquer le joueur ni la physique → [explication](agents/editeur-contenu.md#notion-collision-custom)
+- **Valeur héritée ou surchargée (flèche jaune « Réinitialiser à la valeur par défaut »)** — cascade C++ → Blueprint parent → enfant → instance ; surcharge d'instance → [explication](agents/editeur-contenu.md#notion-valeur-surchargee)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)

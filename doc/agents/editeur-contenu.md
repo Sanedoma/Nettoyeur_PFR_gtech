@@ -4,6 +4,115 @@
 
 ---
 
+## T004 — Réglages des preuves pour le score (éditeur) — 2026-12-08
+
+**Objectif :** vérifier que les Blueprints se chargent sans erreur avec le nouveau C++ (composant `ComposantPreuve`, variable `ProgressionNettoyage` supprimée) et préparer `Lvl_FirstPerson` pour le test du score : deux taches de sang (gravité 2) et un cube « Empreinte (test) » de gravité 7.
+**Étape du GDD :** §11 étape 6, §5.4 (gravités), §6.3.
+**Branche :** `tache/T004-nettoyage-preuves` (non changée, **aucun commit**, consigne de l'orchestrateur).
+
+> Toutes les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_status`, `ue_python` = Python exécuté dans l'éditeur). Chacune est retraduite en clics ; le tableau du §8 donne la correspondance « appel MCP → équivalent manuel ».
+
+### 1. Fichiers créés / modifiés
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/2/4K/88L837GP1UXR8WCQRFDYHE.uasset` — **modifié** — l'acteur `BP_PreuveNettoyable` (le cube posé en −40, 220, 210) : son composant `ComposantPreuve` devient Type **Empreinte**, Nom Affiche **« Empreinte (test) »**, Gravite **7**. Fichier LFS (`git check-attr filter` → `lfs`). Voir [One File Per Actor](#notion-ofpa).
+- `doc/agents/editeur-contenu.md` (cette entrée), `doc/notions.md` (1 notion), `doc/taches/T004-nettoyage-sur-preuves.md` (cases cochées, statut).
+- **Non modifiés (vérifiés seulement) :** `BP_FirstPersonCharacter`, `WBP_Interaction`, `BP_PreuveNettoyable` (asset), `BP_TacheSang`, les acteurs `BP_TacheSang_1` et `BP_TacheSang_2`, le `.umap`.
+
+### 2. Implémentation du code
+Aucune (pas de C++). Le composant `ComposantPreuve` et `GetProgressionNettoyage()` viennent de `gameplay-cpp` (entrée T004).
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- `ue_status` : un seul éditeur (*Nettoyeur*, 5.7.4), niveau ouvert `Lvl_FirstPerson`, **aucun asset « sale »** (non enregistré) au départ.
+- L'éditeur tourne bien avec la **nouvelle DLL** : la classe C++ `PreuveNettoyable` expose `ComposantPreuve` et `GetProgressionNettoyage`, et **plus** de variable `ProgressionNettoyage`. À la main : ouvre `BP_PreuveNettoyable` → le panneau **Composants** montre `ComposantPreuve` sous `MeshPreuve` et `ProfilInteractions`.
+
+#### 4.1 Chargement et compilation des 4 Blueprints (étape 0 de la consigne)
+1. **Content Browser** → double-clic sur chacun de : `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter`, `Content/Nettoyeur/WBP_Interaction`, `Content/Nettoyeur/Preuves/BP_PreuveNettoyable`, `Content/Nettoyeur/Preuves/BP_TacheSang`.
+2. Dans chaque éditeur : bouton **Compiler (Compile)** en haut à gauche → l'icône doit rester une **coche verte** ; le panneau **Résultats du compilateur (Compiler Results)** doit être vide.
+3. Ferme sans enregistrer si rien n'a changé (l'astérisque `*` n'apparaît pas sur l'onglet).
+
+**Résultat :** les 4 compilent **sans erreur ni avertissement** (journal `Saved/Logs/Nettoyeur.log` : quatre lignes `LogBlueprint: Compiling Blueprint …` et aucune ligne `Error`/`Warning` `LogBlueprint` ; les seules erreurs du journal depuis l'ouverture sont celles du démarrage de l'éditeur, sans rapport : DLL de profilage absentes, icônes VisionOS manquantes, `LogAutomationTest: Condition failed` du moteur). La compilation n'a rendu aucun asset « sale ».
+
+**Recherche des usages de `ProgressionNettoyage` :** recherche du texte dans tous les `.uasset` de `Content/` → seul `BP_FirstPersonCharacter` le contient, et uniquement sous la forme **`OnProgressionNettoyageChanged`** (le delegate, toujours présent dans le C++) et de son Custom Event **`RecevoirProgressionNettoyage`** (le « Mission terminée », connu, dette n° 14). **Aucun nœud ne lisait la variable supprimée** ; `WBP_Interaction` ne la mentionne pas (le widget passe par le C++ `UWidgetInteraction`). Rien à réparer.
+- À la main : dans chaque Blueprint, **Ctrl+Maj+F** (Rechercher dans tous les Blueprints / *Find in Blueprints*) → taper `ProgressionNettoyage` → on ne doit trouver que le *Bind Event to On Progression Nettoyage Changed* et l'événement `RecevoirProgressionNettoyage` de `BP_FirstPersonCharacter`. Un nœud qui lirait une variable disparue apparaîtrait en erreur (bandeau rouge « ERROR ») à la compilation.
+
+#### 4.2 `BP_PreuveNettoyable` : vérifier le composant de preuve (point 1 de la fiche)
+1. Ouvre `Content/Nettoyeur/Preuves/BP_PreuveNettoyable`.
+2. Panneau **Composants (Components)** → clique **ComposantPreuve** (composant **hérité** du C++ : il ne peut pas être supprimé ni renommé, voir [Composant hérité](#notion-composants-herites)).
+3. Panneau **Détails** → catégorie **Preuve** : lu **Type = Sang**, **Nom Affiche = « Tache de sang »**, **Gravite = 2**, **Intensite = 1**, **Etat = Active**. Ce sont les valeurs du C++ : **rien à changer**.
+4. **Compiler** → coche verte.
+5. **Pas d'enregistrement** : la compilation n'a pas modifié l'asset (pas d'astérisque). Un composant créé par le C++ n'a pas besoin d'être « resauvé » dans le Blueprint : il est recréé à chaque chargement par le constructeur C++ ; le `.uasset` ne stockerait que des valeurs **surchargées**, et il n'y en a aucune. J'ai donc respecté la consigne « ne sauvegarder que les assets modifiés » (écart volontaire avec « Compiler, Enregistrer » de la fiche, sans conséquence).
+
+#### 4.3 `BP_TacheSang` : hérite, sans surcharge (point 2)
+1. Ouvre `BP_TacheSang` → **Composants** → **ComposantPreuve** → **Détails → Preuve**.
+2. Lu : Sang / « Tache de sang » / **Gravite 2** / Intensite 1 / Active, **sans flèche jaune** « Réinitialiser à la valeur par défaut » à droite des champs → valeurs **héritées**, pas surchargées (voir la notion [Valeur héritée ou surchargée](#notion-valeur-surchargee) ci-dessous). Si un jour on change la gravité dans `BP_PreuveNettoyable` ou dans le C++, la tache suivra.
+3. **Compiler** → coche verte. Pas d'enregistrement (asset inchangé).
+
+#### 4.4 Instances dans `Lvl_FirstPerson` (points 3 et 4)
+État trouvé : trois preuves placées, toutes Sang / « Tache de sang » / 2 / 1 / Active :
+| Acteur (Organiseur) | Position | Fichier acteur |
+|---|---|---|
+| `BP_PreuveNettoyable` (le cube) | −40 / 220 / 210 | `…/2/4K/88L837GP1UXR8WCQRFDYHE` |
+| `BP_TacheSang_1` | 150 / 0 / 210,1 | `…/2/O5/Q06XCKJ8NA3S08IO9BRZ87` |
+| `BP_TacheSang_2` | −60 / −150 / 210,1 | `…/B/NR/BA0071LCMCAM9FDEY149ZP` |
+
+**Le cube devient l'empreinte de test (gravité 7) :**
+1. **Organiseur (Outliner)** → clique **`BP_PreuveNettoyable`** (le cube).
+2. Panneau **Détails** : en haut, dans la liste des composants de l'acteur, clique **ComposantPreuve**.
+3. Catégorie **Preuve** :
+   - **Type** : Sang → **Empreinte** ;
+   - **Nom Affiche** : « Tache de sang » → **« Empreinte (test) »** ;
+   - **Gravite** : 2 → **7**.
+   - Laisse **Intensite = 1** et **Etat = Active**.
+   Une flèche jaune apparaît à droite de ces trois champs : ce sont des **surcharges d'instance** (seul ce cube est concerné, le Blueprint reste à Sang / 2).
+4. **Fichier → Enregistrer le niveau actuel** (`Ctrl+S`) : en One File Per Actor, seul le petit fichier de cet acteur est écrit.
+
+**Les taches : non modifiées.**
+- `Nom Affiche` par tache (facultatif) : **pas fait**, jugé inutile. `Nettoyeur.Score` affiche le **nom de l'acteur** (`BP_TacheSang_1`, `BP_TacheSang_2`) avant le Nom Affiche, et les commandes `Nettoyeur.Test*` acceptent ce nom : les deux taches se distinguent déjà sans toucher à leurs fichiers.
+- `BP_TacheSang_2` : laissée telle quelle (Sang, gravité 2), comme demandé. `qa` utilise soit la configuration 2 + 2 + 7 (total 11), soit `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` en PIE pour revenir à 2 + 7 (total 9).
+- **Aucun composant Evidence ajouté à la main** (point 5 de la fiche) : chaque acteur n'a qu'un `ComposantPreuve`.
+
+#### 4.5 Enregistrement
+Liste des paquets « sales » avant enregistrement : **un seul**, `/Game/__ExternalActors__/FirstPerson/Lvl_FirstPerson/2/4K/88L837GP1UXR8WCQRFDYHE` (le cube). Enregistré seul ; ensuite plus rien de sale. À la main : **Fichier → Enregistrer tout** → la fenêtre liste les fichiers modifiés ; vérifie qu'il n'y a que l'acteur du cube avant de valider.
+
+### 5. Compilation et tests
+- C++ : rien à compiler ici (compilé par l'orchestrateur, commit `b9c174f`).
+- Blueprints : 4 compilations sans erreur ni avertissement (§4.1).
+- **Vérifié par lecture dans l'éditeur (MCP)** : composants de `BP_PreuveNettoyable` et `BP_TacheSang` = `MeshPreuve`, `ProfilInteractions`, `ComposantPreuve` (un seul composant de preuve chacun) ; valeurs du §4.2/4.3 ; instance cube = Empreinte / « Empreinte (test) » / 7 / 1 / Active ; taches 1 et 2 = Sang / 2 / 1 / Active.
+- **Test en jeu : non réalisé** (rôle de `qa`, scénarios a à s de la fiche). Attendu au lancement avec `Nettoyeur.Score` : trois preuves listées, **Total maximal = 11.00** (2 + 2 + 7), score **100 %** ; après `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` : **Total maximal = 9.00**.
+
+### 6. Git
+- Branche `tache/T004-nettoyage-preuves`, **aucun commit** (consigne). À committer par l'orchestrateur : le fichier acteur du §1 (LFS vérifié), ce journal, `doc/notions.md`, la fiche T004.
+
+### 7. Résultat et points ouverts
+- Aucun problème de chargement ; aucun Blueprint ne lisait `ProgressionNettoyage`.
+- `BP_PreuveNettoyable` et `BP_TacheSang` non resauvés (inchangés) : c'est voulu, voir §4.2.
+- Le cube reste visuellement un carré rouge-brun (`M_Tache`) alors qu'il est désormais une « empreinte » : c'est une preuve **de test** ; un vrai mesh/matériau d'empreinte relèvera d'une tâche art.
+- `BP_PreuveNettoyable` était déjà ouvert dans un éditeur au moment de mon passage (ouvert par le développeur ou une session précédente) : je ne l'ai ni fermé ni modifié.
+
+### 8. Ce que j'ai demandé au MCP Unreal → ce que ça a fait → équivalent manuel
+| # | Demande au MCP | Ce que ça a fait | Équivalent manuel |
+|---|---|---|---|
+| 1 | `ue_status` | Éditeur 5.7.4 connecté | — |
+| 2 | `ue_python` : charger la classe `/Script/Nettoyeur.PreuveNettoyable`, lister ses propriétés ; lister `/Game/Nettoyeur` ; paquets sales | Nouvelle DLL confirmée, rien de sale | Ouvrir `BP_PreuveNettoyable`, regarder Composants ; compteur « non enregistrés » en bas à droite |
+| 3 | `ue_python` : `BlueprintEditorLibrary.compile_blueprint` sur les 4 Blueprints, puis lecture de la fin de `Nettoyeur.log` | 4 compilations propres | Bouton **Compiler** dans chaque éditeur, panneau Résultats du compilateur |
+| 4 | Recherche de texte `ProgressionNettoyage` dans les `.uasset` (shell) | Seuls le delegate et `RecevoirProgressionNettoyage` | **Ctrl+Maj+F** (Find in Blueprints) |
+| 5 | `ue_python` : lire `composant_preuve` sur le CDO de `BP_PreuveNettoyable_C` / `BP_TacheSang_C` et sur les 3 acteurs du niveau | Valeurs des §4.2–4.4 | Composants → ComposantPreuve → Détails ; Organiseur → acteur → Détails |
+| 6 | `ue_python` : dans une transaction (annulable par `Ctrl+Z`), `modify()` puis `type = EMPREINTE`, `nom_affiche = "Empreinte (test)"`, `gravite = 7` sur le `ComposantPreuve` du cube | Instance réglée | §4.4 étapes 1 à 3 |
+| 7 | `ue_python` : `get_dirty_content_packages` + `get_dirty_map_packages`, puis `save_packages` | 1 fichier écrit | Fichier → Enregistrer tout, en vérifiant la liste |
+
+### 9. Notion nouvelle (ajoutée à `doc/notions.md`)
+
+<a id="notion-valeur-surchargee"></a>
+> **Notion nouvelle — Valeur héritée ou surchargée (flèche jaune « Réinitialiser »)**
+> Une propriété a une valeur **par défaut** qui descend en cascade : constructeur C++ → Blueprint parent → Blueprint enfant → **instance** placée dans le niveau. À chaque étage, tant qu'on ne touche pas au champ, il **hérite** de l'étage du dessus. Dès qu'on le modifie, il est **surchargé** (*overridden*) : une petite **flèche jaune** (« Réinitialiser à la valeur par défaut », *Reset to Default*) apparaît à droite du champ dans **Détails**, et seule cette valeur est enregistrée dans l'asset ou dans le fichier de l'acteur. Cliquer la flèche efface la surcharge et le champ suit de nouveau le parent.
+> Exemple T004 : `BP_TacheSang` affiche Gravite 2 **sans** flèche (hérité du C++ via `BP_PreuveNettoyable`) ; le cube placé affiche Gravite 7 **avec** flèche (surcharge d'instance, seul ce cube vaut 7). Piège : une valeur surchargée ne suit plus les changements du parent — c'est pourquoi on évite de surcharger « pour rien ».
+
+---
+
 ## J001 — Intégration de la tache de sang (MCP) — 2026-11-16
 
 **Objectif :** faire entrer dans Unreal la tache de sang modélisée dans Blender (mesh + 3 textures), en faire une preuve nettoyable `BP_TacheSang` et en poser deux au sol dans `Lvl_FirstPerson`, **tout en pilotant l'éditeur par le MCP Unreal**.

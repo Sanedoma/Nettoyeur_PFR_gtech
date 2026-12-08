@@ -1,6 +1,6 @@
 # T004 — Brancher le nettoyage existant sur l'intensité des preuves
 
-**Statut :** Prêt pour QA (compilation à faire éditeur fermé) — code `gameplay-cpp` écrit le 2026-12-08, non compilé (éditeur ouvert) ; réglages `editeur-contenu` à faire (voir « À faire par editeur-contenu »)
+**Statut :** Prêt pour QA après compilation — code `gameplay-cpp` compilé (commit `b9c174f`) ; réglages `editeur-contenu` faits le 2026-12-08 ; correction après QA (remarque 1, `WidgetInteraction.h/.cpp`) écrite le 2026-12-08, **non compilée** (éditeur ouvert) — à recompiler éditeur fermé avant de retester (§2 bis)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`
 **Branche :** `tache/T004-nettoyage-preuves`
 **Étape du GDD :** §11 étape 6, §6.3, §5.2 (séparer état et apparence)
@@ -68,6 +68,18 @@ Aucun conflit de nom : ni `BP_PreuveNettoyable` ni `BP_TacheSang` n'ont de compo
 5. **Ne pas** ajouter de composant Evidence à la main dans un Blueprint enfant de `PreuveNettoyable` (doublon → la preuve compterait deux fois).
 6. Si l'on veut **exactement** deux preuves (2 et 7) dans le niveau : déplacer `BP_TacheSang_2` dans un autre niveau de test ou la supprimer du niveau **après accord du développeur** ; sinon `qa` l'exclut en PIE avec `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` (voir ci-dessous).
 
+## Réalisé par `editeur-contenu` (2026-12-08)
+Détail : `doc/agents/editeur-contenu.md`, entrée T004.
+- [x] Étape 0 : `BP_FirstPersonCharacter`, `WBP_Interaction`, `BP_PreuveNettoyable`, `BP_TacheSang` compilent sans erreur ni avertissement avec la nouvelle DLL. Aucun Blueprint ne lisait la variable supprimée `ProgressionNettoyage` (seuls le delegate `OnProgressionNettoyageChanged` et l'événement `RecevoirProgressionNettoyage` de `BP_FirstPersonCharacter` portent ce nom).
+- [x] 1. `BP_PreuveNettoyable` → `ComposantPreuve` : Sang / « Tache de sang » / Gravite 2 / Intensite 1 / Active (valeurs C++, rien changé). Asset **non resauvé** (inchangé : un composant C++ sans surcharge n'a rien à stocker dans le Blueprint).
+- [x] 2. `BP_TacheSang` : mêmes valeurs, **héritées** (aucune surcharge). Non resauvé.
+- [x] 3. `Nom Affiche` par tache : non fait (facultatif, inutile : `Nettoyeur.Score` et les commandes de test utilisent le nom d'acteur `BP_TacheSang_1` / `_2`).
+- [x] 4. Cube `BP_PreuveNettoyable` placé (−40, 220, 210) : surcharges d'instance Type **Empreinte**, Nom Affiche **« Empreinte (test) »**, Gravite **7** (Intensite 1, Active). Enregistré.
+- [x] 5. Aucun composant Evidence ajouté à la main.
+- [x] 6. `BP_TacheSang_2` laissée dans le niveau (Sang, 2) : configuration au lancement 2 + 2 + 7 = **11** ; pour 2 + 7 = 9, `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` en PIE.
+
+**Fichier modifié :** `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/2/4K/88L837GP1UXR8WCQRFDYHE.uasset` (acteur du cube, LFS). Aucun autre `.uasset`.
+
 ## À vérifier par qa
 
 ### 0. Compilation
@@ -88,7 +100,7 @@ Configuration de référence **2 et 7** (total 9) : si `BP_TacheSang_2` est enco
 | c | E sur [S] (×1) | 100 × (2×0,75 + 7) / 9 = **94,4 %** ; barre 25 % ; tache effacée d'un quart en ~0,4 s |
 | d | E ×2, ×3 | **88,9 %** puis **83,3 %** ; barre 50 %, 75 % |
 | e | Regarder ailleurs puis viser [E] | barre remise à **0** (ne garde pas 75 %) ; revenir sur [S] → barre **75 %** |
-| f | E sur [S] (4e) | **77,8 %** ; [S] `Intensite=0.00 Etat=Neutralisee` ; barre 100 % ; la tache finit de s'effacer puis disparaît, la visée la traverse |
+| f | E sur [S] (4e) | **77,8 %** ; [S] `Intensite=0.00 Etat=Neutralisee` ; « E : Nettoyer » **et** la barre disparaissent **tout de suite** (correction après QA, voir §2 bis) ; la tache finit de s'effacer puis disparaît, la visée la traverse |
 | g | 5e E pendant les 0,4 s du dernier fondu | rien : score inchangé, **un seul** `Progression nettoyage : 1.000000` dans le log si `bAfficherDebug` du ComposantNettoyage est coché (personnage → ComposantNettoyage → Debug) |
 | h | E ×1, ×2, ×3, ×4 sur [E] (cube) | **58,3 %**, **38,9 %**, **19,4 %**, **0,0 %** ; disparition immédiate du cube au 4e |
 | i | D014 (nouvelle partie, avec l'Invalide) : `Nettoyeur.TestReduire [S] 1` puis `Nettoyeur.TestIntensite [E] 0.5` | 100 × 3,5 / 9 = **38,9 %** |
@@ -102,6 +114,26 @@ Configuration de référence **2 et 7** (total 9) : si `BP_TacheSang_2` est enco
 | q | 3 preuves (sans l'Invalide : 2, 2, 7 → total 11), 1 E sur une tache | 100 × (1,5 + 2 + 7) / 11 = **95,5 %** |
 | r | Grab, Pull, Lancer sur les caisses | inchangés (régression) |
 | s | « Mission terminée » (Blueprint du personnage, T007) | apparaît toujours au 4e E de la première preuve nettoyée ; pas d'erreur Blueprint (comportement connu, non corrigé ici) |
+
+### 2 bis. Correction après QA (remarque 1) — le prompt suit la preuve visée sans bouger la visée
+`UWidgetInteraction` s'abonne à `OnEvidenceChanged` de la preuve visée (et se désabonne de l'ancienne, et au `NativeDestruct`). Détail : `doc/agents/gameplay-cpp.md`, T004, « Correction après QA ». Pour chaque cas, **ne pas bouger la souris** après avoir visé.
+
+| # | Action (visée immobile) | Attendu |
+|---|---|---|
+| t | Viser [S] à 75 %, E (4e) puis E de nouveau pendant le fondu | prompt « E : Nettoyer » **et** barre masqués dès le 4e appui (pas seulement à la fin du fondu) ; le 5e E ne fait rien, un seul `1.000000` dans le log (si `bAfficherDebug`) |
+| u | Viser `BP_TacheSang_2` passée Invalide, puis `Nettoyeur.TestEtat BP_TacheSang_2 Active` | prompt « E : Nettoyer » et barre (à 0) **apparaissent** sans bouger ; `TestEtat … Invalide` → ils disparaissent |
+| v | Viser une tache intacte, `Nettoyeur.TestIntensite <tache> 0.5` | barre à **50 %** tout de suite ; `… 1` → barre à **0** ; `… 0` → Active à intensité 0 : prompt et barre **masqués** |
+| w | Viser une tache, `Nettoyeur.TestEtat <tache> Neutralisee` | prompt et barre masqués (la tache est cachée et la visée change aussi) ; `… Active` en revisant → prompt de retour |
+| x | Viser [S], E ×1 (barre 25 %), regarder [E], revenir sur [S] | barre 0 sur [E], **25 %** sur [S] (comportement e inchangé) ; un E sur [S] ne fait **pas** bouger la barre quand on vise [E] ensuite (l'ancienne preuve est bien désabonnée) |
+| y | Tenir une caisse (clic gauche ou R) en visant une tache, puis `Nettoyeur.TestIntensite <tache> 0.5` | prompt et barre **restent masqués** pendant la tenue ; au relâchement, barre à 50 % |
+| z | Viser une tache, `Nettoyeur.TestDetruire <tache>` | pas de plantage ni d'erreur dans le log ; le prompt se recalcule au changement de visée |
+
+**Qui écrit la barre :** le C++ du widget (remplissage + visibilité, à chaque changement de visée, de tenue ou de preuve) ; puis, après un essuyage, la fonction Blueprint `MettreAJourProgression` réécrit la **même** valeur (lue sur la même preuve). Relecture : vérifier qu'aucune autre source n'écrit `BarProgression`.
+
+### Consignes QA (après le crash de l'éditeur du 2026-12-08)
+- **Ne pas brancher de fonctions Python sur des delegates en PIE** (ex. `OnEvidenceChanged.add_callable(...)`, `OnProgressionNettoyageChanged`…) : le callable Python survit mal à l'arrêt de Play et au GC, cause probable du crash.
+- **Ne pas faire de `set_editor_property` sur des composants en PIE** (ex. modifier `Intensite`/`Etat` d'un `ComposantPreuve` par Python pendant Play) : cela contourne `DefinirIntensite`/`DefinirEtat` (pas de `OnEvidenceChanged`, registre non prévenu) et touche des objets du monde PIE depuis l'éditeur.
+- Pour changer une preuve en PIE, utiliser **uniquement** les commandes console `Nettoyeur.Test*` (par `ue_console_command`) ; pour lire, `Nettoyeur.Score` et le log.
 
 ### 3. Relecture
 - `Essuyer()` ne produit jamais « Active à intensité 0 » (`ReduireIntensite` neutralise à ≤ 0,0001).

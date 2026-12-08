@@ -5,6 +5,8 @@
 #include "InteractionTypes.h"
 #include "WidgetInteraction.generated.h"
 
+class AActor;
+class UEvidenceComponent;
 class UInteractionComponent;
 class UProgressBar;
 class UTextBlock;
@@ -15,9 +17,12 @@ class UTextBlock;
  * interaction que la cible visée autorise (Wipe, Pull, Grab…), d'après la table
  * TextesInteractions réglable dans les Class Defaults du Widget Blueprint.
  * La ligne Wipe et la barre de progression ne s'affichent que si la cible peut
- * vraiment être essuyée (UComposantNettoyage::TrouverPreuveEssuyable). La barre est
- * remise à la progression de la cible à chaque changement de visée ; pendant les
- * essuyages, son remplissage reste piloté par la fonction Blueprint MettreAJourProgression.
+ * vraiment être essuyée (UComposantNettoyage::TrouverPreuveEssuyable).
+ * Le prompt est recalculé au changement de visée, au changement de tenue ET à chaque
+ * changement de la preuve visée (OnEvidenceChanged de son UEvidenceComponent) :
+ * ligne Wipe, visibilité et remplissage de la barre restent à jour même si la visée
+ * ne bouge pas. La fonction Blueprint MettreAJourProgression (appelée par le
+ * personnage sur OnProgressionNettoyageChanged) écrit ensuite la même valeur.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget
@@ -58,6 +63,19 @@ private:
 	/** Abonné à UInteractionComponent::OnHoldChanged. */
 	UFUNCTION()
 	void GererChangementTenue(bool bTientObjet);
+
+	/**
+	 * Preuve de la cible visée, dont on écoute OnEvidenceChanged.
+	 * Pointeur faible : la preuve peut être détruite pendant qu'on la vise.
+	 */
+	TWeakObjectPtr<UEvidenceComponent> PreuveEcoutee;
+
+	/** Abonné à UEvidenceComponent::OnEvidenceChanged de la preuve visée. */
+	UFUNCTION()
+	void GererChangementPreuve(UEvidenceComponent* Preuve);
+
+	/** Se désabonne de l'ancienne preuve et s'abonne à celle de Cible (s'il y en a une). */
+	void EcouterPreuveDe(AActor* Cible);
 
 	/** Recalcule le texte et la visibilité du prompt à partir de l'état actuel de la visée. */
 	void RafraichirPrompt();

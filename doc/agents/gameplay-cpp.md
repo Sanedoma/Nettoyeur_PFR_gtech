@@ -111,7 +111,7 @@ const bool bNettoyee = EstNettoyee();
 SetActorHiddenInGame(bNettoyee);
 SetActorEnableCollision(!bNettoyee);
 ```
-Avant, la fonction ne savait que **cacher**. Maintenant que l'état peut revenir en arrière (commande `TestEtat … Active`), l'apparence doit aussi **réapparaître**, sinon on aurait une preuve Active, comptée dans le score, mais invisible et intraversable par la visée. Au `BeginPlay`, on ne l'appelle que si la preuve est déjà Neutralisée (réglée ainsi dans l'éditeur) : on ne touche pas à la visibilité d'une preuve normale au démarrage. Comme en J001, la collision reste active pendant les 0,4 s du dernier fondu (le prompt reste affiché avec la barre à 100 %) puis est coupée.
+Avant, la fonction ne savait que **cacher**. Maintenant que l'état peut revenir en arrière (commande `TestEtat … Active`), l'apparence doit aussi **réapparaître**, sinon on aurait une preuve Active, comptée dans le score, mais invisible et intraversable par la visée. Au `BeginPlay`, on ne l'appelle que si la preuve est déjà Neutralisée (réglée ainsi dans l'éditeur) : on ne touche pas à la visibilité d'une preuve normale au démarrage. Comme en J001, la collision reste active pendant les 0,4 s du dernier fondu puis est coupée. (Première version : le prompt restait affiché avec la barre à 100 % pendant ce fondu ; corrigé après QA, voir « Correction après QA » plus bas : prompt et barre disparaissent dès le 4e essuyage.)
 
 #### 2.6 Une seule règle « nettoyable » pour l'appui et le prompt (QA T001)
 Problème relevé : un acteur dont le profil autorise Wipe mais qui n'est pas une `APreuveNettoyable` affichait « E : Nettoyer », et E ne faisait rien. Même chose pour une tache déjà neutralisée pendant son dernier fondu. La cause : le prompt et l'appui ne posaient **pas la même question** (le prompt : « le profil autorise-t-il Wipe ? » ; l'appui : « … et est-ce une `APreuveNettoyable` ? »).
@@ -234,6 +234,50 @@ Aucun.
 - **Pour `editeur-contenu`** : resauver `BP_PreuveNettoyable` et `BP_TacheSang` ; cube du niveau → Empreinte gravité 7 ; décider avec le développeur du sort de `BP_TacheSang_2` pour le test « 2 et 7 » (sinon `qa` la passe Invalide en PIE).
 - **Proposition pour `00_etat-projet.md`** : dette n° 15 soldée ; remarques QA T001 (barre, prompt Wipe sans effet, double 1.0) et QA T003 (Active à 0 par `Essuyer`, D014) traitées. Dette n° 14 (« Mission terminée » à la première preuve) inchangée → T007.
 - **Proposition pour `decisions.md`** : « le prompt Wipe et l'appui sur E partagent la règle `TrouverPreuveEssuyable` (profil Wipe + preuve nettoyable Active à intensité > 0) » — à généraliser en T006 quand l'outil tenu entrera dans la règle.
+
+### Correction après QA — prompt et barre suivent la preuve visée — 2026-12-08
+
+**Problème (QA, remarque 1) :** `UWidgetInteraction` ne recalculait le prompt et la barre qu'au **changement de cible** (`OnFocusChanged`) et au changement de tenue (`OnHoldChanged`). Si la preuve visée change d'état **sans que la visée bouge**, l'affichage était périmé :
+- pendant le fondu de 0,4 s après le 4e essuyage, « E : Nettoyer » restait affiché alors que E ne faisait plus rien (la preuve est déjà Neutralisée, collision encore active donc la visée ne change pas) ;
+- une preuve visée qui passe d'Invalide à Active par `Nettoyeur.TestEtat` gardait le prompt masqué ;
+- `Nettoyeur.TestIntensite <preuve> 0.5` laissait la barre à 0 (seul l'appui sur E déclenche `OnProgressionNettoyageChanged`).
+
+**Fichiers modifiés :** `Source/Nettoyeur/WidgetInteraction.h` / `.cpp` uniquement. `ComposantNettoyage.*`, `PreuveNettoyable.*`, `Evidence/*` inchangés.
+
+**Implémentation :** le widget écoute, en plus de la visée, la **preuve de la cible visée**.
+```cpp
+// WidgetInteraction.h (privé)
+TWeakObjectPtr<UEvidenceComponent> PreuveEcoutee;
+UFUNCTION() void GererChangementPreuve(UEvidenceComponent* Preuve);   // → RafraichirPrompt()
+void EcouterPreuveDe(AActor* Cible);
+```
+- `EcouterPreuveDe(Cible)` cherche le `UEvidenceComponent` de la cible (`FindComponentByClass`), se **désabonne** de l'ancienne preuve (`RemoveDynamic`) et s'**abonne** à la nouvelle (`AddUniqueDynamic`). Si c'est la même preuve qu'avant, il ne fait rien.
+- Appelée dans `GererChangementCible` (avant `RafraichirPrompt`), dans `NativeConstruct` (la cible déjà visée quand le widget apparaît) et dans `NativeDestruct` avec `nullptr` (on débranche : la preuve, elle, survit au widget — c'est exactement le cas où la règle « débrancher à la fin de vie » de [AddDynamic](#notion-adddynamic-endplay) s'applique).
+- `GererChangementPreuve` appelle simplement `RafraichirPrompt()` : **même** calcul qu'au changement de visée, donc la **même** règle `UComposantNettoyage::TrouverPreuveEssuyable` décide de la ligne Wipe et de la barre. Aucune nouvelle règle.
+- On s'abonne à **toute** preuve visée, même non essuyable sur le moment : sinon une preuve Invalide repassée Active ne préviendrait personne.
+- [`TWeakObjectPtr`](#notion-tweakobjectptr) plutôt qu'un `UPROPERTY TObjectPtr` : la preuve peut être détruite pendant qu'on la vise (`Nettoyeur.TestDetruire`, plus tard un broyeur). Le pointeur faible ne la garde pas en vie et `Get()` rend `nullptr` : on ne tente alors pas de `RemoveDynamic` sur un objet mort. Le délégué dynamique ne garde lui aussi qu'une référence faible au widget, donc aucun des deux ne retient l'autre.
+- Pas de Tick : tout est piloté par des événements (`OnFocusChanged`, `OnHoldChanged`, `OnEvidenceChanged`).
+
+**Ordre des appels lors d'un appui sur E (qui écrit la barre) :**
+```
+TenterNettoyage → Essuyer → ReduireIntensite (donnée changée)
+   └─ OnEvidenceChanged.Broadcast
+        ├─ APreuveNettoyable::GererChangementPreuve   (apparence, fondu)
+        └─ UWidgetInteraction::GererChangementPreuve  (prompt + barre : SetPercent(progression), visibilité)
+→ OnProgressionNettoyageChanged.Broadcast(progression)
+        └─ BP_FirstPersonCharacter → WBP_Interaction.MettreAJourProgression (Set Percent, même valeur)
+```
+**Qui fait quoi pour la barre :** la **source de vérité** est la preuve (`GetProgressionNettoyage()` = 1 − intensité). Le C++ du widget pose le remplissage **et** la visibilité à chaque changement de visée, de tenue ou de preuve. La fonction Blueprint `MettreAJourProgression` n'écrit que le remplissage, après un essuyage, avec la valeur lue sur la même preuve juste après le C++ : les deux écrivent **la même valeur**, il n'y a pas de contradiction. Elle devient redondante pour la barre ; je ne la supprime pas (elle est dans le Blueprint du personnage, hors périmètre, et le personnage l'appelle toujours). À l'orchestrateur de décider si elle sera retirée plus tard (T007 retouchera ce Blueprint pour « Mission terminée »).
+
+**Comportements préservés :** barre remise à la progression de la nouvelle cible au changement de visée ; `OnProgressionNettoyageChanged` toujours diffusé une seule fois par valeur (0.25, 0.5, 0.75, 1.0 — `ComposantNettoyage` inchangé) ; prompt et barre masqués pendant la tenue d'un objet (`RafraichirPrompt` teste toujours `IsHoldingObject()` en premier, quel que soit l'événement qui l'appelle).
+
+**Changement visible voulu :** au **4e** essuyage, la preuve passe Neutralisée tout de suite (donnée d'abord) : « E : Nettoyer » **et la barre** disparaissent immédiatement, pendant que la tache finit son fondu de 0,4 s. Avant, la barre restait affichée à 100 % pendant le fondu. Le Blueprint écrit ensuite 1.0 dans la barre masquée : sans effet visible. Si le développeur préfère voir la barre pleine pendant le fondu, il faudrait une règle d'affichage distincte de « E a-t-il un effet ? » : non fait (hors demande).
+
+**Notions :** aucune nouvelle (`TWeakObjectPtr`, `AddDynamic`/`RemoveDynamic`, `AddUniqueDynamic`, `NativeConstruct`/`NativeDestruct`, `FindComponentByClass` déjà dans `doc/notions.md`).
+
+**Compilation :** voir le résumé rendu à l'orchestrateur (tentative `Build.bat` refusée : éditeur et Live Coding ouverts). Ajout d'une `UFUNCTION` : **fermer l'éditeur** puis `Build.bat`, Live Coding ne suffit pas.
+
+**Tests :** non faits (pas de compilation). Cas ajoutés dans la fiche T004, « À vérifier par qa », §2 bis.
 
 ---
 

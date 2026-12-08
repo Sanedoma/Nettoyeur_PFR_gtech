@@ -3,6 +3,8 @@
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "ComposantNettoyage.h"
+#include "Evidence/EvidenceComponent.h"
+#include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "InteractionComponent.h"
 #include "PreuveNettoyable.h"
@@ -44,7 +46,9 @@ void UWidgetInteraction::NativeConstruct()
 			this, &UWidgetInteraction::GererChangementTenue);
 	}
 
-	// Les événements ne partent qu'aux changements : on affiche tout de suite l'état courant.
+	// Les événements ne partent qu'aux changements : on écoute tout de suite la preuve
+	// déjà visée (s'il y en a une) et on affiche l'état courant.
+	EcouterPreuveDe(ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr);
 	RafraichirPrompt();
 }
 
@@ -59,12 +63,55 @@ void UWidgetInteraction::NativeDestruct()
 	}
 	ComposantInteraction = nullptr;
 
+	// La preuve visée survit au widget : on la débranche, sinon elle garderait un
+	// abonné vers un widget retiré de l'écran.
+	EcouterPreuveDe(nullptr);
+
 	Super::NativeDestruct();
 }
 
 void UWidgetInteraction::GererChangementCible(AActor* NouvelleCible)
 {
+	EcouterPreuveDe(NouvelleCible);
 	RafraichirPrompt();
+}
+
+void UWidgetInteraction::GererChangementPreuve(UEvidenceComponent* Preuve)
+{
+	// La preuve visée a changé d'intensité ou d'état (E, commande de test, Blueprint) :
+	// même recalcul qu'au changement de visée, la règle TrouverPreuveEssuyable décide.
+	RafraichirPrompt();
+}
+
+void UWidgetInteraction::EcouterPreuveDe(AActor* Cible)
+{
+	UEvidenceComponent* NouvellePreuve = Cible
+		? Cible->FindComponentByClass<UEvidenceComponent>()
+		: nullptr;
+
+	// Même preuve qu'avant (ex. OnFocusChanged rediffusé) : rien à rebrancher.
+	if (PreuveEcoutee.Get() == NouvellePreuve)
+	{
+		return;
+	}
+
+	// Get() rend nullptr si l'ancienne preuve a été détruite entre-temps :
+	// il n'y a alors plus rien à débrancher.
+	if (UEvidenceComponent* AnciennePreuve = PreuveEcoutee.Get())
+	{
+		AnciennePreuve->OnEvidenceChanged.RemoveDynamic(
+			this, &UWidgetInteraction::GererChangementPreuve);
+	}
+
+	PreuveEcoutee = NouvellePreuve;
+
+	// On écoute toute preuve visée, même non essuyable pour l'instant : une preuve
+	// Invalide repassée Active (commande de test) doit faire réapparaître le prompt.
+	if (NouvellePreuve)
+	{
+		NouvellePreuve->OnEvidenceChanged.AddUniqueDynamic(
+			this, &UWidgetInteraction::GererChangementPreuve);
+	}
 }
 
 void UWidgetInteraction::GererChangementTenue(bool bTientObjet)
@@ -116,10 +163,11 @@ void UWidgetInteraction::RafraichirPrompt()
 
 	if (BarProgression)
 	{
-		// À chaque changement de cible, la barre repart de la progression de la
-		// NOUVELLE cible (0 si elle n'en a pas) : elle ne garde plus le remplissage
-		// de la preuve précédente. Pendant les essuyages, le Blueprint continue de
-		// la remplir via MettreAJourProgression (OnProgressionNettoyageChanged).
+		// La barre montre toujours la progression de la preuve visée (0 si aucune) :
+		// au changement de cible elle ne garde pas le remplissage de la précédente, et
+		// à chaque changement de la preuve (essuyage, commande de test) elle suit.
+		// MettreAJourProgression (Blueprint, OnProgressionNettoyageChanged) réécrit
+		// ensuite la même valeur après un essuyage : pas de contradiction possible.
 		BarProgression->SetPercent(PreuveVisee ? PreuveVisee->GetProgressionNettoyage() : 0.0f);
 		BarProgression->SetVisibility(
 			PreuveVisee ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
