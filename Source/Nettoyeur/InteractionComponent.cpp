@@ -269,7 +269,16 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     // exacte de l'objet enregistrée au moment de la saisie.
     if (bIsGrabbing)
     {
-        const FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
+        FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
+
+        // Mode lancer : l'objet se place en bas à droite de la vue pour dégager l'arc (réserve
+        // QA R1). RotateVector exprime le décalage (repère caméra) dans le repère du monde ;
+        // le VInterpTo ci-dessous lisse l'aller ET le retour (annulation) : aucun saut.
+        if (bModeLancer)
+        {
+            DesiredLocation += ViewRotation.RotateVector(DecalageModeLancer);
+        }
+
         HeldTargetLocation = FMath::VInterpTo(
             HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
 
@@ -541,7 +550,9 @@ void UInteractionComponent::MettreAJourTrajectoire(const FRotator& ViewRotation)
     constexpr float FrequencePrediction = 30.f;
 
     // La prédiction part du CENTRE de l'objet (centre de sa boîte englobante, proche de son
-    // centre de masse) avec EXACTEMENT la vitesse que ReleaseGrab lui donnera.
+    // centre de masse) avec EXACTEMENT la vitesse que ReleaseGrab lui donnera. C'est la position
+    // RÉELLE de l'objet (décalage du mode lancer compris, même pendant la transition) : l'objet
+    // part bien de là où l'arc commence. La direction reste celle de la caméra (voir journal R1).
     const FBoxSphereBounds& HeldBounds = HeldComponent->Bounds;
     FPredictProjectilePathParams Params(
         FMath::Min(static_cast<float>(HeldBounds.BoxExtent.GetMin()), RayonPredictionMax),

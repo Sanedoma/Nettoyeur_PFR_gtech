@@ -256,6 +256,59 @@ Branche `tache/T002b-lancer-vise`. **Aucun commit** de ma part (consigne de l'or
 - Le matériau translucide doit cocher **Used with Instanced Static Meshes** (auto dans l'éditeur).
 - Risque de sensation : 64 points × 25 cm = 16 m d'arc maximum ; si un lancer à pleine puissance dépasse, l'arc s'arrête avant l'impact mais le marqueur reste affiché au bon endroit. Réglable (`NombrePointsMax`, `EspacementPoints`).
 
+### Correction après QA (R1) — l'objet tenu se décale en mode lancer — 2026-12-08
+
+**Problème (QA, réserve R1) :** en mode lancer, l'objet tenu reste au centre de la vue et l'arc part de son centre, dans l'axe de la caméra. Le début de l'arc est donc caché derrière l'objet ; pour un lancer court ou une visée vers le sol, l'arc **et** le disque sont entièrement masqués.
+
+**Décision du développeur :** décaler l'objet tenu en mode lancer, comme quand on arme un lancer (piste 2 du rapport QA). Pas de *Disable Depth Test* (l'arc se verrait à travers les murs).
+
+**Fichiers modifiés :** `Source/Nettoyeur/InteractionComponent.h` / `.cpp` uniquement. `TrajectoireLancerComponent.*` inchangé.
+
+**Implémentation :**
+```cpp
+// InteractionComponent.h — catégorie Interaction | Lancer vise
+UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise")
+FVector DecalageModeLancer = FVector(-40.f, 35.f, -35.f);   // repère caméra : X avant, Y droite, Z haut
+
+// InteractionComponent.cpp — UpdateHold, branche Grab
+FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
+if (bModeLancer)
+{
+    DesiredLocation += ViewRotation.RotateVector(DecalageModeLancer);
+}
+HeldTargetLocation = FMath::VInterpTo(HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
+```
+- Le décalage est donné **dans le repère de la caméra** (« 35 cm à droite de ce que je regarde »), pas dans celui du monde (« 35 cm vers l'est »). [`FRotator::RotateVector`](#notion-rotatevector-repere-local) le tourne selon l'orientation de la caméra pour obtenir un déplacement en coordonnées du monde, que l'on ajoute à la position de tenue normale. Quand le joueur tourne la tête, l'objet reste donc toujours en bas à droite de son écran.
+- **Pas de saut, ni à l'entrée ni à la sortie :** on ne change que la *cible* (`DesiredLocation`). Le [`VInterpTo`](#notion-vinterpto) déjà présent rapproche `HeldTargetLocation` de cette cible d'une fraction par image. À l'entrée du mode, l'objet glisse vers le bas à droite ; à l'annulation (2e clic droit), `bModeLancer` repasse à faux, la cible redevient la position normale et l'objet y revient de la même façon. Avec `HoldInterpSpeed` = 6, environ 95 % du trajet est fait en 0,5 s.
+- **Aucun Tick ni `DrawDebug` ajouté :** deux lignes dans `UpdateHold`, déjà appelé par le Tick existant. `Grab()` (position de départ de la saisie) n'est pas modifié : on ne peut pas être en mode lancer avant d'avoir saisi.
+
+**Valeurs choisies (−40, 35, −35) et pourquoi** (caméra du personnage : FOV 90°, écran 16:9 ; objet de test : cube de 40 cm, pivot à la base) :
+- **X = −40** : l'objet passe de 150 à **110 cm** devant la caméra, rapproché comme un bras qui arme. À 110 cm, le champ visible fait ±110 cm en largeur et environ ±62 cm en hauteur.
+- **Y = +35** : le cube occupe de 15 à 55 cm à droite de l'axe, soit de 8° à 27° à droite du centre (le bord de l'écran est à 45°). Le réticule est dégagé et l'objet reste bien visible.
+- **Z = −35** : le Physics Handle tient le **pivot** de l'objet. Pour `SM_Cube`, le pivot est à la base, donc le cube s'étend de −35 à +5 cm (de 18° sous le centre à 3° au-dessus). Pour un objet au pivot centré, il s'étendrait de −55 à −15 cm (de 27° à 8° sous le centre), encore dans l'écran (le bord bas est vers 29°). −30 (la valeur proposée) laissait le haut du cube de test à hauteur du réticule ; −35 dégage un peu mieux pour les deux types de pivot.
+- **Effet sur l'arc :** il part du centre du cube (≈ 35 cm à droite, 15 cm sous l'axe), **parallèlement** à l'axe de la caméra. À l'écran, une droite parallèle à l'axe de vue file vers le centre de l'écran (point de fuite) : l'arc sort donc du coin haut-gauche du cube vers le réticule, puis la gravité le courbe vers le bas. Pour une visée vers le sol, le disque tombe à gauche du cube et sous le réticule, là où rien ne le cache.
+- Réglable sans recompiler : `BP_FirstPersonCharacter` → composant **InteractionComponent** → **Détails** → *Interaction | Lancer vise* → **Decalage Mode Lancer** (X, Y, Z). Mettre (0, 0, 0) rend le comportement d'avant la correction.
+
+**Cohérence prédiction ↔ lancer (D017) : intacte.**
+- *Point de départ :* la prédiction part de `HeldComponent->Bounds.Origin`, c'est-à-dire la position **réelle** de l'objet à cette image (décalage compris, même pendant la transition) ; `ReleaseGrab` impose la vitesse au corps physique là où il se trouve. Les deux partent donc du même endroit, à une image près (la prédiction affichée date du dernier Tick, le lancer arrive à l'image suivante) : écart identique à celui d'avant la correction, de quelques centimètres seulement si l'on relâche pendant la transition.
+- *Vitesse :* toujours `ViewRotation.Vector() × CalculerVitesseLancerVise(...)` aux deux endroits. Rien n'a changé ici.
+
+**Direction : on garde celle de la caméra (choix le plus simple).** L'arc réel est donc **décalé parallèlement** d'environ 38 cm (√(35² + 15²) pour le cube de test) par rapport à un arc qui partirait de l'axe du réticule. Ce décalage est **constant** : il ne grandit pas avec la distance. Le point de chute est donc à ≈ 35 cm à droite de « l'axe du réticule ». Je ne corrige pas la direction pour la faire converger vers le réticule : le réticule n'a jamais indiqué le point de chute (la gravité fait tomber l'objet sous le réticule de toute façon). C'est **l'arc et son disque** qui indiquent où l'objet retombe, et ils disent vrai. Une direction convergente obligerait à choisir une « distance de référence » arbitraire (juste à cette distance, fausse ailleurs) et ferait dépendre la direction de la position de l'objet, sans rendre la prédiction plus exacte.
+
+**Risques / cas à surveiller :**
+- **Regard tout droit vers le bas :** dans le repère caméra, « Z = −35 » devient alors « 35 cm en arrière, vers le joueur ». L'objet, déjà poussé dans le sol par la tenue normale dans cette position, peut aussi toucher la capsule du joueur. Le Physics Handle n'atteint simplement pas sa cible (aucun plantage) ; à vérifier (test m de la fiche).
+- **Mur juste à droite :** l'objet décalé peut toucher le mur avant l'objet non décalé. Il reste bloqué contre le mur (comportement normal du Physics Handle) ; la prédiction part de sa position réelle, donc l'arc reste juste.
+
+**Notion nouvelle :**
+<a id="notion-rotatevector-repere-local"></a>
+> **Repère local et `FRotator::RotateVector`.** Un même décalage peut s'exprimer dans deux repères. Dans le **repère du monde**, les axes sont fixes (X, Y et Z du niveau). Dans un **repère local**, ici celui de la caméra, les axes suivent l'objet : X = devant lui, Y = à sa droite, Z = au-dessus de lui. `Rotation.RotateVector(V)` prend un vecteur `V` écrit dans le repère local d'un objet orienté par `Rotation` et rend le même vecteur dans le repère du monde. Exemple : caméra tournée vers l'est (Yaw = 90°), `RotateVector(FVector(0, 35, 0))` (« 35 cm à droite ») rend (−35, 0, 0) dans le monde, c'est-à-dire vers le sud, qui est bien à droite quand on regarde l'est. L'opération inverse s'appelle `UnrotateVector` (monde → local). `Rotation.Vector()`, utilisé depuis T002, est un cas particulier : c'est `RotateVector(FVector(1, 0, 0))`, la direction « devant ». (Ajoutée à `doc/notions.md`.)
+
+**Compilation :** non faite (éditeur ouvert, consigne de l'orchestrateur). Ajout d'une `UPROPERTY` ⇒ **Live Coding ne suffit pas** : fermer l'éditeur puis `Build.bat` (`CLAUDE.md` §7). Vérifié dans le moteur installé : `Core/Public/Math/Rotator.h`, `TVector<T> RotateVector(const TVector<T>& V) const` (FRotator = `TRotator<double>`, FVector = `TVector<double>`). Construction `FVector(-40.f, 35.f, -35.f)` : même forme que les `FVector(0.f, 0.f, 500.f)` déjà présents dans le fichier. Aucune variable locale ne masque un membre ; fichiers toujours en UTF-8, fins de ligne CRLF.
+
+**Tests :** non faits (pas de compilation). Cas ajoutés dans la fiche T002b, « À vérifier par qa », §1 bis.
+
+**Git :** aucun commit (consigne de l'orchestrateur). Message proposé : `T002b: décaler l'objet tenu en mode lancer pour dégager l'arc (réserve QA R1)`.
+
 ---
 
 ## T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08

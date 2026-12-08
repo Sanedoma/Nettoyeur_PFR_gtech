@@ -25,6 +25,7 @@
 - **Canaux de collision (`ECC_Visibility`)** — chaque trace interroge un canal ; Block / Overlap / Ignore par objet → [explication](agents/gameplay-cpp.md#notion-canaux-collision)
 - **Physics Handle (`UPhysicsHandleComponent`)** — tenir un objet simulé par un ressort : Grab…, SetTarget…, Release → [explication](agents/gameplay-cpp.md#notion-physics-handle)
 - **Interpolation `FMath::VInterpTo` / `FInterpTo`** — rapprocher une valeur de sa cible d'une fraction par image, indépendamment des FPS → [explication](agents/gameplay-cpp.md#notion-vinterpto)
+- **Repère local et `FRotator::RotateVector` / `UnrotateVector`** — exprimer un décalage « devant / à droite / au-dessus » d'un objet (ex. la caméra) en coordonnées du monde → [explication](agents/gameplay-cpp.md#notion-rotatevector-repere-local)
 - **Point de vue du joueur (`GetPlayerViewPoint`, `FVector`, `FRotator`)** — position/orientation de la caméra du joueur ; Pitch / Yaw / Roll → [explication](agents/gameplay-cpp.md#notion-player-view-point)
 - **Delegate dynamique multicast (`DECLARE_DYNAMIC_MULTICAST_DELEGATE_...`, `BlueprintAssignable`, `Broadcast`)** — événement diffusé par le C++ et écouté par plusieurs abonnés, dont les Blueprints → [explication](agents/gameplay-cpp.md#notion-delegate-dynamique-multicast)
 - **`FindFunction` + `ProcessEvent`** — appeler une fonction (Blueprint) par son nom via la réflexion ; fragile si la signature change → [explication](agents/gameplay-cpp.md#notion-processevent)

@@ -85,6 +85,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise", meta = (ClampMin = "0.0", ClampMax = "50.0", Units = "cm"))
     float RayonPredictionMax = 15.f;
 
+    /**
+     * Décalage de l'objet tenu en mode lancer (cm), exprimé dans le repère de la caméra :
+     * X = vers l'avant, Y = vers la droite, Z = vers le haut. Il s'ajoute à la position de
+     * tenue normale (HoldDistance devant la caméra) : l'objet « s'arme » en bas à droite de
+     * l'écran et ne cache plus le début de l'arc. Transition lissée par HoldInterpSpeed.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise")
+    FVector DecalageModeLancer = FVector(-40.f, 35.f, -35.f);
+
     /** Dessine la visée à chaque image (trait vert = touche, rouge = rien). Faux par défaut. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Debug")
     bool bAfficherDebug = false;

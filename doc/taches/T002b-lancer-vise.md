@@ -112,6 +112,22 @@ Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Event Graph
 | m | Mode lancer, regarder le plafond / ses pieds | arc cohérent (vers le haut il retombe derrière/devant ; vers le bas, impact au sol tout près) ; pas de disque à l'intérieur du joueur |
 | n | `stat unit` avant / pendant le mode lancer | pas de hausse visible de *Game* ni *Draw* (quelques dixièmes de ms au plus) |
 
+### 1 bis. Correction R1 — objet décalé en mode lancer (`gameplay-cpp`, 2026-12-08, à recompiler éditeur fermé)
+Nouveau réglage : **InteractionComponent → Interaction | Lancer vise → Decalage Mode Lancer** = (−40, 35, −35), repère caméra (X avant, Y droite, Z haut). Détail : `doc/agents/gameplay-cpp.md`, T002b, « Correction après QA (R1) ».
+| # | Action | Attendu |
+|---|---|---|
+| o | Tenir `BP_ObjetGrab_Test1`, clic droit | l'objet **glisse** (sans saut) vers le bas à droite de l'écran en ≈ 0,5 s ; le réticule est dégagé |
+| p | Mode lancer, visée vers le sol à 2–3 m (pitch ≈ −25°) puis ≈ −8°, objet stabilisé | arc **et** disque visibles (à gauche de l'objet, sous le réticule) — c'est le cas qui échouait en R1 |
+| q | Mode lancer, lancer long (pitch ≈ +10°) | arc lisible depuis le coin haut-gauche de l'objet jusqu'au disque |
+| r | Mode lancer, 2e clic droit (annulation) | l'objet revient **en douceur** au centre, à 150 cm ; arc caché ; relâcher = simple lâcher |
+| s | Mode lancer, relâcher clic gauche face à un sol plat (3 puissances) | point de chute à **moins de 50 cm** du disque (comme le test d) ; l'objet part de sa position décalée |
+| t | Clic droit puis relâcher le clic gauche **pendant** la glissade (< 0,3 s) | lancer normal, pas d'erreur ; point de chute proche du disque affiché |
+| u | Mode lancer, regarder tout droit ses pieds | pas de plantage ni de tremblement violent ; l'objet peut buter contre le sol ou le joueur (le Physics Handle n'atteint pas sa cible) |
+| v | Mode lancer, mur juste à droite (< 50 cm) | l'objet bute contre le mur sans le traverser ; l'arc part de sa position réelle |
+| w | Régler *Decalage Mode Lancer* à (0, 0, 0) avant Play | comportement identique à avant la correction (objet au centre) |
+
+Relecture : décalage appliqué **uniquement** dans `UpdateHold`, branche Grab, si `bModeLancer` ; aucun Tick ni `DrawDebug` ajouté ; prédiction et lancer partent toujours de la position réelle de l'objet avec `CalculerVitesseLancerVise` et `ViewRotation.Vector()` (D017).
+
 ### 2. Non-régression
 - Lancer direct `Launch()` : seulement si le graphe l'appelle encore (sinon sans objet).
 - Grab, Pull (sol, bord de vide), nettoyage (E), prompt, preuves et `Nettoyeur.Score` : comme validés en T002 / T004.
