@@ -1,11 +1,14 @@
 #include "InteractionComponent.h"
 
+#include "Carry/TrajectoireLancerComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "InteractionProfileComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/GameplayStaticsTypes.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 
 UInteractionComponent::UInteractionComponent()
@@ -16,6 +19,11 @@ UInteractionComponent::UInteractionComponent()
 void UInteractionComponent::SetPhysicsHandle(UPhysicsHandleComponent* InPhysicsHandle)
 {
     PhysicsHandle = InPhysicsHandle;
+}
+
+void UInteractionComponent::SetTrajectoireLancer(UTrajectoireLancerComponent* InTrajectoire)
+{
+    TrajectoireLancer = InTrajectoire;
 }
 
 void UInteractionComponent::BeginPlay()
@@ -33,6 +41,12 @@ void UInteractionComponent::BeginPlay()
         UE_LOG(LogTemp, Warning,
             TEXT("InteractionComponent : aucun Physics Handle sur %s, Pull / Grab / Launch sont desactives."),
             *GetNameSafe(GetOwner()));
+    }
+
+    // Même secours pour l'affichage de la trajectoire (facultatif : sans lui, pas d'arc).
+    if (!TrajectoireLancer && GetOwner())
+    {
+        TrajectoireLancer = GetOwner()->FindComponentByClass<UTrajectoireLancerComponent>();
     }
 
     UpdateFocus();
@@ -234,6 +248,8 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
 {
     if (!PhysicsHandle || !PhysicsHandle->GrabbedComponent)
     {
+        // Objet perdu sans passer par ReleaseGrab (ex. détruit) : le mode lancer n'a plus de sens.
+        DefinirModeLancer(false);
         return;
     }
 
@@ -258,6 +274,13 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
             HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
 
         PhysicsHandle->SetTargetLocationAndRotation(HeldTargetLocation, HeldTargetRotation);
+
+        // Lancer visé : la prédiction profite de ce Tick déjà existant (pas de Tick en plus),
+        // et ne coûte rien hors mode lancer.
+        if (bModeLancer)
+        {
+            MettreAJourTrajectoire(ViewRotation);
+        }
         return;
     }
 
@@ -332,6 +355,38 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
 
 void UInteractionComponent::ReleaseGrab()
 {
+    // Mode lancer : relâcher le clic gauche LANCE l'objet, à la vitesse que montre la trajectoire.
+    if (bModeLancer)
+    {
+        if (UPrimitiveComponent* HeldComponent = GetObjetLancable())
+        {
+            FVector ViewLocation;
+            FRotator ViewRotation;
+            GetViewPoint(ViewLocation, ViewRotation);
+
+            // Mêmes direction et vitesse que MettreAJourTrajectoire : ce qui est montré est ce qui part.
+            const FVector LaunchVelocity = ViewRotation.Vector() * CalculerVitesseLancerVise(HeldComponent);
+
+            // Relâcher d'abord (sinon le Physics Handle retiendrait l'objet), mode lancer coupé.
+            RelacherObjet();
+
+            HeldComponent->SetUseCCD(true);
+
+            // On REMPLACE la vitesse (au lieu d'ajouter une impulsion comme Launch) : la petite
+            // vitesse héritée du maintien devant la caméra ne vient pas fausser la prédiction.
+            HeldComponent->SetPhysicsLinearVelocity(LaunchVelocity);
+            return;
+        }
+    }
+
+    RelacherObjet();
+}
+
+void UInteractionComponent::RelacherObjet()
+{
+    // Le mode lancer n'existe que pendant la tenue : il se coupe à chaque relâchement.
+    DefinirModeLancer(false);
+
     // ReleaseGrab est aussi appelé quand on relâche la touche sans rien tenir :
     // on ne prévient les abonnés que si un objet était vraiment tenu.
     const bool bWasHolding = IsHoldingObject();
@@ -348,19 +403,48 @@ void UInteractionComponent::ReleaseGrab()
     }
 }
 
-void UInteractionComponent::Launch()
+UPrimitiveComponent* UInteractionComponent::GetObjetLancable() const
 {
-    // Rien n'est tenu, ou l'objet est tiré en Pull : on ne fait rien.
+    // Rien n'est tenu, ou l'objet est tiré en Pull : pas de lancer.
     if (!IsHoldingObject() || !bIsGrabbing)
     {
-        return;
+        return nullptr;
     }
 
     // Le profil lu est celui de l'objet TENU (pas de la cible visée, qui peut différer).
     UPrimitiveComponent* HeldComponent = PhysicsHandle->GrabbedComponent;
-    if (!HeldComponent || !ActorAllows(HeldComponent->GetOwner(), EInteractionType::Launch))
+    if (!IsValid(HeldComponent) || !ActorAllows(HeldComponent->GetOwner(), EInteractionType::Launch))
     {
-        // Pas de Launch dans le profil : l'objet reste tenu (choix documenté T002).
+        return nullptr;
+    }
+    return HeldComponent;
+}
+
+float UInteractionComponent::CalculerVitesseMaxLancer(const UPrimitiveComponent* Objet) const
+{
+    // Vitesse de départ = impulsion / masse, plafonnée : un objet lourd part moins vite,
+    // un objet très léger ne dépasse jamais MaxLaunchSpeed (formule T002, inchangée).
+    const float Mass = Objet ? Objet->GetMass() : 0.f;
+    return Mass > KINDA_SMALL_NUMBER
+        ? FMath::Min(LaunchImpulse / Mass, MaxLaunchSpeed)
+        : MaxLaunchSpeed;
+}
+
+float UInteractionComponent::CalculerVitesseLancerVise(const UPrimitiveComponent* Objet) const
+{
+    // La puissance (0..1) choisit une vitesse entre un minimum et le maximum PROPRE à l'objet :
+    // la masse compte toujours (un objet lourd va moins loin), et puissance 1 = lancer direct T002.
+    const float VitesseMax = CalculerVitesseMaxLancer(Objet);
+    const float VitesseMin = VitesseMax * PuissanceMinimale;
+    return FMath::Lerp(VitesseMin, VitesseMax, FMath::Clamp(PuissanceLancer, 0.f, 1.f));
+}
+
+void UInteractionComponent::Launch()
+{
+    // Rien n'est tenu, objet en Pull ou profil sans Launch : l'objet reste tenu (choix T002).
+    UPrimitiveComponent* HeldComponent = GetObjetLancable();
+    if (!HeldComponent)
+    {
         return;
     }
 
@@ -368,16 +452,10 @@ void UInteractionComponent::Launch()
     FRotator ViewRotation;
     GetViewPoint(ViewLocation, ViewRotation);
     const FVector LaunchDirection = ViewRotation.Vector();
+    const float LaunchSpeed = CalculerVitesseMaxLancer(HeldComponent);
 
     // Relâcher par le chemin normal : OnHoldChanged(false) part, le prompt réapparaît.
-    ReleaseGrab();
-
-    // Vitesse de départ = impulsion / masse, plafonnée : un objet lourd part moins vite,
-    // un objet très léger ne dépasse jamais MaxLaunchSpeed.
-    const float Mass = HeldComponent->GetMass();
-    const float LaunchSpeed = Mass > KINDA_SMALL_NUMBER
-        ? FMath::Min(LaunchImpulse / Mass, MaxLaunchSpeed)
-        : MaxLaunchSpeed;
+    RelacherObjet();
 
     // Détection de collision continue : à grande vitesse, l'objet ne peut pas « sauter »
     // par-dessus un mur fin entre deux pas de simulation.
@@ -386,6 +464,112 @@ void UInteractionComponent::Launch()
     // bVelChange = true : la valeur passée est directement un changement de vitesse (cm/s),
     // la masse a déjà été prise en compte au-dessus.
     HeldComponent->AddImpulse(LaunchDirection * LaunchSpeed, NAME_None, true);
+}
+
+void UInteractionComponent::BasculerModeLancer()
+{
+    if (bModeLancer)
+    {
+        DefinirModeLancer(false);
+        return;
+    }
+
+    // On n'entre que si l'objet tenu peut vraiment être lancé.
+    if (GetObjetLancable())
+    {
+        DefinirModeLancer(true);
+    }
+}
+
+void UInteractionComponent::AjusterPuissanceLancer(float ValeurMolette)
+{
+    if (!bModeLancer || FMath::IsNearlyZero(ValeurMolette))
+    {
+        return;
+    }
+
+    // Seul le SENS du cran compte (+1 / -1) : un cran = un pas, quelle que soit la souris.
+    const float NouvellePuissance = FMath::Clamp(
+        PuissanceLancer + FMath::Sign(ValeurMolette) * PasMolette, 0.f, 1.f);
+    if (FMath::IsNearlyEqual(NouvellePuissance, PuissanceLancer))
+    {
+        return; // déjà en butée : pas de diffusion inutile
+    }
+
+    PuissanceLancer = NouvellePuissance;
+    OnPuissanceLancerChanged.Broadcast(PuissanceLancer);
+}
+
+bool UInteractionComponent::IsModeLancer() const
+{
+    return bModeLancer;
+}
+
+void UInteractionComponent::DefinirModeLancer(bool bActif)
+{
+    if (bModeLancer == bActif)
+    {
+        return;
+    }
+
+    bModeLancer = bActif;
+
+    // En entrant, l'arc apparaîtra au prochain UpdateHold ; en sortant, on l'efface tout de suite.
+    if (!bModeLancer && TrajectoireLancer)
+    {
+        TrajectoireLancer->Masquer();
+    }
+
+    OnModeLancerChanged.Broadcast(bModeLancer);
+}
+
+void UInteractionComponent::MettreAJourTrajectoire(const FRotator& ViewRotation)
+{
+    UPrimitiveComponent* HeldComponent = GetObjetLancable();
+    if (!HeldComponent)
+    {
+        DefinirModeLancer(false);
+        return;
+    }
+    if (!TrajectoireLancer)
+    {
+        return; // pas d'affichage disponible : le lancer visé marche quand même
+    }
+
+    // 30 calculs de position par seconde de vol : assez fin pour un arc lisse et un impact
+    // précis, très en dessous du coût d'une image (une trentaine de sweeps au plus par seconde simulée).
+    constexpr float FrequencePrediction = 30.f;
+
+    // La prédiction part du CENTRE de l'objet (centre de sa boîte englobante, proche de son
+    // centre de masse) avec EXACTEMENT la vitesse que ReleaseGrab lui donnera.
+    const FBoxSphereBounds& HeldBounds = HeldComponent->Bounds;
+    FPredictProjectilePathParams Params(
+        FMath::Min(static_cast<float>(HeldBounds.BoxExtent.GetMin()), RayonPredictionMax),
+        HeldBounds.Origin,
+        ViewRotation.Vector() * CalculerVitesseLancerVise(HeldComponent),
+        TempsMaxPrediction,
+        // On teste les collisions avec le canal de l'objet lui-même (PhysicsBody pour le
+        // préréglage PhysicsActor) : la trajectoire s'arrête sur ce que l'objet heurterait vraiment.
+        HeldComponent->GetCollisionObjectType(),
+        GetOwner());
+    Params.SimFrequency = FrequencePrediction;
+    if (AActor* HeldActor = HeldComponent->GetOwner())
+    {
+        Params.ActorsToIgnore.Add(HeldActor);
+    }
+    // OverrideGravityZ reste à 0 : la gravité du monde (World Settings) est utilisée.
+
+    FPredictProjectilePathResult Result;
+    const bool bImpact = UGameplayStatics::PredictProjectilePath(this, Params, Result);
+
+    PointsTrajectoire.Reset(Result.PathData.Num());
+    for (const FPredictProjectilePathPointData& Point : Result.PathData)
+    {
+        PointsTrajectoire.Add(Point.Location);
+    }
+
+    TrajectoireLancer->AfficherTrajectoire(
+        PointsTrajectoire, bImpact, Result.HitResult.ImpactPoint, Result.HitResult.ImpactNormal);
 }
 
 bool UInteractionComponent::IsHoldingObject() const

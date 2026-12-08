@@ -70,3 +70,7 @@
 ## D016 — Le lancer visé est une tâche à part (T002b) sur la chaîne de branches — 2026-12-08
 **Décision :** T002 (lancer simple) est validée en l'état. La suite demandée (mode lancer, trajectoire transparente, puissance à la molette, lancer au relâchement du clic gauche) devient **T002b**, branche `tache/T002b-lancer-vise` créée depuis `tache/T004-nettoyage-preuves`, et non sur la branche T002.
 **Raison :** revenir sur la branche T002 imposerait un checkout de nombreux `.uasset` (éditeur à fermer) et des merges vers l'avant de T002 dans J001, T003 et T004 ; la chaîne D011 reste linéaire. Ordre de merge dans `master` : T002 → J001 → T003 → T004 → T002b.
+
+## D017 — Lancer visé : vitesse unique, imposée, affichée par instances — 2026-12-08
+**Décision :** la vitesse du lancer visé = `Lerp(PuissanceMinimale × Vmax, Vmax, PuissanceLancer)` avec `Vmax = Min(LaunchImpulse / masse, MaxLaunchSpeed)` (la masse compte toujours ; puissance 1 = lancer direct T002). Une seule fonction calcule cette vitesse pour la prédiction et pour le lancer ; au lancer, la vitesse est **imposée** (`SetPhysicsLinearVelocity`) pour que l'objet suive l'arc montré. L'arc est affiché par un composant `UTrajectoireLancerComponent` (Instanced Static Mesh : un seul composant, un seul appel de dessin). `Launch()` reste disponible comme lancer direct.
+**Raison :** l'arc doit dire vrai (critère « retombe près du point montré ») ; simplicité et coût d'affichage minimal.

@@ -1,6 +1,6 @@
 # T002b — Lancer visé : trajectoire transparente et puissance à la molette
 
-**Statut :** En cours (2026-12-08)
+**Statut :** Prêt pour l'éditeur (compilation à faire éditeur fermé) — code `gameplay-cpp` écrit le 2026-12-08, non compilé, non testé
 **Agents :** `gameplay-cpp` (code), puis `editeur-contenu` (+ `rendu` pour le matériau si besoin), puis `qa`
 **Branche :** `tache/T002b-lancer-vise`, depuis `tache/T004-nettoyage-preuves` (D016)
 **Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3
@@ -26,3 +26,83 @@ Voir la section « Reprise : lancer visé » de `doc/taches/T002-lancer-objet.md
 - [ ] Un objet sans `Launch` dans son profil n'entre pas en mode lancer.
 - [ ] Pas de baisse de FPS visible (`stat unit`).
 - [ ] Nettoyage, Pull, preuves et score inchangés ; journaux conformes.
+
+## Réalisé par `gameplay-cpp` (2026-12-08)
+Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T002b.
+- `UInteractionComponent` : mode lancer (`BasculerModeLancer`, `AjusterPuissanceLancer`, `IsModeLancer`), réglages *Interaction | Lancer vise* (`PuissanceLancer` 0,6, `PuissanceMinimale` 0,2, `PasMolette` 0,1, `TempsMaxPrediction` 3 s, `RayonPredictionMax` 15 cm), delegates `OnModeLancerChanged(bool)` / `OnPuissanceLancerChanged(float)`. `ReleaseGrab` lance en mode lancer, lâche sinon. `Launch()` inchangé (lancer direct pleine vitesse).
+- Vitesse visée = `Lerp(PuissanceMinimale × Vmax, Vmax, PuissanceLancer)`, `Vmax` = `Min(LaunchImpulse / masse, MaxLaunchSpeed)` (formule T002) ; même fonction pour la prédiction et le lancer ; le lancer **impose** la vitesse (`SetPhysicsLinearVelocity`).
+- Prédiction `PredictProjectilePath` dans `UpdateHold` (mode lancer seulement), depuis le centre de l'objet, canal de collision de l'objet, joueur et objet ignorés.
+- Nouveau `UTrajectoireLancerComponent` (`Source/Nettoyeur/Carry/`, enfant d'Instanced Static Mesh) créé par `APersonnageNettoyeur` sous le nom **TrajectoireLancer** : points de l'arc + marqueur d'impact aplati ; mesh par défaut `/Engine/BasicShapes/Sphere` ; pas de collision, pas d'ombre ; vide hors mode lancer.
+- `WidgetInteraction.*` non modifié (prompt masqué pendant la tenue).
+
+## Compilation (à faire en premier)
+Nouvelle classe + nouvelles `UPROPERTY`/`UFUNCTION` : **fermer l'éditeur**, puis Build.bat depuis PowerShell (commande `CLAUDE.md` §7). Live Coding ne suffit pas. Attendu : `Result: Succeeded`, 0 erreur, 0 avertissement. Rouvrir l'éditeur : `BP_FirstPersonCharacter` doit compiler sans erreur et montrer un composant hérité **TrajectoireLancer**.
+
+## À faire par `editeur-contenu` (après compilation)
+### 1. Input Action `IA_PuissanceLancer`
+1. **Content Browser** → `Content/Input/Actions/` → clic droit dans le vide → **Input** → **Input Action**. Nomme-la **`IA_PuissanceLancer`**.
+2. Double-clic → **Détails** → **Action** → **Type de valeur (Value Type)** = **Axis1D (float)**. Aucun *Trigger*, aucun *Modifier*. Enregistre.
+3. Ouvre `Content/Input/IMC_Default` → bouton **+** à côté de **Mappings** → dans la nouvelle ligne, choisis **`IA_PuissanceLancer`** → clique l'icône clavier de la ligne puis tourne la molette, ou choisis dans la liste **Mouse Wheel Axis** (*Axe de la molette de la souris*). Aucun *Trigger* ni *Modifier*. Enregistre.
+4. `IA_Lancer` reste sur le **clic droit** (rien à changer dans l'IMC).
+
+### 2. Graphe de `BP_FirstPersonCharacter` (à décrire au développeur, nœud par nœud)
+Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Event Graph**.
+- **Bloc Lancer** (`Ctrl+F` → « IA_Lancer ») : supprime le fil **Started → Launch** (clic sur le fil + `Suppr`, ou `Alt+clic` sur la broche). Clic droit dans le vide → tape « Basculer Mode Lancer » → nœud **Basculer Mode Lancer** (catégorie *Interaction | Lancer vise*, cible *Interaction Component*). Relie :
+  - **Started** de *EnhancedInputAction IA_Lancer* → **exec (entrée)** de *Basculer Mode Lancer* ;
+  - **Interaction Component** (nœud *Get InteractionComponent* du bloc) → **Target** de *Basculer Mode Lancer*.
+  Le nœud *Launch* peut être supprimé du graphe (la fonction C++ reste disponible).
+- **Bloc Puissance** (nouveau) : clic droit → **EnhancedInputAction IA_PuissanceLancer** ; clic droit → **Get InteractionComponent** (variable héritée) ; clic droit → **Ajuster Puissance Lancer**. Relie :
+  - **Triggered** de *IA_PuissanceLancer* → **exec (entrée)** de *Ajuster Puissance Lancer* ;
+  - **Action Value** (float) de *IA_PuissanceLancer* → **Valeur Molette** de *Ajuster Puissance Lancer* ;
+  - **Interaction Component** → **Target**.
+  (Triggered, pas Started : chaque cran de molette est un nouveau déclenchement ; avec Started, deux crans rapides pourraient n'en compter qu'un.)
+- **Bloc Grab** : vérifier que **Completed** (et **Canceled**) de *IA_Grab* → **Release Grab** est toujours branché (T002). C'est lui qui lance en mode lancer : rien à ajouter.
+- **Compile** (0 erreur, 0 avertissement) puis **Save**.
+
+### 3. Matériau `M_TrajectoireLancer` (`editeur-contenu`, ou à confier à `rendu`)
+1. `Content/Nettoyeur/Materiaux/` (ou le dossier matériaux du projet) → clic droit → **Material** → **`M_TrajectoireLancer`**.
+2. Nœud principal → **Détails** : **Blend Mode** = **Translucent** ; **Shading Model** = **Unlit** ; **Utilisation (Usage)** → cocher **Used with Instanced Static Meshes**.
+3. Graphe : un **Constant3Vector** blanc cassé ou bleu clair (ex. 0,8 / 0,9 / 1) → **Emissive Color** ; un **Constant** **0,35** → **Opacity**. Paramètres facultatifs (couleur, opacité) si `rendu` veut une instance.
+4. Enregistre. Dans `BP_FirstPersonCharacter` → panneau **Composants** → **TrajectoireLancer** (hérité) → **Détails** → **Materials** → **Element 0** = `M_TrajectoireLancer`. **Static Mesh** = laisser **Sphere** (`/Engine/BasicShapes/Sphere`, mis par le C++). Compile, Save.
+5. Réglages d'apparence facultatifs sur le même composant, catégorie **Trajectoire** : `Espacement Points` (25 cm), `Taille Point` (4 cm), `Taille Marqueur` (30 cm), `Epaisseur Marqueur` (1 cm), `Nombre Points Max` (64). Réglages de jeu sur **InteractionComponent** → *Interaction | Lancer vise*.
+
+### 4. Objet de test
+`BP_ObjetGrab_Test1` (profil Grab + Launch, 25 kg) suffit. Pour vérifier « un objet sans Launch n'entre pas en mode lancer », il faut un objet Grab **sans** Launch : `BP_ObjetPull_Test` n'a que Pull ; si aucun objet Grab-sans-Launch n'existe, placer une 2e instance de `BP_ObjetGrab_Test1` et retirer **Lancer** de son profil **sur l'instance** (Détails de l'instance → ProfilInteractions → Allowed Interactions).
+
+## À vérifier par `qa`
+### Consignes (rappel T004)
+- **Pas de fonctions Python branchées sur des delegates en PIE** (`OnModeLancerChanged`, `OnPuissanceLancerChanged`, `OnHoldChanged`…).
+- **Pas de `set_editor_property` sur des composants en PIE** (ex. `PuissanceLancer`, `bModeLancer`) : régler les valeurs **avant** Play dans les Détails, ou passer par les fonctions (`AjusterPuissanceLancer`).
+- Lecture par MCP autorisée : `ue_screenshot`, positions d'acteurs (`ue_get_actor`), log.
+
+### 0. Compilation et chargement
+- Build.bat éditeur fermé : Succeeded, 0 erreur, 0 avertissement. `BP_FirstPersonCharacter` et les assets de T002/T004 compilent sans avertissement ; le composant **TrajectoireLancer** apparaît (hérité) avec Static Mesh = Sphere, collision *NoCollision*, *Cast Shadow* décoché.
+
+### 1. Tests au clavier / souris (développeur ou qa)
+| # | Action | Attendu |
+|---|---|---|
+| a | Tenir `BP_ObjetGrab_Test1` (clic gauche maintenu), clic droit | arc de points transparents + disque au point d'impact ; ils suivent la caméra en direct, l'objet reste tenu |
+| b | En mode lancer, molette avant / arrière | l'arc s'allonge / raccourcit d'un pas par cran ; en butée (10 crans), il ne bouge plus |
+| c | Molette hors mode lancer (objet tenu ou non) | aucun effet, pas d'erreur |
+| d | En mode lancer, relâcher clic gauche face à un sol plat dégagé | l'objet part et touche le sol **à moins de 50 cm** du disque (mesure : capture au moment du relâchement, puis position de l'acteur après l'impact via `ue_get_actor` ; distance horizontale centre-objet / centre-disque) ; arc et disque disparaissent au relâchement |
+| e | Tenir, clic droit, clic droit | 2e clic droit = arc caché, objet toujours tenu ; relâcher clic gauche = **simple lâcher** (l'objet tombe devant) |
+| f | Tenir sans clic droit, relâcher clic gauche | simple lâcher, comme avant (aucun arc vu) |
+| g | Tenir un objet Grab **sans** Launch, clic droit | rien : pas d'arc, l'objet reste tenu ; relâcher = simple lâcher |
+| h | Tirer un objet en Pull (R), clic droit | rien (pas d'arc) |
+| i | Clic droit sans rien tenir | rien |
+| j | Mode lancer actif, viser près d'un mur proche (< 1 m) | disque sur le mur, orienté selon le mur ; relâcher = l'objet tape le mur, ne le traverse pas |
+| k | Mode lancer, lancer très loin (puissance max, viser haut, grand espace) | l'arc peut s'arrêter en l'air (64 points × 25 cm) ou au bout de 3 s ; le disque, s'il y a impact, reste au bon endroit ; pas d'erreur |
+| l | Mode lancer actif, puis **Stop** (fin de Play) sans relâcher | pas de plantage, pas d'erreur ni d'avertissement dans le log. (La perte d'objet par destruction n'a pas de moyen de test propre en PIE : relecture de `UpdateHold` / `MettreAJourTrajectoire`, qui coupent le mode si l'objet n'est plus tenu ou plus lançable.) |
+| m | Mode lancer, regarder le plafond / ses pieds | arc cohérent (vers le haut il retombe derrière/devant ; vers le bas, impact au sol tout près) ; pas de disque à l'intérieur du joueur |
+| n | `stat unit` avant / pendant le mode lancer | pas de hausse visible de *Game* ni *Draw* (quelques dixièmes de ms au plus) |
+
+### 2. Non-régression
+- Lancer direct `Launch()` : seulement si le graphe l'appelle encore (sinon sans objet).
+- Grab, Pull (sol, bord de vide), nettoyage (E), prompt, preuves et `Nettoyeur.Score` : comme validés en T002 / T004.
+- Saut toujours interdit pendant la tenue.
+
+### 3. Relecture
+- Aucun `DrawDebug` actif ; aucun nouveau `Tick` (la prédiction est dans `UpdateHold`, seulement si `bModeLancer`).
+- `CalculerVitesseLancerVise` est la seule source de la vitesse visée (prédiction + `ReleaseGrab`).
+- `bModeLancer` ne change que dans `DefinirModeLancer` ; l'arc est effacé à chaque sortie du mode.
+- Journal `doc/agents/gameplay-cpp.md` (T002b) et `doc/notions.md` (6 notions) conformes à `doc/CONVENTION.md`.

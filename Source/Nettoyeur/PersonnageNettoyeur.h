@@ -8,6 +8,7 @@
 // les #include complets sont dans PersonnageNettoyeur.cpp.
 class UInteractionComponent;
 class UPhysicsHandleComponent;
+class UTrajectoireLancerComponent;
 
 UCLASS()
 class NETTOYEUR_API APersonnageNettoyeur : public ACharacter
@@ -20,6 +21,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TObjectPtr<UPhysicsHandleComponent> PhysicsHandle;
+
+	/** Affichage de l'arc du lancer visé (points + marqueur d'impact), piloté par InteractionComponent. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TObjectPtr<UTrajectoireLancerComponent> TrajectoireLancer;
 
 	APersonnageNettoyeur();
 
