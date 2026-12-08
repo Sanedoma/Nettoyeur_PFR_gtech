@@ -1,6 +1,6 @@
 # T003 — Composant de preuve, registre global et score de détection (debug)
 
-**Statut :** Prêt pour QA (code écrit, **compilation à faire éditeur fermé** — voir ci-dessous)
+**Statut :** Validé QA — en attente du développeur (compilé par l'orchestrateur : Build.bat `Result: Succeeded`, 0 avertissement ; tests QA par MCP le 2026-12-08, voir `doc/agents/qa.md`)
 **Agent :** `gameplay-cpp`
 **Branche :** `tache/T003-preuves-score`
 **Étape du GDD :** §11 étapes 4 et 5, §5.1 à §5.5, §10.2 (`UEvidenceComponent`, `UEvidenceSubsystem`)
@@ -26,13 +26,13 @@ Le cœur du jeu : chaque preuve a des données (type, gravité, intensité, éta
 Brancher le nettoyage (T004), objet déplacé par comparaison de transform (tâche ultérieure), UI finale.
 
 ## Critères d'acceptation (GDD §13.3)
-- [ ] Une preuve neuve a une intensité entre 0 et 1.
-- [ ] Le score affiché change dès qu'on modifie l'intensité d'une preuve (test via une fonction appelable en console ou un acteur de test).
-- [ ] Une preuve neutralisée ne contribue plus au score.
-- [ ] Score toujours entre 0 et 100 ; 0 % s'il n'y a aucune preuve ; pas de division par zéro.
-- [ ] Un acteur détruit est retiré du registre et le score se met à jour.
-- [ ] Tests : zéro preuve, une preuve complète, une partielle, une neutralisée, deux preuves de gravités différentes.
-- [ ] Compilation sans nouvel avertissement ; journal conforme (notions : World Subsystem, cycle de vie BeginPlay/EndPlay, `TArray`, `TWeakObjectPtr`, delegate, formule commentée).
+- [x] Une preuve neuve a une intensité entre 0 et 1. — QA : `Intensite=1.00` au départ, bornage au BeginPlay ; `TestIntensite 1 5` → 1,00, `TestIntensite 0 -1` → 0,00.
+- [x] Le score affiché change dès qu'on modifie l'intensité d'une preuve (test via une fonction appelable en console ou un acteur de test). — QA : 100 % → 88,9 % au `TestIntensite [S] 0.5` (log `LogPreuves`, même image). Texte à l'écran non capturé (voir rapport).
+- [x] Une preuve neutralisée ne contribue plus au score. — QA : `TestReduire [S] 0.5` → Neutralisee, contribution 0/2, 77,8 %.
+- [x] Score toujours entre 0 et 100 ; 0 % s'il n'y a aucune preuve ; pas de division par zéro. — QA : 0,0 % sans preuve (niveau seul) et après destruction de la dernière preuve ; aucune valeur hors 0..100 observée.
+- [x] Un acteur détruit est retiré du registre et le score se met à jour. — QA : 61,1 % → `TestDetruire [S]` → 50,0 %, 1 preuve listée.
+- [x] Tests : zéro preuve, une preuve complète, une partielle, une neutralisée, deux preuves de gravités différentes. — QA : scénarios a à k tous conformes (dont j : 22,2 %).
+- [x] Compilation sans nouvel avertissement ; journal conforme (notions : World Subsystem, cycle de vie BeginPlay/EndPlay, `TArray`, `TWeakObjectPtr`, delegate, formule commentée). — QA : compilation de l'orchestrateur (0 avertissement) ; notions présentes et liées. Remarque : §5 du journal gameplay-cpp dit encore « non compilé » (à compléter par l'orchestrateur, non bloquant).
 
 ## Hérité de T000 (ajouté par l'orchestrateur, 2026-11-12)
 - Dette n° 3 (état/apparence mélangés) et n° 14 (progression par preuve et non totale → « mission terminée » à la première preuve, logique en Blueprint dans `BP_FirstPersonCharacter`).

@@ -209,13 +209,14 @@ Aucun.
 
 ### 5. Compilation et tests
 - Compilation : **non lancée**. L'éditeur était ouvert pendant la tâche (Live Coding bloque `Build.bat`), et l'ajout de classes, `UPROPERTY` et `UFUNCTION` impose de **fermer l'éditeur** puis de lancer `Build.bat` (commande de `CLAUDE.md` §7). Signatures relues dans les en-têtes du moteur 5.7 installé : `UWorldSubsystem::DoesSupportWorldType` (protégée, `const EWorldType::Type`), `UEngine::AddOnScreenDebugMessage(uint64, float, FColor, const FString&, ...)`, `RemoveOnScreenDebugMessage(uint64)`, `FAutoConsoleCommandWithWorldAndArgs(const TCHAR*, const TCHAR*, const FConsoleCommandWithWorldAndArgsDelegate&, uint32)`, `AActor::GetActorNameOrLabel()`, `UEnum::GetNameStringByIndex` (retire bien le préfixe `EEvidenceState::`), `UE_KINDA_SMALL_NUMBER` (l'ancien `KINDA_SMALL_NUMBER` peut être marqué obsolète et produire un avertissement).
+- **Mise à jour orchestrateur (2026-12-08)** : éditeur fermé par le développeur, `Build.bat` lancé par l'orchestrateur → **Result: Succeeded**, 0 erreur, 0 avertissement (11 actions, 23 s). Tests faits par `qa` par MCP : tous les scores attendus obtenus (voir `doc/agents/qa.md`, QA T003).
 - Tests : **non faits** par `gameplay-cpp` (pas de compilation possible). Procédure complète et valeurs attendues (0 preuve → 0 % ; 2 et 7 intactes → 100 % ; sang à 0,5 → 88,9 % ; sang neutralisé → 77,8 % ; destruction → registre mis à jour…) : fiche T003, « À vérifier par qa ».
 
 ### 6. Git
 - Branche `tache/T003-preuves-score`. Pas de commit par `gameplay-cpp` : l'orchestrateur commite (`T003: ajouter le composant de preuve, le registre et le score de détection`).
 
 ### 7. Résultat et points ouverts
-- Code écrit, à compiler éditeur fermé puis à tester par `qa`.
+- Code écrit, compilé (Build.bat, 0 erreur / 0 avertissement) et **validé QA** le 2026-12-08 ; en attente du développeur.
 - **À confirmer par l'orchestrateur (proposition pour `decisions.md`)** : règle v1 « Masquée = 0 au numérateur, gravité comptée au dénominateur » (provisoire) ; « Invalide = hors du total ».
 - `ReduireIntensite` neutralise à 0, `DefinirIntensite` ne change jamais l'état : T004 doit passer par `ReduireIntensite` depuis `Essuyer()` et faire suivre l'apparence via `OnEvidenceChanged` (ou garder l'animation actuelle de J001).
 - La dette n° 14 (progression par preuve → « mission terminée » à la première preuve) n'est **pas** corrigée ici : le score global existe désormais (`OnScoreChanged`), T004/T005 pourront s'y brancher à la place de la progression d'une preuve.
