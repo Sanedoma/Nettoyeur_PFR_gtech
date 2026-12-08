@@ -23,7 +23,6 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 | Game Mode / maps | `BP_FirstPersonGameMode` ; Startup et Game Default = `Lvl_FirstPerson` | ✅ |
 | `L_Maison01` | Niveau de test « première maison » (1 preuve, pas d'objet Pull/Grab), référencé par rien | 🟡 Inutilisé pour l'instant |
 | `BP_ObjetGrab_Test1` | Profil [Pull] (pas Grab), racine Geometry Collection vide, placé dans aucun niveau | ❌ Mal configuré |
-| `BP_FirstPersonCharacter_Backup` | Sauvegarde d'avant le reparentage (parent `Character`), référencée par rien | ❓ À garder ou supprimer : **décision du développeur** |
 | Plugin EngineWire (pilotage de l'éditeur par MCP) | `Nettoyeur.uproject` (voir `decisions.md` D006) | ✅ Actif |
 
 Détail complet : `doc/agents/editeur-contenu.md` (T000 partie A) et `doc/agents/gameplay-cpp.md` (T000 partie B).
@@ -57,10 +56,10 @@ Lancer, accroupissement, Evidence Component, registre/Subsystem, score, contenan
 - Nouvelles remarques QA T001 pour T003/T004 : la barre n'est jamais remise à 0 (deuxième preuve) ; un acteur [Wipe] qui n'est pas une `APreuveNettoyable` affiche le prompt sans effet ; la progression 1.0 peut être diffusée deux fois.
 - ~~`Nettoyeur.uproject`~~ : commité séparément le 2026-11-12, voir `decisions.md` D006.
 - Fichier non suivi `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/0/I6/M8RK6YKWGV6E3Q8C5UHZX3.uasset` (un PointLight dans `Lvl_FirstPerson`) : garder ou supprimer ?
-- `BP_FirstPersonCharacter_Backup` : garder ou supprimer ?
+- ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (⏸️ problème Launch à décrire) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (en cours).
+`master` (T001) ← `tache/T002-lancer-objet` (⏸️ extension lancer visé à faire) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (en cours).
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
@@ -83,7 +82,7 @@ Lancer, accroupissement, Evidence Component, registre/Subsystem, score, contenan
 |---|---|---|---|
 | T000 | Vérifier la config éditeur + documenter l'existant | editeur-contenu, gameplay-cpp | ✅ Terminé (2026-11-12) |
 | T001 | Unifier la visée et faire passer le nettoyage par le profil | gameplay-cpp | ✅ Terminé (2026-11-16) |
-| T002 | Ajouter le lancer d'objet | gameplay-cpp + editeur-contenu | ⏸️ En pause (Launch fonctionne par MCP le 2026-12-08 : 6 m/s pour 25 kg ; problème vu en jeu à décrire) |
+| T002 | Ajouter le lancer d'objet | gameplay-cpp + editeur-contenu | ⏸️ Lancer fonctionnel ; extension « lancer visé » (trajectoire + molette) à faire après T003 |
 | J001 | Jalon tache de sang animée | tous | ✅ QA, en attente du développeur |
 | T003 | Composant de preuve + registre + score en debug | gameplay-cpp | En cours |
 | T004 | Brancher le nettoyage sur l'intensité des preuves | gameplay-cpp + editeur-contenu | À faire |
