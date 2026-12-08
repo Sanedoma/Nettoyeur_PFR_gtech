@@ -1,6 +1,6 @@
 # T002b — Lancer visé : trajectoire transparente et puissance à la molette
 
-**Statut :** Validé QA — en attente du développeur (2026-12-08, avec réserves R1 lisibilité de l'arc, R2 `stat unit` à mesurer, R3 nœud *Launch* orphelin ; rapport `doc/agents/qa.md`). Code compilé (`aeff390`).
+**Statut :** Validé QA — en attente du développeur (2026-12-08, recontrôle après correction R1, `0b2fd89` : R1 levée, R3 levée, R2 à finir par le développeur avec `stat unit`, test w à faire par le développeur ; rapport `doc/agents/qa.md`, section « Correction R1 »). Code compilé (`aeff390`, puis `0b2fd89`).
 **Agents :** `gameplay-cpp` (code), puis `editeur-contenu` (+ `rendu` pour le matériau si besoin), puis `qa`
 **Branche :** `tache/T002b-lancer-vise`, depuis `tache/T004-nettoyage-preuves` (D016)
 **Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3
@@ -18,13 +18,13 @@ Voir la section « Reprise : lancer visé » de `doc/taches/T002-lancer-objet.md
 `InteractionComponent.h/.cpp` (et un nouveau composant d'affichage de trajectoire si c'est plus propre, ex. `Source/Nettoyeur/Carry/TrajectoireLancerComponent.*`), `WidgetInteraction.*` (seulement si le prompt doit montrer la puissance), `PersonnageNettoyeur.*` (création du composant), `IA_Lancer`, nouvel `IA_PuissanceLancer`, `IMC_Default`, `BP_FirstPersonCharacter` (graphe d'entrée), nouveau `M_TrajectoireLancer`.
 
 ## Critères d'acceptation
-- [x] Clic droit en portant affiche l'arc transparent ; il suit la caméra en direct. — QA : 8 → 44 → 40 instances selon la visée, le disque suit ; **R1** : l'arc est en partie caché derrière l'objet tenu (complètement pour les lancers courts)
+- [x] Clic droit en portant affiche l'arc transparent ; il suit la caméra en direct. — QA : 8 → 44 → 40 instances selon la visée, le disque suit. **R1 levée (`0b2fd89`)** : l'objet se décale en bas à droite, et l'arc et le disque sont visibles à −25° et −8° (captures dans le rapport QA)
 - [x] La molette allonge / raccourcit l'arc ; la puissance reste entre min et max. — QA : 0,6 → 0,5 par cran injecté ; butées 0,0 et 1,0 ; 20 / 40 / 58 points pour P 0 / 0,5 / 1
-- [x] Relâcher clic gauche lance l'objet ; il retombe près du point montré (sol plat, écart < 50 cm). — QA : écart de 21 / 12 / 14 cm pour P 0,5 / 0,3 / 0,8 ; vitesses 900 / 660 / 1260 cm/s comme la formule
+- [x] Relâcher clic gauche lance l'objet ; il retombe près du point montré (sol plat, écart < 50 cm). — QA : écart de 21 / 12 / 14 cm pour P 0,5 / 0,3 / 0,8 ; vitesses 900 / 660 / 1260 cm/s comme la formule ; recontrôle après R1 : 15,5 / ≈ 10 / 24,9 cm pour P 0,6 / 0,3 / 0,9, et 34,1 cm si l'on relâche pendant la glissade
 - [x] Hors mode lancer, relâcher clic gauche lâche simplement l'objet ; un 2e clic droit annule le mode. — QA : 2e IA_Lancer → mode faux, objet tenu ; relâcher → vitesse inchangée
 - [x] L'arc disparaît après le lancer, au lâcher et si l'objet est perdu. — QA : 0 instance après lancer, lâcher, annulation, Launch() ; objet perdu vérifié par relecture
 - [x] Un objet sans `Launch` dans son profil n'entre pas en mode lancer. — QA : `BP_ObjetGrab_SansLancer` [Grab], Pull et sans rien tenir : mode faux, 0 instance
-- [ ] Pas de baisse de FPS visible (`stat unit`). — QA : **non mesurable par MCP** (PIE en arrière-plan bridé à 3 images/s) ; relecture : pas de Tick ajouté, un seul composant instancié → **à mesurer par le développeur (R2)**
+- [ ] Pas de baisse de FPS visible (`stat unit`). — QA : `stat unit` n'est pas lisible par MCP. Mesure de remplacement, éditeur au premier plan : **22,5 ms/image** hors mode lancer contre **21,3 ms/image** en mode lancer avec 56 instances, donc pas de différence mesurable. **Relevé de Game, Draw et GPU à faire par le développeur (R2)**
 - [x] Nettoyage, Pull, preuves et score inchangés ; journaux conformes. — QA : empreinte neutralisée et cachée, score 100 → 36,4 % ; Pull et prompt OK ; journal gameplay-cpp §5/§7 à mettre à jour (« non compilé »)
 
 ## Réalisé par `gameplay-cpp` (2026-12-08)
@@ -114,17 +114,17 @@ Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Event Graph
 
 ### 1 bis. Correction R1 — objet décalé en mode lancer (`gameplay-cpp`, 2026-12-08, à recompiler éditeur fermé)
 Nouveau réglage : **InteractionComponent → Interaction | Lancer vise → Decalage Mode Lancer** = (−40, 35, −35), repère caméra (X avant, Y droite, Z haut). Détail : `doc/agents/gameplay-cpp.md`, T002b, « Correction après QA (R1) ».
-| # | Action | Attendu |
-|---|---|---|
-| o | Tenir `BP_ObjetGrab_Test1`, clic droit | l'objet **glisse** (sans saut) vers le bas à droite de l'écran en ≈ 0,5 s ; le réticule est dégagé |
-| p | Mode lancer, visée vers le sol à 2–3 m (pitch ≈ −25°) puis ≈ −8°, objet stabilisé | arc **et** disque visibles (à gauche de l'objet, sous le réticule) — c'est le cas qui échouait en R1 |
-| q | Mode lancer, lancer long (pitch ≈ +10°) | arc lisible depuis le coin haut-gauche de l'objet jusqu'au disque |
-| r | Mode lancer, 2e clic droit (annulation) | l'objet revient **en douceur** au centre, à 150 cm ; arc caché ; relâcher = simple lâcher |
-| s | Mode lancer, relâcher clic gauche face à un sol plat (3 puissances) | point de chute à **moins de 50 cm** du disque (comme le test d) ; l'objet part de sa position décalée |
-| t | Clic droit puis relâcher le clic gauche **pendant** la glissade (< 0,3 s) | lancer normal, pas d'erreur ; point de chute proche du disque affiché |
-| u | Mode lancer, regarder tout droit ses pieds | pas de plantage ni de tremblement violent ; l'objet peut buter contre le sol ou le joueur (le Physics Handle n'atteint pas sa cible) |
-| v | Mode lancer, mur juste à droite (< 50 cm) | l'objet bute contre le mur sans le traverser ; l'arc part de sa position réelle |
-| w | Régler *Decalage Mode Lancer* à (0, 0, 0) avant Play | comportement identique à avant la correction (objet au centre) |
+| # | Action | Attendu | Résultat QA |
+|---|---|---|---|
+| o | Tenir `BP_ObjetGrab_Test1`, clic droit | l'objet **glisse** (sans saut) vers le bas à droite de l'écran en ≈ 0,5 s ; le réticule est dégagé | ✅ QA : glissade progressive (146,5 ; 3,6 ; −8,7) à 54 ms, puis (110,7 ; 35 ; −40), réticule dégagé |
+| p | Mode lancer, visée vers le sol à 2–3 m (pitch ≈ −25°) puis ≈ −8°, objet stabilisé | arc **et** disque visibles (à gauche de l'objet, sous le réticule) — c'est le cas qui échouait en R1 | ✅ QA : à −25° (8 instances) et à −8° (17), arc et disque visibles à gauche du cube ; contraste faible sur le sol jaune (à juger) |
+| q | Mode lancer, lancer long (pitch ≈ +10°) | arc lisible depuis le coin haut-gauche de l'objet jusqu'au disque | ✅ QA : l'arc part du coin haut-gauche du cube ; disque hors champ (en contrebas) |
+| r | Mode lancer, 2e clic droit (annulation) | l'objet revient **en douceur** au centre, à 150 cm ; arc caché ; relâcher = simple lâcher | ✅ QA : 0 instance, objet tenu, retour progressif (118 ; 28,6 ; −33,5) à 67 ms, puis (149,8 ; 0,4 ; −4,2) |
+| s | Mode lancer, relâcher clic gauche face à un sol plat (3 puissances) | point de chute à **moins de 50 cm** du disque (comme le test d) ; l'objet part de sa position décalée | ✅ QA : écarts de 15,5 / ≈ 10 / 24,9 cm pour P 0,6 / 0,3 / 0,9 ; départ depuis la position décalée |
+| t | Clic droit puis relâcher le clic gauche **pendant** la glissade (< 0,3 s) | lancer normal, pas d'erreur ; point de chute proche du disque affiché | ✅ QA : relâché à 51 ms, lancer normal, écart de 34,1 cm |
+| u | Mode lancer, regarder tout droit ses pieds | pas de plantage ni de tremblement violent ; l'objet peut buter contre le sol ou le joueur (le Physics Handle n'atteint pas sa cible) | ✅ QA : objet immobile contre le sol, disque à ≈ 60 cm du pawn, aucune erreur |
+| v | Mode lancer, mur juste à droite (< 50 cm) | l'objet bute contre le mur sans le traverser ; l'arc part de sa position réelle | ✅ QA : l'objet bute (y max 1795 < face du mur 1799,8), l'arc part de la position réelle, le disque est sur le mur |
+| w | Régler *Decalage Mode Lancer* à (0, 0, 0) avant Play | comportement identique à avant la correction (objet au centre) | ⏳ non testé par MCP (il faudrait modifier un asset) ; relecture : un vecteur nul donne le code d'avant → **développeur** |
 
 Relecture : décalage appliqué **uniquement** dans `UpdateHold`, branche Grab, si `bModeLancer` ; aucun Tick ni `DrawDebug` ajouté ; prédiction et lancer partent toujours de la position réelle de l'objet avec `CalculerVitesseLancerVise` et `ViewRotation.Vector()` (D017).
 

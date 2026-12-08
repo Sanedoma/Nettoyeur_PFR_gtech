@@ -5,7 +5,65 @@
 ---
 
 ## QA T002b — Lancer visé : trajectoire transparente et puissance à la molette — 2026-12-08
-**Verdict :** ✅ Validé QA (avec réserves) — en attente du développeur. Le graphe est conforme, le mode lancer se comporte comme demandé dans tous les cas testés, et le point de chute prédit est à **12 à 21 cm** du point réel pour 3 puissances (limite : 50 cm). Il y a **trois réserves à arbitrer par le développeur ou l'orchestrateur** : **R1** (lisibilité, la plus importante), **R2** (`stat unit` non mesurable par MCP) et **R3** (nœud *Launch* orphelin).
+**Verdict (après correction R1, commit `0b2fd89`) :** ✅ **Validé QA — en attente du développeur.** **R1 est levée** : avec l'objet décalé en bas à droite, l'arc et le disque sont visibles à −25° et à −8°, alors qu'ils étaient entièrement masqués avant. **R3 est levée** : le nœud *Launch* orphelin n'est plus dans le graphe. **R2 est en partie levée** : le temps moyen par image est le même dans le mode lancer et hors de ce mode (environ 21 contre 22 ms, éditeur au premier plan), mais je n'ai pas pu lire *Game*, *Draw* ni *GPU* dans `stat unit` : le développeur doit le faire. Le test **w** (décalage (0, 0, 0)) est laissé au développeur, car il oblige à modifier un asset (voir plus bas).
+
+*Verdict initial (commit `02f7cd9`) :* ✅ Validé QA avec trois réserves : **R1** (lisibilité, la plus importante), **R2** (`stat unit` non mesurable par MCP) et **R3** (nœud *Launch* orphelin). Le graphe était conforme et le point de chute prédit était à **12 à 21 cm** du point réel pour 3 puissances (limite : 50 cm).
+
+### Correction R1 — recontrôle du 2026-12-08 (`0b2fd89`)
+**Conditions.** Le C++ a été compilé par l'orchestrateur (Build.bat : Succeeded, 0 erreur, 0 avertissement). L'éditeur a été rouvert à 20:40, puis j'ai lancé le PIE avec `editor_request_begin_play()`. J'ai mis la fenêtre de l'éditeur **au premier plan** (appel Windows `SetForegroundWindow`) : le log indique `max tick rate 60`, et le delta mesuré est de **16,7 à 20 ms**, soit environ 50 à 60 images/s au lieu de 3 la dernière fois. La fenêtre de Claude reprend parfois le focus : dans ce cas le delta remonte à 0,333 s, et je l'ai relevé à chaque mesure. Les entrées `IA_Lancer`, `IA_PuissanceLancer` et `IA_Essuyer` sont injectées dans le vrai graphe (`inject_input_vector_for_action`). Grab, Pull et ReleaseGrab sont appelés directement. Seules autres actions : `set_control_rotation` et téléportation du pawn. Aucun `set_editor_property` en PIE, aucun delegate, aucun asset modifié ni sauvegardé : après l'arrêt du PIE, `get_dirty_content_packages` et `get_dirty_map_packages` sont vides et `git status` est propre.
+Position de l'objet tenu relevée **dans le repère de la caméra** (avant, droite, haut, en cm), à partir du pivot de `BP_ObjetGrab_Test1`.
+
+- [x] **o — glissade à l'entrée du mode.** Hors mode, l'objet est en (150, 0, −4). `IA_Lancer` injecté, puis relevés successifs pendant que la molette était aussi injectée : (130,8 ; 15,8 ; −70,8) → (125,1 ; 20,5 ; −67,1) → (121,2 ; 24,0 ; −61,3) → (118,3 ; 26,8 ; −56,0) → (116,2 ; 28,9 ; −52,0) → (114,7 ; 30,5 ; −48,9), puis l'objet se stabilise en **(110,7 ; 35,0 ; −40,1)**. Lors d'un autre essai, 54 ms après l'appui : (146,5 ; 3,6 ; −8,7), donc une position intermédiaire et pas de saut. La cible attendue est (150 − 40 ; 35 ; −4 − 35) = (110 ; 35 ; −39) ✔. Le réticule est dégagé (captures p).
+- [x] **p — visée vers le sol, cas qui échouait en R1.** Mêmes réglages que la dernière fois (pawn sur la plateforme de départ, yaw −30°, P 0,6, objet stabilisé) :
+  - **pitch −25°** : 8 instances (7 points + disque). Le disque est en (235,8 ; −62,7 ; 211,0), sur la plateforme. Sur la capture, **les points et le disque sont visibles à gauche du cube**, sous le réticule. Capture : `C:\Users\ouz_s\.claude\projects\C--Users-ouz-s-Documents-Unreal-Projects-Nettoyeur-PFR-gtech\3ffde3c8-0eb3-465d-81f7-91eaa5f19ac4\tool-results\mcp-unreal-blob-1796759024274-n3km45.png`.
+  - **pitch −8°** : 17 instances, disque en (450,7 ; −186,8 ; 201,3). L'arc **sort du bord gauche du cube**, se courbe et descend jusqu'au disque, **entièrement visible**. Capture : `…\tool-results\mcp-unreal-blob-1796759033486-akkyi6.png`.
+  - Remarque de lisibilité, hors masquage : sur le sol jaune très clair de la plateforme, les points blancs à 35 % d'opacité et le disque sont **pâles**. On les voit, mais ils manquent de contraste. Sur le sol gris, le contraste est bon. C'est une question de goût, à juger par le développeur (couleur ou opacité de `M_TrajectoireLancer`) : je ne demande pas de correction.
+- [x] **q — lancer long (pitch +10°).** L'arc part du **coin haut-gauche du cube**, monte légèrement, puis redescend jusqu'au bas de l'écran. Le disque est hors champ (point de chute en contrebas, sous le bord de l'écran), ce qui est normal pour une visée vers le haut. Capture : `…\tool-results\mcp-unreal-blob-1796759041143-jfzqdj.png`.
+- [x] **r — annulation.** Après un 2e `IA_Lancer` : mode faux, **0 instance**, objet **toujours tenu**. 67 ms après l'appui, l'objet est en (118,0 ; 28,6 ; −33,5) : position intermédiaire, le retour est progressif. Il est ensuite revenu en **(149,8 ; 0,4 ; −4,2)**, la position normale. ✔
+- [x] **s — point prédit / point réel (sol plat, z = 0 ou 200,25).** Méthode du rapport initial : je lis la position et la vitesse de l'objet en vol, à l'image suivant le relâchement, puis je prolonge la chute jusqu'à ce que le **bas** du cube touche le plan mesuré par une trace verticale sous le disque (g = 980 cm/s²).
+
+  | Puissance | Vitesse mesurée | Disque prédit (x, y) | Premier contact calculé | Écart |
+  |---|---|---|---|---|
+  | 0,6 (sol à 200,25) | (874 ; −505 ; −191) | (449,5 ; −186,0) | (436,1 ; −178,3) | **15,5 cm** |
+  | 0,3 (sol à 0) | (0 ; 653 ; −141), \|v\| 668 | (1392,1 ; −95,2) | (1392,1 ; ≈ −105) | **≈ 10 cm** (calcul à la main, voir note) |
+  | 0,9 (sol à 0) | (0 ; 1366 ; −241), \|v\| 1387 | (1354,3 ; 326,6) | (1354,3 ; 301,8) | **24,9 cm** |
+
+  - Note sur P 0,3 : le premier calcul de mon script contenait une erreur de signe dans l'équation de chute (corrigée ensuite). Je l'ai refait à la main avec la demi-hauteur du cube entre 20 et 22 cm : l'écart est de **9 à 11 cm**.
+  - Les vitesses correspondent à la formule D017 : P 0,3 → 660 cm/s, P 0,9 → 1380 cm/s.
+  - L'objet part bien de sa position décalée : par exemple, centre en (116,9 ; 6,0 ; 340,2) au relâchement, alors que le pawn est en (0, 0).
+  - Le contact réel tombe toujours **un peu avant** le disque, et l'écart grandit avec la puissance. La prédiction utilise une sphère de 15 cm, alors que le cube touche le sol par son arête, à 22 cm du centre. L'écart reste sous la limite de 50 cm. ✔
+- [x] **t — relâchement pendant la glissade.** Relâchement **51 ms** après l'appui sur `IA_Lancer`, objet en (147,4 ; 2,7 ; −7,5), soit environ 10 % du trajet. P 0,9 : lancer normal, aucune erreur, écart de **34,1 cm**. Le départ était plus haut (117 cm contre 90 cm), donc l'arête touche plus tôt. L'écart latéral n'est que de 2,8 cm : la prédiction a une image de retard, comme le journal l'annonçait. ✔ (< 50 cm).
+- [x] **u — regard vers ses pieds (pitch −89°).** Aucune erreur. L'objet est **immobile** (vitesse linéaire et angulaire nulles), sans tremblement. Il bute contre le sol à côté du joueur : sa position dans le repère caméra est (116,1 ; 40,7 ; −18,2) au lieu de la cible, ce qui montre que le Physics Handle n'atteint pas sa cible, comme prévu. Le disque est en (833 ; 667), à environ 60 cm du pawn (795 ; 727) : **pas dans le joueur**. ✔
+- [x] **v — mur proche à droite.** Pawn le long du mur nord (face du mur à y = 1799,8), yaw 30°, objet poussé vers le mur.
+  - L'objet **bute** : son point le plus proche du mur est à y = 1795,0, il ne traverse pas. Sa position dans le repère caméra est (116 ; −15 ; −39) au lieu de (110 ; 35 ; −39), et il reste immobile.
+  - Le premier point de l'arc (905,5 ; 1778,4 ; 130,5) part bien de la position **réelle** de l'objet, et le disque est **sur le mur** (y = 1798,8).
+  - Au relâchement, le cube rebondit sur le mur (le point le plus proche reste à y ≤ 1797,8, donc avant la face du mur). ✔
+- [ ] **w — *Decalage Mode Lancer* = (0, 0, 0).** **Non testé par MCP.** Il faudrait modifier la valeur par défaut de `BP_FirstPersonCharacter`, donc salir un asset (consigne : ne rien modifier), ou utiliser `set_editor_property` en PIE (interdit). Par relecture du code, avec un vecteur nul `RotateVector` rend (0, 0, 0), donc `DesiredLocation` est identique au code d'avant la correction ✔. **À vérifier par le développeur** (procédure, étape 6).
+- **Contrôles supplémentaires :**
+  - Arc caché à chaque sortie du mode : 0 instance après chaque relâchement (s, t, v) et après l'annulation (r). ✔
+  - Pull + `IA_Lancer` : mode faux, 0 instance (h). ✔
+  - Fin du PIE **en mode lancer** (objet tenu, 56 instances) : arrêt propre. ✔
+- **R3 — nœud *Launch* orphelin : levée.** Export T3D de l'Event Graph, en lecture seule (`AssetExportTask` vers le dossier temporaire) : **aucun** appel `MemberName="Launch"`. Il reste un seul `BasculerModeLancer`, un `AjusterPuissanceLancer`, un `Grab`, deux `ReleaseGrab` et un `Pull`. Le package n'est pas modifié en mémoire, et l'éditeur a été rouvert à 20:40 : c'est donc l'asset tel qu'il est sur le disque. Précision : le `.uasset` n'a pas changé dans `0b2fd89` ; la suppression est déjà dans `02f7cd9` (fichier enregistré à 20:11:42). Le message de `0b2fd89` (« retirer le nœud Launch orphelin ») attribue donc à ce commit un changement qu'il ne contient pas. C'est sans conséquence.
+- **R2 — performance : en partie levée.** `ue_screenshot` capture une vue de l'éditeur et non la fenêtre du PIE : je n'ai donc pas pu lire l'affichage de `stat unit`. Mesure de remplacement, éditeur au premier plan, nombre d'images (`get_frame_count`) sur 4,8 s de temps réel :
+  - hors mode lancer, rien en main : **22,5 ms/image** ;
+  - en mode lancer avec **56 instances** (lancer long, P 0,9) : **21,3 ms/image**.
+
+  Pas de différence mesurable. Ces moyennes incluent les à-coups des appels MCP, et le PIE est plafonné à 60 images/s. **Il reste au développeur à relever *Game*, *Draw* et *GPU* dans `stat unit`** (procédure, étape 7).
+- **Non-régression.**
+  - Nettoyage : 4 × `IA_Essuyer` sur `BP_PreuveNettoyable` → `Intensite=0.00 Etat=Neutralisee`, acteur caché, collision coupée. `Nettoyeur.Score` passe de **100,0 % à 36,4 %**, comme dans T004. ✔
+  - Pull : le cube Pull est traîné de y = 270 à y = 50. ✔ Grab : 8 saisies. ✔
+  - Log du PIE (lignes 1381 à la fin) : **aucun** Warning ni Error du jeu. Les seules lignes « Error » viennent de mes propres scripts Python (`LogPython`, fautes de frappe d'API), sans lien avec le jeu.
+- **Relecture du code (`git diff 02f7cd9..0b2fd89 -- Source`).**
+  - Deux lignes utiles dans `UpdateHold` (branche Grab, `if (bModeLancer)`) et une `UPROPERTY` avec catégorie et commentaire.
+  - Aucun Tick, aucun `DrawDebug`, aucun pointeur nouveau.
+  - `Grab()` n'est pas modifié. La prédiction et le lancer partent toujours de la position réelle de l'objet, avec `CalculerVitesseLancerVise` et `ViewRotation.Vector()`, conformément à D017 (mis à jour).
+  - Remarque : la `UPROPERTY` n'a ni `ClampMin` ni `ClampMax`. C'est acceptable pour un vecteur de décalage : pas de correction demandée.
+- **Cas observé, hors critère et antérieur à R1.** Après un demi-tour **instantané** de la caméra (`set_control_rotation` de +90° à −90°, geste impossible à la souris), l'objet tenu est resté coincé **derrière** le joueur, contre sa capsule. Relâché en mode lancer depuis cette position, il a heurté la capsule : vitesse de 735 cm/s au lieu de 1387, écart de 140 cm. La prédiction ignore le joueur (choix de T002b), mais le vrai objet ne l'ignore pas. C'est un cas extrême, non reproductible en jeu normal : je le signale pour mémoire, sans demander de correction.
+- **Relecture de la documentation.**
+  - `gameplay-cpp.md`, section « Correction après QA (R1) » : complète. Elle contient le problème, la décision, le code, le pourquoi de chaque valeur, la cohérence D017 et les risques. La notion `RotateVector` est expliquée **et** ajoutée à `notions.md`. ✔
+  - ⚠ Mineur : ses lignes « **Compilation : non faite** » et « **Tests : non faits** » ne disent pas que `0b2fd89` a été compilé par l'orchestrateur ni que la correction a été testée par ce rapport. Il faut ajouter un bandeau de mise à jour, comme celui de l'en-tête T002b.
+  - `decisions.md` (D017, paragraphe « Correction R1 ») et la fiche (§1 bis, tests o à w) : conformes. ✔
+- **Observation visuelle, sans lien avec T002b.** Tenu près de la caméra, le cube de test paraît **surexposé** (blanc éblouissant, halo). Cela vient du matériau ou de l'exposition automatique du niveau de test. À regarder plus tard, côté `rendu`.
 
 **Conditions de test.** Éditeur ouvert, PIE lancé par `LevelEditorSubsystem.editor_request_begin_play()`. La fenêtre de l'éditeur était **en arrière-plan** : le log indique `max tick rate 3`, donc le PIE tournait à environ **3 images/s** (delta = 0,333 s). Conséquence : chaque appel MCP ≈ 1 image, et deux clics injectés dans deux appels consécutifs se suivent sans image « relâchée » entre eux (voir e). Entrées simulées par `EnhancedInputLocalPlayerSubsystem.inject_input_vector_for_action` (IA_Lancer, IA_PuissanceLancer, IA_Essuyer), qui passent donc par le **vrai graphe**. Grab, Pull et ReleaseGrab ont été appelés en fonction directe : le maintien du clic gauche ne peut pas être injecté sur plusieurs images. Leur câblage a été vérifié dans l'export du graphe. Je n'ai fait aucun `set_editor_property` en PIE, n'ai branché aucun delegate et n'ai sauvegardé aucun asset.
 
@@ -95,8 +153,18 @@
 - `doc/agents/editeur-contenu.md` (T002b) : sections 1 à 8, gestes décrits comme un humain, table « appel MCP → geste manuel », notion « Matériau translucide non éclairé » ajoutée à `notions.md`. ✔
 - Fiche : l'ajout de l'orchestrateur (`BP_ObjetGrab_SansLancer`) est retraduit en gestes manuels. ✔
 
-### Procédure de validation pour le développeur
-1. Supprime le nœud **Launch** orphelin caché sous *Basculer Mode Lancer* (bloc IA_Lancer). Pour le voir, déplace *Basculer Mode Lancer* : le nœud *Launch* apparaît dessous ; sélectionne-le puis appuie sur `Suppr`. Ensuite **Compile** et **Save** (R3).
+### Procédure de validation pour le développeur (finale, après correction R1)
+1. **Jouer** (Alt+P), fenêtre au premier plan. Vise la caisse devant à droite (`BP_ObjetGrab_Test1`) et **maintiens le clic gauche** : elle vient au centre de l'écran.
+2. **Clic droit** : la caisse **glisse** en bas à droite, en une demi-seconde environ et sans saut. Un arc de points et un disque apparaissent à gauche de la caisse. Vise le sol à 2–3 m, puis un peu plus loin : **l'arc et le disque restent visibles**, ce qui confirme que R1 est corrigée. Juge aussi si les points sont assez contrastés sur le sol jaune.
+3. **Molette** : l'arc s'allonge ou se raccourcit, puis se bloque en butée. **Clic droit** une 2e fois : l'arc disparaît, la caisse **revient en douceur** au centre. Relâche le clic gauche : la caisse tombe simplement.
+4. Reprends la caisse, clic droit, vise un sol plat dégagé, puis **relâche le clic gauche** : la caisse touche le sol **sur le disque ou juste avant** (moins de 50 cm). L'arc disparaît. Essaie aussi de relâcher **tout de suite** après le clic droit, pendant la glissade : le lancer doit rester normal.
+5. Clic droit le long d'un mur, mur à droite : la caisse bute contre le mur sans le traverser. Regarde tes pieds : rien ne tremble.
+6. **Test w** (hors jeu) : ouvre `BP_FirstPersonCharacter` → composant **InteractionComponent** → *Interaction | Lancer vise* → **Decalage Mode Lancer** = (0, 0, 0). Joue : en mode lancer, la caisse reste au centre, comme avant la correction. Remets ensuite **(−40, 35, −35)**, ou fais *Ctrl+Z*, et **n'enregistre pas** le changement de test.
+7. **R2** : touche `²` → `stat unit`. Note *Game*, *Draw* et *GPU* sans rien tenir, puis en mode lancer avec un arc long visible. Il ne doit pas y avoir de hausse visible, au plus quelques dixièmes de ms.
+8. Nettoyage : déplace le cube Pull qui recouvre l'empreinte, puis appuie 4 fois sur **E** en la visant. Tape `Nettoyeur.Score` : **36,4 %**.
+
+*Procédure initiale (avant correction R1), gardée pour mémoire :*
+1. *(fait dans `02f7cd9`, R3 levée)* Supprimer le nœud **Launch** orphelin sous *Basculer Mode Lancer*.
 2. **Jouer** (Alt+P), fenêtre au premier plan. Vise la caisse devant à droite (`BP_ObjetGrab_Test1`) et **maintiens le clic gauche**.
 3. **Clic droit** : des points blancs transparents et un disque au sol apparaissent. Bouge la souris : ils suivent. **Juge R1** : arrives-tu à voir le point de chute quand tu vises le sol à 2–3 m ?
 4. **Molette** avant et arrière : l'arc s'allonge et se raccourcit, puis se bloque après une dizaine de crans. **Clic droit** une 2e fois : l'arc disparaît, la caisse reste tenue. Relâche le clic gauche : la caisse tombe simplement.

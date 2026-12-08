@@ -258,6 +258,9 @@ Branche `tache/T002b-lancer-vise`. **Aucun commit** de ma part (consigne de l'or
 
 ### Correction après QA (R1) — l'objet tenu se décale en mode lancer — 2026-12-08
 
+> **Mise à jour orchestrateur (2026-12-08)** : compilé (`0b2fd89`, Build.bat Succeeded, 0 / 0) et validé par `qa` (tests o à v ; w et `stat unit` laissés au développeur). Les mentions « non faite / non faits » ci-dessous datent de l'écriture.
+
+
 **Problème (QA, réserve R1) :** en mode lancer, l'objet tenu reste au centre de la vue et l'arc part de son centre, dans l'axe de la caméra. Le début de l'arc est donc caché derrière l'objet ; pour un lancer court ou une visée vers le sol, l'arc **et** le disque sont entièrement masqués.
 
 **Décision du développeur :** décaler l'objet tenu en mode lancer, comme quand on arme un lancer (piste 2 du rapport QA). Pas de *Disable Depth Test* (l'arc se verrait à travers les murs).
