@@ -1,6 +1,6 @@
 # T004 — Brancher le nettoyage existant sur l'intensité des preuves
 
-**Statut :** Prêt pour QA après compilation — code `gameplay-cpp` compilé (commit `b9c174f`) ; réglages `editeur-contenu` faits le 2026-12-08 ; correction après QA (remarque 1, `WidgetInteraction.h/.cpp`) écrite le 2026-12-08, **non compilée** (éditeur ouvert) — à recompiler éditeur fermé avant de retester (§2 bis)
+**Statut :** Validé QA — en attente du développeur (2026-12-08, commit `169ad21` compilé ; rapport : `doc/agents/qa.md`, « QA T004 »). Reste à faire par le développeur : Grab + Lancer en jeu (non testable par MCP depuis le point d'apparition), voir la procédure du rapport.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`
 **Branche :** `tache/T004-nettoyage-preuves`
 **Étape du GDD :** §11 étape 6, §6.3, §5.2 (séparer état et apparence)
@@ -23,13 +23,13 @@ Nettoyer une tache fait **réellement** baisser le score de détection, sans cas
 `PreuveNettoyable.h/.cpp`, `ComposantNettoyage.h/.cpp` (si besoin), `BP_PreuveNettoyable`, `Lvl_FirstPerson`.
 
 ## Critères d'acceptation
-- [ ] Au lancement, le score de détection est de 100 % (toutes les preuves intactes).
-- [ ] Essuyer une preuve de gravité 2 une fois (sur deux preuves 2 et 7) fait baisser le score de la bonne valeur (calcul attendu écrit dans le rapport QA).
-- [ ] Une preuve totalement nettoyée est Neutralisée, ne compte plus, et disparaît visuellement.
-- [ ] Le widget affiche toujours la progression 0.25 → 1.0.
-- [ ] Nettoyer les deux preuves → score 0 %.
-- [ ] Grab, Pull, Lancer inchangés.
-- [ ] Journal conforme.
+- [x] Au lancement, le score de détection est de 100 % (toutes les preuves intactes). — QA : 100,0 % (2 sessions, 3 lancements)
+- [x] Essuyer une preuve de gravité 2 une fois (sur deux preuves 2 et 7) fait baisser le score de la bonne valeur (calcul attendu écrit dans le rapport QA). — QA : 100 × (1,5 + 7) / 9 = 94,4 % ; avec 2 + 2 + 7 : 95,5 %
+- [x] Une preuve totalement nettoyée est Neutralisée, ne compte plus, et disparaît visuellement. — QA : 77,8 %, Neutralisee, cachée et collision coupée après le fondu
+- [x] Le widget affiche toujours la progression 0.25 → 1.0. — QA : barre 0,25 / 0,5 / 0,75, puis masquée au 4e (comportement voulu de la correction, la valeur 1.0 est écrite dans la barre masquée)
+- [x] Nettoyer les deux preuves → score 0 %. — QA session 1 : 58,3 / 38,9 / 19,4 / 0,0 %
+- [x] Grab, Pull, Lancer inchangés. — QA : Pull testé en jeu ; Grab et Lancer **non testables par MCP** (objet à 17,9 m du joueur), code `InteractionComponent.*` inchangé depuis T003 → à confirmer par le développeur (procédure du rapport)
+- [x] Journal conforme. — QA : conforme ; mise à jour mineure demandée à l'orchestrateur (mentions « non compilé » périmées)
 
 ## Hérité de T001 et J001 (orchestrateur, 2026-12-08)
 - Branche créée depuis `tache/T003-preuves-score` (D011).

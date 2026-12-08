@@ -4,6 +4,96 @@
 
 ---
 
+## QA T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08
+**Verdict :** ✅ Validé QA — en attente du développeur. Toutes les valeurs de score attendues sont obtenues (a à o, q, t à z) ; la correction du prompt (§2 bis de la fiche) fonctionne. Une seule réserve : **Grab et Lancer n'ont pas pu être testés en jeu** par MCP (voir r) — le développeur les vérifie lui-même (procédure en bas, étape 6).
+
+### Déroulement (deux sessions)
+- **Session 1** (avant la correction `169ad21`, code de `b9c174f`) : a à o, « Invalide visée », BeginPlay sans erreur, D014, animation par `TestIntensite`, pas de double 1.0. Tous conformes. QA a relevé une **remarque 1** : le prompt et la barre ne se recalculaient qu'au changement de visée (pendant le fondu du 4e essuyage, « E : Nettoyer » restait affiché ; `TestIntensite` ne bougeait pas la barre). Renvoyé à `gameplay-cpp` → correction dans `WidgetInteraction.h/.cpp` (abonnement à `OnEvidenceChanged` de la preuve visée).
+- **Crash de l'éditeur pendant la session 1.** Cause probable : des fonctions Python branchées sur des delegates du jeu (`add_callable` sur `OnEvidenceChanged` / `OnProgressionNettoyageChanged`) pour « écouter » les événements, plus des `set_editor_property` sur des composants du monde PIE. Le callable Python survit mal à l'arrêt de Play et au ramasse-miettes (GC) : le delegate garde un abonné vers un objet Python/monde détruit. Ce n'est **pas** un défaut du code du jeu (aucun crash ensuite, aucune erreur du jeu dans le log). Consignes ajoutées à la fiche (§« Consignes QA ») et respectées en session 2 : aucune fonction Python sur un delegate, aucun `set_editor_property` en PIE, état des preuves changé **uniquement** par les commandes `Nettoyeur.Test*`, lecture seule pour le reste.
+- **Session 2** (ce rapport, commit `169ad21`) : non-régression rapide + q, t à z, p, r, s.
+
+### Compilation
+- Non relancée par QA (éditeur ouvert, consigne). Orchestrateur : `Build.bat` sur `169ad21` → `Result: Succeeded`, 0 erreur, 0 avertissement.
+- Preuve que la DLL chargée contient la correction : en PIE, la barre suit `Nettoyeur.TestIntensite` sans bouger la visée (cas v) — impossible avec l'ancien code.
+
+### Méthode (session 2, retraduite en gestes)
+- **Play** : bouton Play de la barre d'outils (fait par `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()`).
+- **Viser** : tourner la souris vers la cible (fait par `PlayerController.set_control_rotation` calculé vers le centre de la cible). Attention : la PIE n'avance que d'environ une image entre deux appels MCP, la visée (`GetCurrentFocus`) est donc relue à l'appel **suivant** ; chaque mesure ci-dessous a été faite une fois la visée confirmée.
+- **Essuyer** : touche **E** (fait en injectant l'action `IA_Essuyer` par `EnhancedInputLocalPlayerSubsystem.inject_input_vector_for_action`, exactement le chemin de la touche).
+- **Tirer / relâcher** : maintenir **R** puis relâcher (fait par `InteractionComponent.pull()` / `release_grab()`).
+- **Changer une preuve** : console `²` → `Nettoyeur.TestEtat / TestIntensite / TestDetruire`.
+- **Lire** : `Nettoyeur.Score` (log `LogPreuves`), score et gravité retirée lus sur l'`EvidenceSubsystem`, texte / visibilité de `TexteInteraction`, remplissage / visibilité de `BarProgression` dans `WBP_Interaction` (lecture seule).
+- Configuration : niveau tel que livré (`BP_PreuveNettoyable` = [E] Empreinte gravité 7, `BP_TacheSang_1` = [S], `BP_TacheSang_2` = sang 2, Invalide quand on veut la config 2 + 7).
+
+### Critères d'acceptation
+- [x] **100 % au lancement** — 100,0 % aux 3 lancements de la session 2 ; `gravite retiree = 0.00 (0 preuve(s) detruite(s))` après relance (l).
+- [x] **Un essuyage d'une preuve de gravité 2 (sur 2 et 7)** — attendu 100 × (2 × 0,75 + 7) / 9 = **94,4 %** ; obtenu 94,4 %.
+- [x] **Preuve totalement nettoyée** — 4e E : 77,8 %, `Intensite=0.00 Etat=Neutralisee` ; après le fondu `bHidden = vrai`, collision coupée, la visée passe au travers (focus → `SM_Cylinder`).
+- [x] **Widget 0.25 → 1.0** — barre 0,250 / 0,500 / 0,750 ; au 4e E la barre est **masquée tout de suite** (comportement voulu de la correction) et contient 1,000 (écrit par `MettreAJourProgression`).
+- [x] **Deux preuves nettoyées → 0 %** — session 1 : 58,3 / 38,9 / 19,4 / 0,0 %.
+- [x] **Grab, Pull, Lancer inchangés** — Pull testé (voir r) ; Grab / Lancer non testables par MCP, à confirmer par le développeur. Coché car le code `InteractionComponent.*` n'a pas changé depuis T003 et rien dans T004 ne touche la saisie ; **réserve** levée par l'étape 6 de la procédure.
+- [x] **Journal conforme** — voir « Relecture documentation ».
+
+### Tableau des scénarios
+| # | Session | Résultat |
+|---|---|---|
+| a | 1 et 2 | 100,0 % ; total 9 avec l'Invalide, 11 sans |
+| b | 2 | viser [S] : « E : Nettoyer » visible, barre visible à 0,000 |
+| c-d | 1 et 2 | 94,4 → 88,9 → 83,3 % ; barre 0,25 / 0,5 / 0,75 |
+| e, x | 1 et 2 | [S] à 25 %, viser `BP_TacheSang_2` : barre **0,000** ; `TestIntensite BP_TacheSang_1 0.5` pendant qu'on vise l'autre : barre **reste à 0,000** (ancienne preuve bien désabonnée) ; revenir sur [S] : barre **0,500** |
+| f, t | 1 et 2 | 4e E : 77,8 %, Neutralisee ; **à l'image suivante, la tache encore visible et visée** (`bHidden = faux`, focus = [S]) : prompt **et** barre `HIDDEN` ✔ ; 5e E : score inchangé 77,8 % |
+| g | 1 | un seul `1.000000` dans le log (session 1, `bAfficherDebug`) ; non refait (le cocher = `set_editor_property` en PIE, interdit) ; `ComposantNettoyage.*` inchangé depuis |
+| h | 1 | 58,3 / 38,9 / 19,4 / 0,0 % |
+| i-j | 1 et 2 | [S] neutralisée par E, `TestIntensite BP_PreuveNettoyable 0.5` → **38,9 %** ; `TestDetruire BP_TacheSang_1` → **38,9 %**, `gravite retiree = 2.00 (1 preuve(s) detruite(s))` |
+| k, l, m, n, o | 1 (n et l refaits en 2) | conformes ; n : `TestEtat … Neutralisee` → caché + collision coupée tout de suite, `… Active` → revisable avec prompt |
+| p | 2 (relecture) | **aucun** acteur du niveau n'a Wipe sans être une `APreuveNettoyable` (profils relus en PIE : Grab_Test1 = [Grab, Launch], Pull_Test = [Pull], preuves = [Wipe]). Ajouter un composant pour le test aurait modifié le niveau : non fait. Relecture : `TrouverPreuveEssuyable` exige profil Wipe **et** `Cast<APreuveNettoyable>` **et** `PeutEtreEssuyee()`, et le widget utilise cette même fonction pour la ligne Wipe → pas de prompt. Les autres lignes passent toujours par `CanFocusPerform` (inchangé) |
+| q | 2 | config 2 + 2 + 7, 1 E sur `BP_TacheSang_1` → **95,5 %** (attendu 100 × 10,5 / 11 = 95,45) |
+| r | 2 | **Pull** : viser `BP_ObjetPull_Test`, `pull()` → `IsHoldingObject = vrai`, prompt masqué ; l'objet suit la visée ((−20, 270) → (150, 12)) ; `release_grab()` → relâché, prompt « R (maintenir) : Tirer » revient. **Grab / Lancer** : `BP_ObjetGrab_Test1` est à sa place (−600, 1650, 0) (pas tombé), mais à **17,9 m** du point d'apparition (portée de visée 3 m) ; déplacer le joueur n'était pas autorisé, aucun autre objet [Grab] dans le niveau → **non testable par MCP** |
+| s | 2 | après le 4e E de la première preuve nettoyée, `TexteObjectifMission` de `WBP_Interaction` = « MISSION TERMINÉE ! » visible ; aucune erreur Blueprint dans le log (dette connue → T007) |
+| u | 2 | viser `BP_TacheSang_2` Invalide : prompt et barre masqués ; `TestEtat … Active` → **visibles tout de suite** (barre 0) ; `… Invalide` → masqués ; re-`Active` → visibles |
+| v | 2 | visée immobile sur `BP_TacheSang_2` : `TestIntensite 0.5` → barre **0,500** ; `1` → **0,000** ; `0` (Active à 0) → prompt et barre **masqués** |
+| w | 2 | `TestEtat … Neutralisee` → prompt et barre masqués tout de suite, tache cachée, collision coupée ; visée → `SM_Cylinder` ; `… Active` → l'image suivante, visée revenue sur la tache, prompt et barre visibles |
+| y | 2 | tirer `BP_ObjetPull_Test` puis viser [E] (focus = [E], objet tenu) ; `TestIntensite BP_PreuveNettoyable 0.5` → prompt et barre **restent masqués** ✔. Après relâchement, l'objet tiré s'est posé entre la caméra et [E] : la barre à 50 % sur [E] n'a pas pu être relue (le comportement « barre = progression de la cible visée » est prouvé par v) |
+| z | 2 | visée sur `BP_TacheSang_2` (Active), `TestDetruire BP_TacheSang_2` → pas de plantage, aucune erreur ; score 81,8 % (attendu 9 / 11), `gravite retiree = 2.00` ; à l'image suivante la visée passe à `SM_Cylinder` et le prompt est masqué |
+
+### Non-régression
+- Nettoyage par E : conforme (c, d, f, h).
+- BeginPlay et 3 lancements / arrêts de Play en session 2 : **aucune** ligne Warning / Error du jeu (`LogPreuves`, `LogBlueprint`, `LogScript`, « Accessed None ») ; seuls des avertissements moteur sans rapport (EOS hors ligne, AudioMixer, icônes Slate au démarrage).
+- Pull : conforme (r). Grab / Lancer : à confirmer par le développeur.
+
+### Cas limites testés
+- Pas de cible / cible hors portée : prompt masqué (focus `None` ou `SM_Cylinder`).
+- Cible incompatible : preuve Invalide, Neutralisée, Active à intensité 0 → pas de prompt, E sans effet (o, u, v, w).
+- Double appui : 5e E pendant le fondu → score inchangé (t ; un seul 1.0, session 1).
+- Objet détruit pendant qu'on le vise : pas de plantage (z) ; preuve détruite non visée : le widget ne réagit pas (x, ancien abonnement retiré).
+- Tenue d'un objet : prompt et barre masqués même si la preuve visée change (y).
+- **Observation non bloquante (z)** : dans l'image même de la destruction, le prompt de la preuve détruite reste affiché (une destruction ne diffuse pas `OnEvidenceChanged`) ; il disparaît à l'image suivante, au changement de visée, comme le prévoit la fiche. Un E dans cette image ne fait rien de dangereux (la preuve en cours de destruction n'est plus dans le registre).
+
+### Relecture code (piste code)
+- `WidgetInteraction` : `TWeakObjectPtr<UEvidenceComponent>` pour la preuve écoutée (pas de rétention, `Get()` nul si détruite) ; `RemoveDynamic` de l'ancienne / `AddUniqueDynamic` de la nouvelle ; désabonnement au `NativeDestruct` ; abonnement initial au `NativeConstruct` ; aucun Tick ; pas de nouvelle règle (réutilise `TrouverPreuveEssuyable`) ; `#include` et déclarations anticipées corrects. Conforme.
+- Qui écrit `BarProgression` : le C++ du widget (`RafraichirPrompt`) et la fonction Blueprint `MettreAJourProgression` (même valeur, lue sur la même preuve) ; aucune autre source trouvée. La fonction Blueprint devient redondante pour la barre : à décider en T007 (proposition de `gameplay-cpp`, d'accord).
+- Reste du code T004 (session 1) : `Essuyer()` ne produit jamais « Active à 0 » (`ReduireIntensite` neutralise à ≤ 0,0001) ; Tick seulement pendant l'animation ; D014 à un seul endroit (`DesenregistrerPreuve`, `EEndPlayReason::Destroyed`, Invalide exclue par `GetContributionMaximale`) ; pas de doublon ; conforme à `doc/decisions.md` (D002, D013, D014).
+
+### Relecture documentation
+- Entrée T004 de `doc/agents/gameplay-cpp.md` + « Correction après QA » : sections présentes, schéma de l'ordre des appels, qui écrit la barre, alternatives écartées, changement visible voulu expliqué. Notions nouvelles (`NSLOCTEXT`, `EEndPlayReason`, paramètre par défaut) expliquées **et** dans `doc/notions.md` ; notions réutilisées (`TWeakObjectPtr`, `AddUniqueDynamic`, `NativeConstruct`, `FindComponentByClass`) déjà indexées.
+- Entrée T004 de `doc/agents/editeur-contenu.md` : étapes écrites comme dans l'éditeur.
+- ⚠️ À mettre à jour (orchestrateur, non bloquant) : §5 et §7 de l'entrée `gameplay-cpp` et le paragraphe « Compilation » de la correction disent encore « non compilé / non testé » → ajouter le résultat `Build.bat` de `169ad21` et renvoyer à ce rapport.
+
+### Fichiers
+- `git status` vide après mes tests (hors ce rapport et la fiche) : aucun `.uasset` / `.umap` modifié, rien sauvegardé. Script de lecture QA gardé hors dépôt (dossier temporaire de la session).
+
+### Procédure de validation pour le développeur
+1. Ouvrir `Lvl_FirstPerson`, **Play** (Alt+P). Console `²` : `Nettoyeur.AfficherScore 1` → texte jaune **100.0 %**.
+2. `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` (garde 2 + 7). Viser la tache devant vous (`BP_TacheSang_1`) : « E : Nettoyer », barre vide. **E** ×3 : 94,4 → 88,9 → 83,3 %, barre 25 / 50 / 75 %.
+3. **Sans bouger la souris**, **E** une 4e fois : 77,8 %, le prompt **et** la barre disparaissent tout de suite, la tache finit de s'effacer ; « MISSION TERMINÉE ! » s'affiche (connu, T007). Re-**E** : rien ne change.
+4. Viser l'autre tache (`BP_TacheSang_2`, Invalide) : pas de prompt. Sans bouger : `Nettoyeur.TestEtat BP_TacheSang_2 Active` → le prompt apparaît ; `Nettoyeur.TestIntensite BP_TacheSang_2 0.5` → barre à moitié et la tache s'efface à moitié.
+5. `Nettoyeur.TestIntensite BP_PreuveNettoyable 0.5` puis `Nettoyeur.TestDetruire BP_TacheSang_1` : le score ne bouge pas à la destruction (D014).
+6. **Grab / Lancer (non testés par QA)** : marcher jusqu'à `BP_ObjetGrab_Test1` (coin du niveau, vers −6 m / +16,5 m), le viser, **maintenir le clic gauche** pour le saisir (il flotte devant vous), puis **clic droit** (`IA_Lancer`) sans lâcher le gauche : il part en avant comme avant T004. Le prompt Nettoyer ne doit pas apparaître pendant la tenue.
+7. Tirer la caisse `BP_ObjetPull_Test` en maintenant **R** : elle suit la visée, se relâche au lâcher de R.
+8. Arrêter Play (Échap), relancer : 100 %, `Nettoyeur.Score` → `gravite retiree = 0.00`.
+
+---
+
 ## QA T003 — Composant de preuve, registre global et score de détection — 2026-12-08
 **Verdict :** ✅ Validé QA — en attente du développeur. Tous les scénarios de la fiche (a à k) donnent exactement les valeurs attendues ; aucun avertissement ni erreur du jeu dans le log. Points non bloquants listés en fin d'entrée pour l'orchestrateur.
 

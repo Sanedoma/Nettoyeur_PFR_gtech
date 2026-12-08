@@ -6,6 +6,9 @@
 
 ## T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08
 
+> **Mise à jour orchestrateur (2026-12-08)** : code initial compilé par l'orchestrateur (`b9c174f`, Build.bat Succeeded, 0 erreur / 0 avertissement), correction du prompt compilée (`169ad21`, Succeeded, 0 / 0). Testé par `qa` en deux sessions par MCP : **validé QA** (voir `doc/agents/qa.md`, QA T004). Les mentions « non compilé / non testé » ci-dessous datent de l'écriture du code.
+
+
 **Objectif :** essuyer une tache (E) fait **réellement** baisser le score de détection : la tache porte une preuve (`UEvidenceComponent`), l'essuyage réduit son intensité, l'apparence suit. En plus : une preuve détruite garde sa gravité dans le total (D014), et les défauts du prompt relevés par QA en T001 sont corrigés.
 **Étape du GDD :** §11 étape 6 ; §6.3 ; §5.2 (séparer état et apparence) ; §5.5 (total = traces attendues de la mission).
 **Branche :** `tache/T004-nettoyage-preuves` (créée depuis `tache/T003-preuves-score`, D011).
