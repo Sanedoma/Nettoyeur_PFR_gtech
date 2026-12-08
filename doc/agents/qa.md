@@ -4,6 +4,109 @@
 
 ---
 
+## QA T002b — Lancer visé : trajectoire transparente et puissance à la molette — 2026-12-08
+**Verdict :** ✅ Validé QA (avec réserves) — en attente du développeur. Le graphe est conforme, le mode lancer se comporte comme demandé dans tous les cas testés, et le point de chute prédit est à **12 à 21 cm** du point réel pour 3 puissances (limite : 50 cm). Il y a **trois réserves à arbitrer par le développeur ou l'orchestrateur** : **R1** (lisibilité, la plus importante), **R2** (`stat unit` non mesurable par MCP) et **R3** (nœud *Launch* orphelin).
+
+**Conditions de test.** Éditeur ouvert, PIE lancé par `LevelEditorSubsystem.editor_request_begin_play()`. La fenêtre de l'éditeur était **en arrière-plan** : le log indique `max tick rate 3`, donc le PIE tournait à environ **3 images/s** (delta = 0,333 s). Conséquence : chaque appel MCP ≈ 1 image, et deux clics injectés dans deux appels consécutifs se suivent sans image « relâchée » entre eux (voir e). Entrées simulées par `EnhancedInputLocalPlayerSubsystem.inject_input_vector_for_action` (IA_Lancer, IA_PuissanceLancer, IA_Essuyer), qui passent donc par le **vrai graphe**. Grab, Pull et ReleaseGrab ont été appelés en fonction directe : le maintien du clic gauche ne peut pas être injecté sur plusieurs images. Leur câblage a été vérifié dans l'export du graphe. Je n'ai fait aucun `set_editor_property` en PIE, n'ai branché aucun delegate et n'ai sauvegardé aucun asset.
+
+### Compilation
+- C++ : compilé par l'orchestrateur (Build.bat, Succeeded, 0 erreur / 0 avertissement, `aeff390`). Pas recompilé par moi.
+- `BP_FirstPersonCharacter` : compilé et enregistré par le développeur (log 19:11:29 / 19:11:41). Aucune ligne `LogBlueprint: Warning/Error` ; 2 sessions PIE sans erreur.
+- Graphe vérifié en lecture seule : export T3D de l'Event Graph (`AssetExportTask` vers un fichier temporaire, sans modifier l'asset).
+  - `IA_Lancer` **Started** → `Basculer Mode Lancer` ; Target ← `Get InteractionComponent`. ✔
+  - `IA_PuissanceLancer` **Triggered** → `Ajuster Puissance Lancer` ; **Action Value** (réel) → **Valeur Molette** ; Target ← `Get InteractionComponent`. ✔
+  - `IA_Grab` Started → `Grab` ; **Completed** et **Canceled** → `Release Grab`. ✔ `IA_Pull` : inchangé. ✔
+  - ⚠ **R3** : le nœud **Launch** (`K2Node_CallFunction_9`, position (4176, −1296)) **n'a pas été supprimé**. Il n'est relié à rien et se trouve caché **sous** *Basculer Mode Lancer* (position (4160, −1280), décalage de 16 px). Sans conséquence à l'exécution (un nœud non relié n'est pas compilé), mais c'est un écart avec la procédure et un piège pour la lecture du graphe.
+
+### Critères d'acceptation
+- [x] **Clic droit en portant affiche l'arc ; il suit la caméra.**
+  - (a) En tenant `BP_ObjetGrab_Test1`, `IA_Lancer` injecté → `IsModeLancer` = vrai. Le composant `TrajectoireLancer` a 8 instances (yaw −29°), puis 44 après rotation de la caméra (yaw −45°, pitch 5°), puis 40 (yaw −30°). Le marqueur suit la visée : (1062, −1043) à yaw −45°, puis (1126, −713) à yaw −30°. Le marqueur est aplati (échelle 0,3 / 0,3 / 0,01) et posé à z = 1 sur un sol à z = 0. Captures : arc et disque visibles quand on regarde vers le bas.
+  - ⚠ **R1 (lisibilité)** — voir « Cas limites ».
+- [x] **La molette allonge / raccourcit l'arc ; la puissance reste entre min et max.**
+  - Injection molette −1 : puissance 0,6 → 0,5, 44 → 40 points.
+  - 10 appels +1 : 0,6, 0,7, 0,8, 0,9, 1,0, puis 1,0 jusqu'au bout (butée).
+  - 15 appels −3 : la puissance descend jusqu'à 0,0 et y reste (seul le signe compte, un cran = 0,1).
+  - Points de l'arc : P = 0 → 20 ; P = 0,5 → 40 ; P = 1 → 58.
+  - Vitesses de départ mesurées juste après le lancer : P 0,3 → **660,0** ; P 0,4 → 777 ; P 0,5 → **900** ; P 0,8 → **1260,0** cm/s. La formule `Lerp(300, 1500, P)` (25 kg, `Vmax` = 1500) donne 660 / 780 / 900 / 1260. ✔
+- [x] **Relâcher clic gauche lance l'objet ; il retombe près du point montré (< 50 cm).**
+  - Le PIE à 3 images/s ne permet pas d'observer directement le premier contact. On lit donc la position et la vitesse physiques de l'objet en vol, puis on prolonge la chute jusqu'au plan du sol (bas du cube à z = 0, g = 980 cm/s²). Résultats sur un sol plat à z = 0 :
+
+    | Puissance | Disque prédit (x, y) | Premier contact calculé | Écart horizontal |
+    |---|---|---|---|
+    | 0,5 | (1124,5 ; −713,3) | (1106,3 ; −702,8) | **21 cm** |
+    | 0,3 | (1171,4 ; −464,9) | (1172,8 ; −476,5) | **12 cm** |
+    | 0,8 | (1387,9 ; 410,3) | (1373,8 ; 413,0) | **14 cm** |
+
+  - Arc et disque effacés au relâchement (0 instance, mode faux, dans le même appel).
+  - Observation (hors critère) : après l'impact, la caisse de 25 kg **glisse et roule loin**, entre 1,7 et 4 m. Positions de repos : (1425, −986) pour 0,5 et (1141, −297) pour 0,3. Le disque montre où l'objet **touche**, pas où il **s'arrête** (matériau physique et friction, hors T002b).
+- [x] **Hors mode lancer, relâcher = simple lâcher ; un 2e clic droit annule.**
+  - (e) 1er `IA_Lancer` → mode vrai (9 instances). 2e `IA_Lancer`, une image plus tard → mode **faux**, 0 instance, objet **toujours tenu**. `ReleaseGrab` ensuite → vitesse inchangée (−7, −20, 24) cm/s : simple lâcher.
+  - Note : lors d'un premier essai, les deux injections étaient séparées d'une seule image. Le 2e clic n'a pas été vu comme un nouvel appui (pas de *Started*), le mode est resté actif et le relâchement a lancé l'objet. Le comportement réel est correct : c'est une limite de l'injection à 3 images/s, à confirmer à la main (procédure, étape 4).
+- [x] **L'arc disparaît après le lancer, au lâcher et si l'objet est perdu.**
+  - 0 instance après le lancer visé, après le lâcher, après le 2e clic droit et après `Launch()`.
+  - « Objet perdu » : vérifié par relecture du code. `UpdateHold` appelle `DefinirModeLancer(false)` quand `GrabbedComponent` est nul, et `MettreAJourTrajectoire` fait de même si l'objet n'est plus lançable. `DefinirModeLancer` appelle `Masquer()`.
+- [x] **Un objet sans `Launch` n'entre pas en mode lancer.**
+  - (g) `BP_ObjetGrab_SansLancer` (profil lu en PIE : `[Grab]`). Après saisie puis `IA_Lancer` : mode faux, 0 instance, objet tenu. L'appel direct `BasculerModeLancer()` → faux. `Launch()` → objet toujours tenu. `ReleaseGrab` → simple lâcher (vitesse ≈ 0).
+  - (h) Pull de `BP_ObjetPull_Test`, puis `IA_Lancer` : mode faux, 0 instance.
+  - (i) Sans rien tenir, `IA_Lancer` : mode faux.
+- [ ] **Pas de baisse de FPS visible (`stat unit`)** — **non mesurable par MCP (R2)** : le PIE en arrière-plan est bridé à 3 images/s par l'éditeur. Relecture : aucun Tick ajouté ; la prédiction ne tourne qu'en mode lancer (au plus environ 90 sweeps de sphère par image pour 3 s de vol à 30 Hz) ; l'affichage est **un seul** composant instancié (un appel de dessin). Coût attendu négligeable. **À mesurer par le développeur** (procédure, étape 7).
+- [x] **Nettoyage, Pull, preuves et score inchangés ; journaux conformes.**
+  - Nettoyage : 4 × `IA_Essuyer` injectés sur `BP_PreuveNettoyable` → `Intensite=0.00 Etat=Neutralisee`, acteur caché, collision coupée. `Nettoyeur.Score` : 100,0 % → **36,4 %** (total 11, empreinte de gravité 7 retirée : 4/11 = 36,4 %). ✔
+  - Pull : traîne de `BP_ObjetPull_Test` sur 2,5 m. ✔
+  - Prompt : « Clic gauche : Saisir » visible en visant la caisse, **Hidden** pendant la tenue et en mode lancer. ✔
+  - Journaux : voir « Relecture documentation ».
+
+### Non-régression
+- Nettoyage, score, Pull et prompt : ✔ (ci-dessus). Grab : ✔ (8 saisies).
+- `Launch()` direct (plus appelé par le graphe) : relâche l'objet, coupe le mode et efface l'arc ; vitesse 1477 cm/s à l'image suivante (≈ `MaxLaunchSpeed` 1500). ✔
+- Log (`Saved/Logs/Nettoyeur.log`) pendant les 2 PIE et l'arrêt : **aucun** avertissement ni erreur du jeu. Les seules lignes Warning/Error du log sont du bruit moteur au démarrage (LogStreaming, LogAutomationTest), déjà présent avant.
+- Remarque de contexte, sans lien avec T002b : dans `Lvl_FirstPerson`, le cube `BP_ObjetPull_Test` (100 cm, en (−20, 270)) **recouvre entièrement** `BP_PreuveNettoyable` (0, 260). Il a fallu le tirer à l'écart pour viser la preuve. Ces deux positions n'ont pas été modifiées par T002b.
+
+### Cas limites testés
+- (c) Molette hors mode lancer (objet tenu) : puissance inchangée (0,4 → 0,4), pas d'erreur. ✔
+- (j) Mur : à pleine puissance vers le mur x = 1800, le disque est posé **sur le mur** (x = 1798,8, axe Z du disque orienté vers −X). Au relâchement, la caisse rebondit à x = 1779,5 (face à 1799,5) : **elle ne traverse pas**. ✔
+- (k) Visée haute (pitch limité à 80°), P 0,8 : 64 points + disque = 65 instances (`NombrePointsMax` atteint), disque à environ 6 m, aucune erreur. ✔
+- (m) Regard vers le bas (−89°) : 1 instance, le disque sous l'objet à environ 60 cm du joueur, pas dans le joueur. ✔ Regard vers le haut : l'arc retombe devant. ✔
+- (l) Fin du PIE (`editor_request_end_play`) avec le mode lancer actif : arrêt propre, rien dans le log. ✔
+- Double appui : un appui sur IA_Lancer bascule une seule fois par *Started*. ✔
+- **R1 — lisibilité de l'arc (réserve importante, à trancher).**
+  - Les captures du PIE montrent que, une fois l'objet stabilisé devant la caméra, **le début de l'arc est caché derrière l'objet tenu**. Explication : l'arc part du **centre** de l'objet, dans **l'axe de la vue**. Seule la fin descendante dépasse sous l'objet.
+  - Résultat selon la visée :
+    - lancer court ou visée vers le sol : arc **et** disque entièrement masqués par la caisse (capture stable à pitch −25° et à −8°) ;
+    - lancer long : seuls quelques points minuscules et un petit disque apparaissent juste sous la caisse (capture à pitch +10°) ;
+    - l'arc n'est bien lisible que pendant le retard d'interpolation, quand l'objet n'est pas encore centré.
+  - Le critère « affiche l'arc » est rempli techniquement (instances présentes, qui suivent la caméra), mais l'intention du développeur (« voir où l'objet va retomber ») ne l'est qu'à moitié.
+  - Pistes, **à décider par l'orchestrateur** (je ne corrige pas) :
+    1. dans `M_TrajectoireLancer`, cocher **Disable Depth Test** : l'arc est dessiné par-dessus l'objet tenu, mais aussi à travers les murs ;
+    2. en mode lancer, décaler la position de tenue (plus bas, à droite) ;
+    3. agrandir `TaillePoint` et `TailleMarqueur`.
+
+### Relecture code (piste code)
+- **Une seule formule** : `CalculerVitesseLancerVise` sert à la prédiction (`MettreAJourTrajectoire`) **et** au lancer (`ReleaseGrab`), avec la même direction `ViewRotation.Vector()`. La vitesse est **imposée** (`SetPhysicsLinearVelocity`), donc l'agitation du Physics Handle ne s'ajoute pas. Juste avant le lancer, la vitesse de maintien mesurée allait jusqu'à (105, 567, 1989) cm/s : l'imposer était nécessaire. ✔
+- `bModeLancer` ne change **que** dans `DefinirModeLancer` ; chaque sortie (`RelacherObjet`, objet perdu dans `UpdateHold`, objet non lançable dans `MettreAJourTrajectoire`, 2e clic) passe par là et appelle `Masquer()`. ✔
+- Entrée en mode lancer : `GetObjetLancable()` vérifie que l'objet est tenu, en Grab (pas en Pull), que le composant est valide (`IsValid`) et que le profil autorise Launch. ✔
+- **Aucun Tick ajouté** : la prédiction est dans `UpdateHold`, déjà appelé par le Tick existant, et seulement si `bModeLancer`. **Aucun `DrawDebug` nouveau** : le seul existant reste derrière `bAfficherDebug` (faux). ✔
+- Pointeurs : `TrajectoireLancer` est vérifié avant chaque usage, avec un secours `FindComponentByClass` dans `BeginPlay` ; `HeldComponent->GetOwner()` est vérifié. Tableaux gardés d'une image à l'autre (pas d'allocation par image). ✔
+- Pas de doublon : `Launch()` réutilise `GetObjetLancable` et `CalculerVitesseMaxLancer` ; l'ancien corps de `ReleaseGrab` est devenu `RelacherObjet`. ✔ Conforme à D016 et D017.
+- Détail sans effet : dans `UpdateHold`, la branche `!OwnerActor || !HeldComponent` appelle `ReleaseGrab()`, ce qui lancerait l'objet en mode lancer ; cette branche est inatteignable (le cas `!GrabbedComponent` est filtré juste avant, et le propriétaire existe toujours). Aucun changement demandé.
+
+### Relecture documentation
+- `doc/agents/gameplay-cpp.md` (T002b) : sections 1 à 7 présentes, 7 blocs « Notion nouvelle » reportés dans `doc/notions.md`, code expliqué fichier par fichier. ⚠ Le §5 et le §7 disent encore « **non compilé, non testé** » : la compilation de l'orchestrateur (`aeff390`) et ce rapport ne sont pas reportés dans ce journal. Mise à jour mineure à faire par l'agent concerné.
+- `doc/agents/editeur-contenu.md` (T002b) : sections 1 à 8, gestes décrits comme un humain, table « appel MCP → geste manuel », notion « Matériau translucide non éclairé » ajoutée à `notions.md`. ✔
+- Fiche : l'ajout de l'orchestrateur (`BP_ObjetGrab_SansLancer`) est retraduit en gestes manuels. ✔
+
+### Procédure de validation pour le développeur
+1. Supprime le nœud **Launch** orphelin caché sous *Basculer Mode Lancer* (bloc IA_Lancer). Pour le voir, déplace *Basculer Mode Lancer* : le nœud *Launch* apparaît dessous ; sélectionne-le puis appuie sur `Suppr`. Ensuite **Compile** et **Save** (R3).
+2. **Jouer** (Alt+P), fenêtre au premier plan. Vise la caisse devant à droite (`BP_ObjetGrab_Test1`) et **maintiens le clic gauche**.
+3. **Clic droit** : des points blancs transparents et un disque au sol apparaissent. Bouge la souris : ils suivent. **Juge R1** : arrives-tu à voir le point de chute quand tu vises le sol à 2–3 m ?
+4. **Molette** avant et arrière : l'arc s'allonge et se raccourcit, puis se bloque après une dizaine de crans. **Clic droit** une 2e fois : l'arc disparaît, la caisse reste tenue. Relâche le clic gauche : la caisse tombe simplement.
+5. Reprends la caisse, clic droit, vise un sol plat dégagé, **relâche le clic gauche** : la caisse part et **touche le sol sur le disque**. L'arc disparaît (elle glisse ensuite, c'est normal).
+6. Vise la 2e caisse de gauche (`BP_ObjetGrab_SansLancer`), maintiens le clic gauche, puis clic droit : **rien** ne doit apparaître. Fais aussi R sur le cube Pull puis clic droit : rien.
+7. Touche `²` (console) → `stat unit` : note *Game* et *Draw* sans rien tenir, puis en mode lancer avec l'arc visible. Il ne doit pas y avoir de hausse visible (R2).
+8. E sur la tache Empreinte (déplace d'abord le cube Pull qui la recouvre), puis `Nettoyeur.Score` dans la console : comme avant T002b.
+
+---
+
 ## QA T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08
 **Verdict :** ✅ Validé QA — en attente du développeur. Toutes les valeurs de score attendues sont obtenues (a à o, q, t à z) ; la correction du prompt (§2 bis de la fiche) fonctionne. Une seule réserve : **Grab et Lancer n'ont pas pu être testés en jeu** par MCP (voir r) — le développeur les vérifie lui-même (procédure en bas, étape 6).
 

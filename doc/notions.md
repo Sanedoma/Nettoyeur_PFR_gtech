@@ -103,6 +103,7 @@
 - **Material vs Material Instance (paramètres, surcharge)** — le parent porte le graphe compilé, l'instance ne change que des valeurs → [explication](agents/rendu.md#notion-material-instance)
 - **Smoothstep et bande de bord** — transition douce 0 → 1 ; `1 − smoothstep` pour isoler le front d'effacement → [explication](agents/rendu.md#notion-smoothstep-bande)
 - **Sampler Type d'un Texture Sample** — doit correspondre à sRGB/compression de la texture, sinon le matériau ne compile pas → [explication](agents/rendu.md#notion-sampler-type)
+- **Matériau translucide non éclairé (Translucent + Unlit, Emissive, Opacity) et drapeaux d'utilisation (*Usage*, ex. *Used with Instanced Static Meshes*)** — objet semi-transparent qui ne réagit pas à la lumière ; un matériau doit déclarer les types de meshes qui l'utilisent → [explication](agents/editeur-contenu.md#notion-translucent-unlit-usage)
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)

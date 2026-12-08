@@ -6,6 +6,9 @@
 
 ## T002b — Lancer visé : trajectoire transparente et puissance à la molette (code) — 2026-12-08
 
+> **Mise à jour orchestrateur (2026-12-08)** : compilé par l'orchestrateur (`aeff390`, Build.bat Succeeded, 0 erreur / 0 avertissement). Testé par `qa` par MCP : validé QA avec réserves R1 (arc masqué par l'objet tenu), R2 (`stat unit` à relever), R3 (nœud Launch orphelin) — voir `doc/agents/qa.md`. Les mentions « non compilé / non testé » ci-dessous datent de l'écriture du code.
+
+
 **Objectif :** pendant qu'il porte un objet (clic gauche maintenu), le joueur peut passer en **mode lancer** (clic droit) : un arc de petites sphères et un marqueur d'impact montrent où l'objet va retomber, la molette règle la puissance, et relâcher le clic gauche lance l'objet exactement sur cet arc. Hors mode lancer, relâcher le clic gauche lâche simplement l'objet (inchangé).
 **Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3.
 **Branche :** `tache/T002b-lancer-vise` (créée depuis `tache/T004-nettoyage-preuves`, D016).

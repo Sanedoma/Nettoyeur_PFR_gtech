@@ -4,6 +4,174 @@
 
 ---
 
+## T002b — Lancer visé : entrée molette, matériau de la trajectoire, objet de test (éditeur) — 2026-12-08
+
+**Objectif :** brancher côté éditeur le lancer visé codé par `gameplay-cpp` : une action « puissance » sur la molette, un matériau transparent pour l'arc de trajectoire, et la caisse de test rapprochée du point d'apparition. Le graphe d'entrée du personnage est **décrit** pour que tu le montes toi-même.
+**Étape du GDD :** §6.2 (lancer prévisible), §11 étape 3.
+**Branche :** `tache/T002b-lancer-vise` (non changée, **aucun commit**, consigne de l'orchestrateur). Code compilé au commit `aeff390`.
+
+> Toutes les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_status`, `ue_python`). Chacune est retraduite en clics ci-dessous ; le §8 donne la correspondance « appel MCP → geste manuel ». **Le graphe de `BP_FirstPersonCharacter` n'a pas été touché** (lu seulement).
+
+### 1. Fichiers créés / modifiés
+- `Content/Input/Actions/IA_PuissanceLancer.uasset` — **créé** — Input Action *Axis1D (float)* : la molette règle la puissance du lancer.
+- `Content/Input/IMC_Default.uasset` — **modifié** — une ligne ajoutée (n° 16) : `IA_PuissanceLancer` ← **Mouse Wheel Axis**. Les 16 lignes existantes (0 à 15) sont inchangées.
+- `Content/Nettoyeur/Materiaux/M_TrajectoireLancer.uasset` — **créé** — matériau translucide non éclairé, blanc bleuté, opacité 0,35, autorisé sur les Instanced Static Meshes.
+- `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter.uasset` — **modifié** — seulement le composant hérité **TrajectoireLancer** : *Materials → Element 0* = `M_TrajectoireLancer`. **Graphe non modifié.**
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/3/6N/8BSGYZCK9EMQ2EXLYF0DEW.uasset` — **modifié** — l'instance `BP_ObjetGrab_Test1` est déplacée près du point d'apparition (voir §4.5). Le `.umap` n'est pas modifié ([One File Per Actor](#notion-ofpa)).
+- `doc/agents/editeur-contenu.md` (cette entrée), `doc/notions.md` (1 notion), `doc/taches/T002b-lancer-vise.md` (statut, procédure).
+- Les deux nouveaux `.uasset` passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune. Les fonctions utilisées (`BasculerModeLancer`, `AjusterPuissanceLancer(ValeurMolette)`, `ReleaseGrab`) et le composant `UTrajectoireLancerComponent` viennent de `gameplay-cpp` (entrée T002b).
+
+### 3. Configuration
+Aucune (pas de Project Settings ni de `.ini`).
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de modifier
+- `ue_status` : un seul éditeur (*Nettoyeur*, 5.7.4), niveau `Lvl_FirstPerson`, **aucun asset « sale »** au départ.
+- **`BP_FirstPersonCharacter` compile avec la nouvelle DLL** : ouvre-le → **Compiler** → coche verte, **Résultats du compilateur** vide ; dans le journal, une ligne `LogBlueprint: Compiling Blueprint …BP_FirstPersonCharacter` et aucune erreur ni avertissement `LogBlueprint`. La compilation ne l'a pas rendu « sale ».
+- **Composant hérité `TrajectoireLancer` présent** : panneau **Composants** → `CollisionCylinder`, `Arrow`, `CharMoveComp`, `CharacterMesh0`, `PhysicsHandle`, `InteractionComponent`, **`TrajectoireLancer`** (classe *Trajectoire Lancer Component*). Ses **Détails** avant modification : *Static Mesh* = **Sphere** (`/Engine/BasicShapes/Sphere`), *Materials* vide, *Collision Presets* = **NoCollision**, *Cast Shadow* **décoché**. Conforme au C++. Voir [Composant hérité](#notion-composants-herites).
+- `InteractionComponent` → **Détails → Interaction | Lancer vise** : Puissance Lancer **0,6**, Puissance Minimale **0,2**, Pas Molette **0,1** (valeurs du C++, non modifiées).
+- **La molette est libre** : `IMC_Default` a 16 lignes (Espace, A manette, Z/Q/S/D, flèches, sticks, E, R, clic gauche, clic droit) et `IMC_MouseLook` une seule (`IA_MouseLook` ← *Mouse XY 2D-Axis*). Aucune n'utilise la molette.
+- **Dossier des matériaux du projet** : `Content/Nettoyeur/Materiaux/` (`M_Mur`, `M_Sol`, `M_Tache`, `M_TacheSang`…). C'est là que va le nouveau matériau.
+
+#### 4.1 Créer `IA_PuissanceLancer`
+1. **Content Browser** → `Content/Input/Actions`.
+2. Clic droit dans le vide → **Entrée (Input)** → **Action d'entrée (Input Action)** → nom **`IA_PuissanceLancer`**, Entrée.
+3. Double-clic dessus → **Détails** → **Action** → **Type de valeur (Value Type)** = **Axis1D (float)**. Pas de *Triggers*, pas de *Modifiers*.
+4. **Enregistrer** (`Ctrl+S`).
+
+Pourquoi *Axis1D* : la molette n'est pas un bouton ; chaque cran donne une valeur **+1** (vers l'avant) ou **−1** (vers l'arrière) pendant une image. Le signe dit dans quel sens changer la puissance. Voir [Input Action Axis1D sur la molette](gameplay-cpp.md#notion-input-axis1d-molette).
+
+#### 4.2 Mapper la molette dans `IMC_Default`
+1. **Content Browser** → `Content/Input` → double-clic **`IMC_Default`**.
+2. **+** à côté de **Mappings** → nouvelle ligne en bas.
+3. Menu déroulant de la ligne → **`IA_PuissanceLancer`**.
+4. Sélecteur de touche → déplie la liste → **Souris (Mouse)** → **Axe de la molette de la souris (Mouse Wheel Axis)** (ou clique l'icône clavier puis tourne la molette).
+5. Aucun *Trigger* ni *Modifier*. **Enregistrer**.
+
+Résultat relu : 17 lignes, la n° 16 = `IA_PuissanceLancer` ← `MouseWheelAxis`, 0 trigger, 0 modifier ; lignes 0 à 15 identiques à avant (IA_Lancer toujours sur clic droit).
+
+#### 4.3 Créer `M_TrajectoireLancer`
+1. **Content Browser** → `Content/Nettoyeur/Materiaux` → clic droit → **Matériau (Material)** → nom **`M_TrajectoireLancer`** → double-clic.
+2. Clique dans le vide du graphe (sélectionne le nœud principal) → **Détails** :
+   - **Material → Mode de fusion (Blend Mode)** = **Translucent** ;
+   - **Material → Modèle d'ombrage (Shading Model)** = **Unlit** ;
+   - **Utilisation (Usage)** → coche **Used with Instanced Static Meshes**.
+3. Graphe :
+   - maintiens **3** + clic gauche → nœud **Constant3Vector** ; dans ses Détails, **Constant** = **R 0,8 / G 0,9 / B 1,0** (blanc légèrement bleuté) ;
+   - maintiens **1** + clic gauche → nœud **Constant** ; **Value** = **0,35** ;
+   - fil : sortie du **Constant3Vector** → broche **Emissive Color** du nœud principal ;
+   - fil : sortie du **Constant** → broche **Opacity** du nœud principal.
+   (Avec *Unlit*, seules *Emissive Color* et *Opacity* sont actives : les autres broches sont grisées.)
+4. **Appliquer (Apply)** puis **Enregistrer**.
+
+Pourquoi ces réglages : voir la notion ci-dessous. Pas de paramètres ni d'instance : la couleur et l'opacité sont figées ; si `rendu` veut les régler plus tard, il transformera les deux constantes en paramètres (clic droit sur le nœud → *Convert to Parameter*) et fera une `MI_`.
+
+<a id="notion-translucent-unlit-usage"></a>
+> **Notion nouvelle — Matériau translucide non éclairé (Translucent + Unlit) et drapeaux d'utilisation (*Usage*)**
+> - **Blend Mode = Translucent** : le pixel est **mélangé** avec ce qu'il y a derrière, selon **Opacity** (0 = invisible, 1 = opaque ; 0,35 = on voit surtout le décor à travers). Différent de *Masked* (pixel gardé ou jeté, voir [Blend Mode Masked](rendu.md#notion-masked-opacity-mask)). Coût : les objets translucides sont dessinés à part, après le reste ; à petite surface (des petites sphères) c'est négligeable.
+> - **Shading Model = Unlit** : le matériau **ignore la lumière** ; sa couleur vient de **Emissive Color** telle quelle. Un indicateur d'interface (arc, viseur) doit rester lisible dans une pièce sombre : c'est pour ça qu'on ne l'éclaire pas.
+> - **Usage (drapeaux d'utilisation)** : Unreal compile une version du shader **par type de mesh** qui utilise le matériau (static mesh, skeletal mesh, instances, particules, splines…). La case **Used with Instanced Static Meshes** demande la version « instances ». Sans elle, dans l'éditeur Unreal la coche souvent seul (et rend l'asset « sale ») ; dans un jeu empaqueté, il afficherait à la place le **matériau par défaut** (damier gris). On la coche donc à la création pour tout matériau posé sur un *Instanced Static Mesh* (voir [Instanced Static Mesh](gameplay-cpp.md#notion-instanced-static-mesh)).
+
+#### 4.4 Assigner le matériau au composant `TrajectoireLancer`
+1. Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` (onglet **Viewport** ou **Event Graph**, peu importe).
+2. Panneau **Composants** → clique **TrajectoireLancer** (hérité).
+3. **Détails** → **Matériaux (Materials)** → **Élément 0 (Element 0)** = **`M_TrajectoireLancer`** (menu déroulant, ou glisse l'asset depuis le Content Browser).
+4. **Static Mesh** : laisse **Sphere**. Catégorie **Trajectoire** (Espacement Points 25, Taille Point 4, Taille Marqueur 30, Epaisseur Marqueur 1, Nombre Points Max 64) : **non modifiée**.
+5. **Compiler** (coche verte, aucun message) → **Enregistrer**.
+
+Pourquoi ici et pas dans le C++ : le C++ ne fixe que le mesh (moteur, toujours présent) ; le matériau est un asset du projet, donc une **surcharge** dans le Blueprint (flèche jaune à côté du champ, voir [Valeur héritée ou surchargée](#notion-valeur-surchargee)). Le composant n'a pas de propriété matériau à lui : on utilise le slot *Materials* standard de tout mesh.
+
+Vérifié après enregistrement : le CDO du Blueprint relu donne `Materials = [M_TrajectoireLancer]`, *Static Mesh* = Sphere ; le `.uasset` enregistré contient bien la référence au matériau ; journal : compilation sans erreur ni avertissement.
+
+#### 4.5 Rapprocher `BP_ObjetGrab_Test1` du point d'apparition
+Constat : le seul objet saisissable et lançable du niveau était à **(−600, 1650, 1)**, au pied du muret nord, à environ **17 m** du `PlayerStart` (0, 0, 302). Pour les tests clavier et QA, je l'ai mis **sur la plateforme de départ**.
+- Plateforme : `SM_Cylinder`, centre (0, 0), rayon **3,5 m**, dessus à **Z = 210**. Le joueur apparaît au centre, regard vers **+X**.
+- Nouvelle position : **(200, −150, 211)**, rotation 0, échelle d'instance 1 (l'échelle 0,4 est dans le Blueprint). Le pivot de `SM_Cube` étant à un **coin de la base**, la caisse occupe X 200 → 240, Y −150 → −110, Z 211 → 251 : posée 1 cm au-dessus du sol, elle tombe dessus au lancement. En jeu, elle est **devant le joueur, légèrement à droite, à ~2,5 m**.
+- Dégagement vérifié par des tirs de rayon verticaux sur toute l'emprise : seul le sol de la plateforme dessous. Distances : `BP_TacheSang_1` (150, 0) à ~1,1 m, `BP_TacheSang_2` (−60, −150) à 2,6 m, cube « Empreinte (test) » et `BP_ObjetPull_Test` (côté Y +) à plus de 3,5 m ; bord de la plateforme à ≥ 0,6 m.
+
+À la main :
+1. **Organiseur (Outliner)** → clique **`BP_ObjetGrab_Test1`**.
+2. **Détails → Transformation → Emplacement** : X **−600 → 200**, Y **1650 → −150**, Z **1 → 211**. Rotation et échelle inchangées.
+3. **Fichier → Enregistrer le niveau actuel** (`Ctrl+S`) : seul le fichier de cet acteur est écrit.
+
+Conséquence : le test « le lancer contre un mur ne traverse pas » de T002 n'a plus de mur à 1,3 m ; pour le test **j** de la fiche, il suffit de porter la caisse jusqu'au muret nord (descendre la rampe nord) ou contre `SM_Cube13` (bloc à l'est de la plateforme).
+
+#### 4.6 Objet Grab sans Launch : **aucun n'existe** — proposition (non faite)
+Profils des acteurs du niveau : `BP_ObjetGrab_Test1` **[Grab, Launch]**, `BP_ObjetPull_Test` **[Pull]**, `BP_PreuveNettoyable` / `BP_TacheSang_1` / `BP_TacheSang_2` **[Wipe]**. Le critère « un objet sans `Launch` n'entre pas en mode lancer » (test **g**) n'est donc pas testable en l'état.
+Proposition (à valider par l'orchestrateur) : **placer une 2e instance** de `BP_ObjetGrab_Test1` sur la plateforme, par exemple en **(200, 150, 211)** (symétrique de la première), libellé `BP_ObjetGrab_SansLancer`, et **sur l'instance seulement** : **Détails** → composant **InteractionProfile** → **Allowed Interactions** → supprimer l'élément **Lancer (Launch)** (laisser **Saisir (Grab)**). Aucun nouvel asset, aucun changement du Blueprint ; c'est une surcharge d'instance (flèche jaune). Alternative plus lourde : un Blueprint enfant `BP_ObjetGrab_SansLancer` — inutile tant qu'il ne sert qu'au test.
+
+#### 4.7 Graphe de `BP_FirstPersonCharacter` — À FAIRE PAR TOI
+Le graphe a été **lu** (export texte de l'Event Graph, équivalent de *Ctrl+A* puis *Ctrl+C* dans le graphe, voir [Copier des nœuds en texte](#notion-copier-noeuds-texte)), **pas modifié**. Positions relevées (coordonnées du graphe ; X vers la droite, Y vers le bas) :
+
+| Bloc | Nœuds actuels | Position |
+|---|---|---|
+| **Lancer** | *EnhancedInputAction IA_Lancer* ; *Get InteractionComponent* ; *Launch* | (3632, −1296) ; (3984, −1424) ; (4176, −1296) — à droite du cadre de commentaire « Jump Input », juste **sous** le bloc *IA_Essuyer* (3648, −1584) |
+| **Grab** | *EnhancedInputAction IA_Grab* ; *Release Grab* ; *Grab* ; *Get InteractionComponent* | (2864, −368) ; (3248, −368) ; (3328, −176) ; (2928, 16) — à droite du bloc *IA_Pull* (2112, −416) |
+
+Câblage actuel relevé : *IA_Lancer* **Started → Launch** ; *Get InteractionComponent → Target* de *Launch*. *IA_Grab* **Started → Grab** ; **Completed → Release Grab** et **Canceled → Release Grab** ; *Get InteractionComponent* → Target de *Grab* et de *Release Grab*. Le bloc Grab est **déjà bon**.
+
+Le plus simple pour trouver un bloc : **Ctrl+F** dans l'Event Graph → tape « IA_Lancer » → double-clic sur le résultat : la vue se centre sur le nœud.
+
+**a) Bloc Lancer : remplacer *Launch* par *Basculer Mode Lancer***
+1. **Ctrl+F** → « IA_Lancer » → double-clic sur le résultat.
+2. Clique le nœud **Launch** (à droite de *IA_Lancer*) → **Suppr**. Les deux fils (Started → exec, Interaction Component → Target) disparaissent avec lui. La fonction C++ `Launch` reste disponible si on en a besoin un jour.
+3. Tire un fil depuis la broche bleue **Interaction Component** du *Get InteractionComponent* (au-dessus, à gauche) et lâche dans le vide → tape **Basculer Mode Lancer** → choisis **Basculer Mode Lancer** (catégorie *Interaction | Lancer vise*). Le nœud est créé avec **Target** déjà relié.
+4. Relie **Started** de *EnhancedInputAction IA_Lancer* → **exec (entrée)** de *Basculer Mode Lancer*.
+5. Laisse *Triggered, Ongoing, Canceled, Completed, Action Value* libres. *Started* = une seule fois par appui : un appui entre dans le mode, l'appui suivant en sort.
+
+**b) Bloc Puissance (nouveau) — pose-le à droite du bloc Lancer, vers (4500, −1300), zone vide**
+1. Clic droit dans le vide → tape **IA_PuissanceLancer** → choisis **EnhancedInputAction IA_PuissanceLancer** (catégorie *Enhanced Action Events*). Sa broche **Action Value** est un **float** (vert clair), parce que l'action est Axis1D.
+2. Panneau **Mon Blueprint (My Blueprint)** → section **Composants** → glisse **InteractionComponent** dans le graphe → **Get InteractionComponent** (ou réutilise celui du bloc Lancer : une sortie peut alimenter plusieurs nœuds).
+3. Depuis la broche **Interaction Component** → lâche dans le vide → **Ajuster Puissance Lancer** (catégorie *Interaction | Lancer vise*) : Target relié.
+4. Relie :
+   - **Triggered** de *IA_PuissanceLancer* → **exec (entrée)** de *Ajuster Puissance Lancer* ;
+   - **Action Value** de *IA_PuissanceLancer* → **Valeur Molette** de *Ajuster Puissance Lancer*.
+5. Pourquoi *Triggered* et pas *Started* : chaque cran de molette est une impulsion d'une image ; *Triggered* tombe à chaque cran. Avec *Started*, deux crans rapides consécutifs peuvent n'être vus que comme un (l'action ne repasse pas par « relâché » entre eux). Voir [Sorties d'un nœud d'Input Action](#notion-evenements-input).
+
+**c) Bloc Grab : seulement vérifier**
+**Ctrl+F** → « IA_Grab » : **Completed** et **Canceled** de *IA_Grab* → exec de **Release Grab**, et **Target** de *Release Grab* ← *Get InteractionComponent*. C'est déjà le cas (relevé ci-dessus). C'est *Release Grab* qui lance l'objet quand le mode lancer est actif : rien à ajouter.
+
+**d) Compiler (Compile)** → coche verte, **Résultats du compilateur** sans erreur ni avertissement → **Enregistrer (Save)**.
+
+Ensuite, envoie une capture des blocs Lancer et Puissance (ou leur copie texte, *Ctrl+C* sur les nœuds) pour que `qa` vérifie les fils.
+
+### 5. Compilation et tests
+- C++ : compilé avant mon passage (commit `aeff390`), éditeur relancé avec la nouvelle DLL.
+- `BP_FirstPersonCharacter` : 2 compilations (avant et après le matériau) sans erreur ni avertissement (`Saved/Logs/Nettoyeur.log`).
+- Vérifié par lecture dans l'éditeur : `IA_PuissanceLancer` = Axis1D, 0 trigger, 0 modifier ; `IMC_Default` = 17 lignes, n° 16 molette ; `M_TrajectoireLancer` = Translucent / Unlit / Used with Instanced Static Meshes, Emissive ← Constant3Vector (0,8 ; 0,9 ; 1), Opacity ← Constant 0,35 ; composant `TrajectoireLancer` : Materials = [M_TrajectoireLancer], Sphere ; instance de la caisse en (200, −150, 211) ; plus aucun asset sale après enregistrement.
+- **Test en jeu : non réalisé** : le graphe (§4.7) doit d'abord être monté par toi. Ensuite : **Jouer**, la caisse est devant à droite ; tenir clic gauche, clic droit → arc blanc bleuté transparent ; molette → l'arc s'allonge/raccourcit ; relâcher clic gauche → lancer. Liste complète dans la fiche (tests a à n).
+
+### 6. Git
+- Branche : `tache/T002b-lancer-vise` (active, non changée).
+- Commits : **aucun** (consigne de l'orchestrateur). Nouveaux `.uasset` en LFS.
+
+### 7. Résultat et points ouverts
+- Fait (par outil, retraduit ci-dessus) : `IA_PuissanceLancer`, mapping molette, `M_TrajectoireLancer`, matériau sur `TrajectoireLancer`, caisse de test rapprochée.
+- **Laissé au développeur** : graphe §4.7 (Lancer → Basculer Mode Lancer, bloc Puissance), Compile + Save.
+- **Ouvert (orchestrateur)** : pas d'objet Grab sans Launch pour le test **g** ; proposition §4.6 (2e instance avec Launch retiré sur l'instance).
+- Le test « mur proche » de T002 n'a plus de mur à côté de la caisse : porter la caisse vers un mur pour le test **j**.
+
+### 8. Correspondance appels MCP → gestes manuels
+| Appel MCP (`ue_python` sauf mention) | Geste manuel |
+|---|---|
+| `ue_status` | regarder le titre de la fenêtre et le niveau ouvert |
+| `compile_blueprint` + lecture des composants du CDO | ouvrir le Blueprint → **Compiler** → panneau **Composants** → **Détails** |
+| lecture de `IMC_Default` / `IMC_MouseLook` | ouvrir l'IMC et lire la liste **Mappings** |
+| export T3D de l'Event Graph (lecture seule) | dans l'Event Graph, **Ctrl+A**, **Ctrl+C**, coller dans un éditeur de texte |
+| `create_asset(InputAction)` + `value_type = AXIS1D` | §4.1 |
+| `IMC_Default.map_key(IA_PuissanceLancer, MouseWheelAxis)` | §4.2 |
+| `create_asset(Material)`, `blend_mode`, `shading_model`, `used_with_instanced_static_meshes`, `create_material_expression` ×2, `connect_material_property` ×2 | §4.3 |
+| `TrajectoireLancer.override_materials = [M_TrajectoireLancer]` sur le CDO + compilation | §4.4 |
+| `save_asset` ×4 | **Enregistrer** dans chaque éditeur d'asset |
+| tirs de rayon (`line_trace_single`) pour le sol et le dégagement | regarder dans la fenêtre 3D, vue de dessus (**Haut**, `Alt+J`) |
+| `set_actor_location(200, −150, 211)` + `save_packages` | §4.5 |
+
+---
+
 ## T004 — Réglages des preuves pour le score (éditeur) — 2026-12-08
 
 **Objectif :** vérifier que les Blueprints se chargent sans erreur avec le nouveau C++ (composant `ComposantPreuve`, variable `ProgressionNettoyage` supprimée) et préparer `Lvl_FirstPerson` pour le test du score : deux taches de sang (gravité 2) et un cube « Empreinte (test) » de gravité 7.

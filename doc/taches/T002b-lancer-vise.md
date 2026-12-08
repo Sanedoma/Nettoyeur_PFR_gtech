@@ -1,6 +1,6 @@
 # T002b — Lancer visé : trajectoire transparente et puissance à la molette
 
-**Statut :** Prêt pour l'éditeur (compilation à faire éditeur fermé) — code `gameplay-cpp` écrit le 2026-12-08, non compilé, non testé
+**Statut :** Validé QA — en attente du développeur (2026-12-08, avec réserves R1 lisibilité de l'arc, R2 `stat unit` à mesurer, R3 nœud *Launch* orphelin ; rapport `doc/agents/qa.md`). Code compilé (`aeff390`).
 **Agents :** `gameplay-cpp` (code), puis `editeur-contenu` (+ `rendu` pour le matériau si besoin), puis `qa`
 **Branche :** `tache/T002b-lancer-vise`, depuis `tache/T004-nettoyage-preuves` (D016)
 **Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3
@@ -18,14 +18,14 @@ Voir la section « Reprise : lancer visé » de `doc/taches/T002-lancer-objet.md
 `InteractionComponent.h/.cpp` (et un nouveau composant d'affichage de trajectoire si c'est plus propre, ex. `Source/Nettoyeur/Carry/TrajectoireLancerComponent.*`), `WidgetInteraction.*` (seulement si le prompt doit montrer la puissance), `PersonnageNettoyeur.*` (création du composant), `IA_Lancer`, nouvel `IA_PuissanceLancer`, `IMC_Default`, `BP_FirstPersonCharacter` (graphe d'entrée), nouveau `M_TrajectoireLancer`.
 
 ## Critères d'acceptation
-- [ ] Clic droit en portant affiche l'arc transparent ; il suit la caméra en direct.
-- [ ] La molette allonge / raccourcit l'arc ; la puissance reste entre min et max.
-- [ ] Relâcher clic gauche lance l'objet ; il retombe près du point montré (sol plat, écart < 50 cm).
-- [ ] Hors mode lancer, relâcher clic gauche lâche simplement l'objet ; un 2e clic droit annule le mode.
-- [ ] L'arc disparaît après le lancer, au lâcher et si l'objet est perdu.
-- [ ] Un objet sans `Launch` dans son profil n'entre pas en mode lancer.
-- [ ] Pas de baisse de FPS visible (`stat unit`).
-- [ ] Nettoyage, Pull, preuves et score inchangés ; journaux conformes.
+- [x] Clic droit en portant affiche l'arc transparent ; il suit la caméra en direct. — QA : 8 → 44 → 40 instances selon la visée, le disque suit ; **R1** : l'arc est en partie caché derrière l'objet tenu (complètement pour les lancers courts)
+- [x] La molette allonge / raccourcit l'arc ; la puissance reste entre min et max. — QA : 0,6 → 0,5 par cran injecté ; butées 0,0 et 1,0 ; 20 / 40 / 58 points pour P 0 / 0,5 / 1
+- [x] Relâcher clic gauche lance l'objet ; il retombe près du point montré (sol plat, écart < 50 cm). — QA : écart de 21 / 12 / 14 cm pour P 0,5 / 0,3 / 0,8 ; vitesses 900 / 660 / 1260 cm/s comme la formule
+- [x] Hors mode lancer, relâcher clic gauche lâche simplement l'objet ; un 2e clic droit annule le mode. — QA : 2e IA_Lancer → mode faux, objet tenu ; relâcher → vitesse inchangée
+- [x] L'arc disparaît après le lancer, au lâcher et si l'objet est perdu. — QA : 0 instance après lancer, lâcher, annulation, Launch() ; objet perdu vérifié par relecture
+- [x] Un objet sans `Launch` dans son profil n'entre pas en mode lancer. — QA : `BP_ObjetGrab_SansLancer` [Grab], Pull et sans rien tenir : mode faux, 0 instance
+- [ ] Pas de baisse de FPS visible (`stat unit`). — QA : **non mesurable par MCP** (PIE en arrière-plan bridé à 3 images/s) ; relecture : pas de Tick ajouté, un seul composant instancié → **à mesurer par le développeur (R2)**
+- [x] Nettoyage, Pull, preuves et score inchangés ; journaux conformes. — QA : empreinte neutralisée et cachée, score 100 → 36,4 % ; Pull et prompt OK ; journal gameplay-cpp §5/§7 à mettre à jour (« non compilé »)
 
 ## Réalisé par `gameplay-cpp` (2026-12-08)
 Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T002b.
@@ -69,6 +69,22 @@ Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Event Graph
 ### 4. Objet de test
 `BP_ObjetGrab_Test1` (profil Grab + Launch, 25 kg) suffit. Pour vérifier « un objet sans Launch n'entre pas en mode lancer », il faut un objet Grab **sans** Launch : `BP_ObjetPull_Test` n'a que Pull ; si aucun objet Grab-sans-Launch n'existe, placer une 2e instance de `BP_ObjetGrab_Test1` et retirer **Lancer** de son profil **sur l'instance** (Détails de l'instance → ProfilInteractions → Allowed Interactions).
 
+## Réalisé par `editeur-contenu` (2026-12-08)
+Détail et gestes manuels : `doc/agents/editeur-contenu.md`, entrée T002b. Aucun commit.
+- [x] `BP_FirstPersonCharacter` compile sans erreur ni avertissement avec la DLL de `aeff390` ; composant hérité **TrajectoireLancer** présent (Sphere, NoCollision, Cast Shadow décoché).
+- [x] `Content/Input/Actions/IA_PuissanceLancer` (Axis1D, sans trigger ni modifier) ; `IMC_Default` ligne 16 = `IA_PuissanceLancer` ← **Mouse Wheel Axis** (molette libre auparavant ; lignes 0-15 inchangées).
+- [x] `Content/Nettoyeur/Materiaux/M_TrajectoireLancer` : Translucent, Unlit, Used with Instanced Static Meshes, Emissive (0,8 ; 0,9 ; 1), Opacity 0,35 ; assigné à **TrajectoireLancer → Materials → Element 0** dans `BP_FirstPersonCharacter`.
+- [x] `BP_ObjetGrab_Test1` (instance) déplacé de (−600, 1650, 1) à **(200, −150, 211)**, sur la plateforme de départ, ~2,5 m devant-droite du joueur.
+- [ ] **Graphe à monter par le développeur** (procédure ci-dessous, aussi dans le journal §4.7).
+- [ ] **Objet Grab sans Launch : aucun dans le niveau** → test **g** impossible en l'état. Proposition (décision orchestrateur) : 2e instance de `BP_ObjetGrab_Test1` en (200, 150, 211), libellé `BP_ObjetGrab_SansLancer`, *InteractionProfile → Allowed Interactions* = [Grab] **sur l'instance**.
+
+### Procédure du graphe (développeur)
+Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Event Graph**.
+- **Bloc Lancer** (`Ctrl+F` → « IA_Lancer » ; nœud vers (3632, −1296), sous le bloc *IA_Essuyer*, à droite du cadre « Jump Input ») : sélectionne **Launch** (à droite) → **Suppr**. Depuis la broche **Interaction Component** du *Get InteractionComponent* du bloc → lâche dans le vide → **Basculer Mode Lancer**. Relie **Started** de *IA_Lancer* → **exec** de *Basculer Mode Lancer*.
+- **Bloc Puissance** (nouveau, à poser vers (4500, −1300)) : clic droit → **EnhancedInputAction IA_PuissanceLancer** ; **Get InteractionComponent** (glisser depuis *Mon Blueprint → Composants*, ou réutiliser celui du bloc Lancer) ; depuis sa broche → **Ajuster Puissance Lancer**. Relie **Triggered** → **exec** ; **Action Value** → **Valeur Molette** ; **Interaction Component** → **Target**.
+- **Bloc Grab** (`Ctrl+F` → « IA_Grab », vers (2864, −368)) : **vérifier seulement** — Completed **et** Canceled → *Release Grab* (déjà en place, relevé le 2026-12-08).
+- **Compiler** (0 erreur, 0 avertissement) → **Enregistrer**. Capture des blocs Lancer et Puissance pour `qa`.
+
 ## À vérifier par `qa`
 ### Consignes (rappel T004)
 - **Pas de fonctions Python branchées sur des delegates en PIE** (`OnModeLancerChanged`, `OnPuissanceLancerChanged`, `OnHoldChanged`…).
@@ -106,3 +122,6 @@ Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Event Graph
 - `CalculerVitesseLancerVise` est la seule source de la vitesse visée (prédiction + `ReleaseGrab`).
 - `bModeLancer` ne change que dans `DefinirModeLancer` ; l'arc est effacé à chaque sortie du mode.
 - Journal `doc/agents/gameplay-cpp.md` (T002b) et `doc/notions.md` (6 notions) conformes à `doc/CONVENTION.md`.
+
+## Ajout de l'orchestrateur (2026-12-08) — objet de test sans Lancer
+Pour le test « un objet sans Launch n'entre pas en mode lancer » : une 2e instance de `BP_ObjetGrab_Test1` est placée dans `Lvl_FirstPerson` en **(200, 150, 211)**, libellée `BP_ObjetGrab_SansLancer`, avec **InteractionProfile → Allowed Interactions = [Grab]** (Launch retiré sur l'instance, pas de nouvel asset). Geste manuel équivalent : glisser `BP_ObjetGrab_Test1` du Content Browser dans le niveau, régler Location à (200, 150, 211), renommer l'acteur dans l'Outliner (F2), sélectionner le composant InteractionProfile et supprimer l'élément *Launch* du tableau Allowed Interactions, puis Ctrl+S.
