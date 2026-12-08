@@ -37,3 +37,7 @@ Nettoyer une tache fait **réellement** baisser le score de détection, sans cas
 - J001 : `Essuyer()` change l'état immédiatement puis anime l'apparence ; la preuve est cachée à la fin de l'animation. Garder cet ordre (donnée d'abord) en passant par `UEvidenceComponent` ; `BP_TacheSang` (enfant de `BP_PreuveNettoyable`) doit hériter du réglage gravité 2.
 - Dette n° 15 restante : Clamp sur propriété non éditable de `PreuveNettoyable.h`, includes du `.h` du personnage.
 - Le « Mission terminée » Blueprint reste jusqu'à T005, qui le retire : ne pas le corriger ici.
+
+## Ajout de l'orchestrateur après T003 (2026-12-08)
+- **D014** : une preuve détruite garde sa gravité dans le total maximal (elle compte 0 au numérateur). Modifier `UEvidenceSubsystem` en conséquence (ex. cumul `TotalGraviteRetiree` des preuves détruites hors Invalide, ou total figé à l'enregistrement) et ajouter le test « sang neutralisé + empreinte à 0,5 → 38,9 % ; détruire le sang → toujours 38,9 % ».
+- Remarque QA T003 : remettre en Active une preuve neutralisée donne Active à intensité 0 ; `Essuyer()` ne doit pas produire ce cas.

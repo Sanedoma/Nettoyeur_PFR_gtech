@@ -58,3 +58,7 @@
 ## D013 — Règles de score des preuves Masquée et Invalide (v1) — 2026-12-08
 **Décision :** une preuve **Masquée** contribue 0 au score mais sa gravité reste dans le total (cacher fait baisser le score, comme nettoyer) ; une preuve **Invalide** sort complètement du calcul (numérateur et total). Règle provisoire, à revoir quand T007 (contenant) sera testé.
 **Raison :** GDD §5.5 (« une trace masquée utilise une règle explicitement définie ») ; Invalide est un état de debug (§5.2) qui ne doit pas fausser le score.
+
+## D014 — Une preuve détruite reste dans le total du score — 2026-12-08
+**Décision (validée par le développeur) :** quand l'acteur d'une preuve est détruit, sa gravité reste dans le total maximal ; elle compte 0 au numérateur (retirée de la scène). Seule une preuve **Invalide** sort du total (D013). Implémenté en T004.
+**Raison :** sinon détruire une preuve déjà nettoyée fait monter le score (QA T003 : 38,9 % → 50 %) ; GDD §5.5 « total calculé à partir des traces attendues dans la mission ».

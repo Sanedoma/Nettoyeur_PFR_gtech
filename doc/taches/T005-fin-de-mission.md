@@ -5,6 +5,9 @@
 **Branche :** `tache/T005-fin-de-mission` (créée depuis `tache/T004-nettoyage-preuves`, voir D011)
 **Étape du GDD :** §7.2 (inspection version initiale), §9.2–9.4 (échec, réussite, écran de résultat), §11 étape 9 points 6 à 9, §13.4
 
+## Demande du développeur (2026-12-08) — à intégrer
+L'état de la mission (objectifs, progression, fin de mission) doit être affiché sur un **tableau dans le van**, le véhicule qu'on conduira pour aller sur le lieu de la mission (GDD §8.1). Le « terminal » ci-dessous devient donc ce tableau ; la fiche sera réécrite après validation par le développeur de la description du déroulement d'une mission (orchestrateur, 2026-12-08).
+
 ## Objectif
 Fermer la première boucle : le joueur déclenche lui-même l'inspection, le jeu calcule le résultat à partir du registre de preuves, affiche réussite ou échec avec la liste des preuves, et permet de recommencer.
 

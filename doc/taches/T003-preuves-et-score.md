@@ -1,6 +1,6 @@
 # T003 — Composant de preuve, registre global et score de détection (debug)
 
-**Statut :** Validé QA — en attente du développeur (compilé par l'orchestrateur : Build.bat `Result: Succeeded`, 0 avertissement ; tests QA par MCP le 2026-12-08, voir `doc/agents/qa.md`)
+**Statut :** ✅ Validé par le développeur (2026-12-08) — affichage jaune et `TestIntensite` vérifiés à l'écran. Merge après T002 et J001 (D011).
 **Agent :** `gameplay-cpp`
 **Branche :** `tache/T003-preuves-score`
 **Étape du GDD :** §11 étapes 4 et 5, §5.1 à §5.5, §10.2 (`UEvidenceComponent`, `UEvidenceSubsystem`)
