@@ -1,6 +1,6 @@
 # T002b — Lancer visé : trajectoire transparente et puissance à la molette
 
-**Statut :** Validé QA — en attente du développeur (2026-12-08, recontrôle après correction R1, `0b2fd89` : R1 levée, R3 levée, R2 à finir par le développeur avec `stat unit`, test w à faire par le développeur ; rapport `doc/agents/qa.md`, section « Correction R1 »). Code compilé (`aeff390`, puis `0b2fd89`).
+**Statut :** Prêt pour QA — changement de contrôles D018 (2026-12-09, `gameplay-cpp`, code non compilé : éditeur à fermer puis Build.bat ; graphe à remonter par le développeur, voir « Changement de contrôles (D018) »). Historique : validé QA après correction R1 (2026-12-08, `0b2fd89` : R1 et R3 levées, R2 et test w au développeur ; rapport `doc/agents/qa.md`, section « Correction R1 »).
 **Agents :** `gameplay-cpp` (code), puis `editeur-contenu` (+ `rendu` pour le matériau si besoin), puis `qa`
 **Branche :** `tache/T002b-lancer-vise`, depuis `tache/T004-nettoyage-preuves` (D016)
 **Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3
@@ -10,6 +10,43 @@
 - **Clic droit** pendant qu'on porte : entrer en **mode lancer** (un second clic droit l'annule).
 - En mode lancer : une **trajectoire transparente** montre où l'objet va retomber (arc + point d'impact) ; la **molette** règle la puissance entre un minimum et `MaxLaunchSpeed`.
 - **Relâcher clic gauche** en mode lancer = lancer ; hors mode lancer = simple lâcher (inchangé).
+
+> **Remplacé par D018 (2026-12-09).** Le clic droit n'est pas transmis quand le clic gauche est enfoncé sur la machine du développeur. Contrôles en vigueur :
+> - **Clic gauche (appui)** sans rien tenir : saisir ; l'objet **reste tenu sans maintenir** le bouton.
+> - **Maintenir clic droit** en portant (objet Grab avec Launch) : mode lancer (arc + molette).
+> - **Clic gauche pendant le clic droit** : lancer. **Clic gauche hors mode lancer** : lâcher.
+> - **Relâcher le clic droit** sans lancer : sortie du mode, l'objet reste tenu.
+> - **Relâcher le clic gauche** : plus rien. **Molette** : inchangée. **Clic gauche pendant un Pull (R)** : ignoré.
+> Les tests a, d, e, f et la procédure de graphe §2 ci-dessous décrivent les anciens contrôles ; les nouveaux sont dans « Changement de contrôles (D018) » et au §1 ter des tests.
+
+## Changement de contrôles (D018) — `gameplay-cpp`, 2026-12-09
+Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T002b, « Changement de contrôles (D018) ».
+- `UInteractionComponent` : trois nouvelles fonctions *BlueprintCallable* : **`ActionPrincipale()`** (*Interaction | Tenir* : rien en main → Grab ; Grab → `ReleaseGrab`, qui lance en mode lancer et lâche sinon ; Pull → ignoré), **`EntrerModeLancer()`** et **`QuitterModeLancer()`** (*Interaction | Lancer vise*). Formule, prédiction, décalage R1, prompt : inchangés.
+- Conservées sans être branchées : `BasculerModeLancer()`, `Launch()`. `Grab()` et `ReleaseGrab()` restent utilisées (par `ActionPrincipale`, et `ReleaseGrab` par le bloc *IA_Pull*).
+- **Compilation :** trois `UFUNCTION` ajoutées ⇒ **fermer l'éditeur**, Build.bat (`CLAUDE.md` §7), attendu `Result: Succeeded`, 0 erreur, 0 avertissement. Live Coding ne suffit pas.
+
+### À faire par le développeur (après compilation) — nouveau graphe de `BP_FirstPersonCharacter`
+Ouvre `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → onglet **Event Graph**. Aucun changement dans `IMC_Default` ni dans les Input Actions.
+
+**1. Bloc Grab** (`Ctrl+F` → « IA_Grab », vers (2864, −368)) :
+1. Sélectionne le nœud **Release Grab** de ce bloc (celui relié à *Completed* et *Canceled* d'*IA_Grab*) → **Suppr**. Ses fils partent avec lui. (Ne touche pas au *Release Grab* du bloc *IA_Pull*.)
+2. Sélectionne le nœud **Grab** → **Suppr**.
+3. Depuis la broche bleue **Interaction Component** du nœud *Get InteractionComponent* du bloc, tire un fil et lâche dans le vide → tape « Action Principale » → choisis **Action Principale** (catégorie *Interaction | Tenir*). Le fil **Target** est créé automatiquement.
+4. Relie **Started** de *EnhancedInputAction IA_Grab* → **exec (entrée)** d'*Action Principale*.
+5. Vérifie : **Triggered**, **Ongoing**, **Completed** et **Canceled** d'*IA_Grab* ne sont reliés à rien.
+
+**2. Bloc Lancer** (`Ctrl+F` → « IA_Lancer », vers (3632, −1296)) :
+1. Sélectionne le nœud **Basculer Mode Lancer** → **Suppr**.
+2. Depuis la broche **Interaction Component** du *Get InteractionComponent* du bloc → lâche dans le vide → **Entrer Mode Lancer** (catégorie *Interaction | Lancer vise*).
+3. Depuis la même broche **Interaction Component** → lâche dans le vide → **Quitter Mode Lancer**. (Une broche de sortie de donnée accepte plusieurs fils.)
+4. Relie **Started** d'*IA_Lancer* → **exec** d'*Entrer Mode Lancer*.
+5. Relie **Completed** d'*IA_Lancer* → **exec** de *Quitter Mode Lancer*, puis **Canceled** d'*IA_Lancer* → **même** broche exec de *Quitter Mode Lancer* (une broche exec d'entrée accepte plusieurs fils).
+
+**3. Bloc Puissance** (*IA_PuissanceLancer* → *Ajuster Puissance Lancer*) : **inchangé**.
+
+**4. Bloc Pull** (*IA_Pull* Started → *Pull* ; Completed + Canceled → *Release Grab*) : **inchangé**.
+
+**5.** **Compile** (0 erreur, 0 avertissement) → **Save**. Capture des blocs Grab et Lancer pour `qa`.
 
 ## Travail attendu
 Voir la section « Reprise : lancer visé » de `doc/taches/T002-lancer-objet.md` (travail `gameplay-cpp` et `editeur-contenu` détaillé).
@@ -128,6 +165,31 @@ Nouveau réglage : **InteractionComponent → Interaction | Lancer vise → Deca
 
 Relecture : décalage appliqué **uniquement** dans `UpdateHold`, branche Grab, si `bModeLancer` ; aucun Tick ni `DrawDebug` ajouté ; prédiction et lancer partent toujours de la position réelle de l'objet avec `CalculerVitesseLancerVise` et `ViewRotation.Vector()` (D017).
 
+### 1 ter. Changement de contrôles D018 (`gameplay-cpp`, 2026-12-09, après Build.bat et graphe du développeur)
+Consignes inchangées : **pas de fonctions Python sur les delegates en PIE**, **pas de `set_editor_property` en PIE** ; pour un test par MCP, appeler les fonctions (`ActionPrincipale`, `EntrerModeLancer`, `QuitterModeLancer`, `AjusterPuissanceLancer`) et lire l'état (`IsHoldingObject`, `IsModeLancer`), positions d'acteurs, captures et log. Le geste réel (souris) reste à faire par le développeur : c'est le matériel qui a motivé D018.
+| # | Action | Attendu |
+|---|---|---|
+| D1 | Viser `BP_ObjetGrab_Test1`, clic gauche bref (appui + relâchement immédiat) | objet saisi et **toujours tenu** après le relâchement ; prompt masqué |
+| D2 | Objet tenu, bouton relâché, se déplacer / tourner la caméra quelques secondes | l'objet suit devant la caméra ; pas de lâcher spontané |
+| D3 | Objet tenu, clic gauche | simple lâcher (vitesse quasi nulle, l'objet tombe devant) ; prompt réapparaît si la cible est visée |
+| D4 | Objet tenu, **maintenir** clic droit | arc + disque ; l'objet glisse en bas à droite (R1) ; molette = arc plus long / plus court |
+| D5 | D4, puis clic gauche (clic droit toujours maintenu) | lancer ; point de chute à < 50 cm du disque ; arc effacé ; `IsHoldingObject` faux ; prompt réapparaît |
+| D6 | D5, puis relâcher le clic droit | rien (pas d'erreur, pas de mode lancer rallumé) |
+| D7 | D4, puis relâcher le clic droit sans lancer | arc effacé, l'objet **reste tenu** et revient en douceur au centre ; un clic gauche ensuite = simple lâcher |
+| D8 | Clic gauche en visant le vide ou un objet sans Grab (tache, `BP_ObjetPull_Test`) sans rien tenir | rien |
+| D9 | Tirer `BP_ObjetPull_Test` (R maintenue), clic gauche | **ignoré** : le Pull continue ; relâcher R lâche l'objet comme avant |
+| D10 | Maintenir clic droit sans rien tenir, puis relâcher | rien, pas d'erreur |
+| D11 | Tenir `BP_ObjetGrab_SansLancer` (profil [Grab]), maintenir clic droit | pas d'arc ; clic gauche = simple lâcher |
+| D12 | Maintenir clic droit **avant** de saisir, puis clic gauche sur `BP_ObjetGrab_Test1` | objet saisi, **mode lancer non actif** (comportement documenté) ; relâcher puis réappuyer le clic droit arme le mode |
+| D13 | Mode lancer actif (clic droit maintenu), **Alt+Tab** hors de la fenêtre puis retour | pas de mode lancer « coincé » une fois le bouton relâché (Canceled ou Completed → Quitter Mode Lancer) |
+| D14 | Mode lancer actif, **Stop** (fin de Play) | pas de plantage, log propre |
+| D15 | Saut pendant la tenue (bouton relâché) | toujours interdit (objet tenu) |
+| D16 | Relecture du graphe | *IA_Grab* : seul **Started → Action Principale** ; *IA_Lancer* : Started → Entrer Mode Lancer, Completed + Canceled → Quitter Mode Lancer ; *IA_PuissanceLancer* et *IA_Pull* inchangés ; compilation BP 0 / 0 |
+
+Point connu, non corrigé (décision orchestrateur, voir journal) : appuyer puis relâcher **R** pendant qu'on porte en Grab **lâche** l'objet (bloc *IA_Pull* → *Release Grab*). À constater, pas à compter comme échec de D018.
+
+Relecture code : trois fonctions sans Tick ni `DrawDebug` ; `bModeLancer` ne change toujours que dans `DefinirModeLancer` ; le lancer passe toujours par `ReleaseGrab` (une seule implémentation, D017) ; `OnHoldChanged` toujours diffusé par `Grab` / `RelacherObjet` seulement.
+
 ### 2. Non-régression
 - Lancer direct `Launch()` : seulement si le graphe l'appelle encore (sinon sans objet).
 - Grab, Pull (sol, bord de vide), nettoyage (E), prompt, preuves et `Nettoyeur.Score` : comme validés en T002 / T004.
@@ -141,3 +203,8 @@ Relecture : décalage appliqué **uniquement** dans `UpdateHold`, branche Grab, 
 
 ## Ajout de l'orchestrateur (2026-12-08) — objet de test sans Lancer
 Pour le test « un objet sans Launch n'entre pas en mode lancer » : une 2e instance de `BP_ObjetGrab_Test1` est placée dans `Lvl_FirstPerson` en **(200, 150, 211)**, libellée `BP_ObjetGrab_SansLancer`, avec **InteractionProfile → Allowed Interactions = [Grab]** (Launch retiré sur l'instance, pas de nouvel asset). Geste manuel équivalent : glisser `BP_ObjetGrab_Test1` du Content Browser dans le niveau, régler Location à (200, 150, 211), renommer l'acteur dans l'Outliner (F2), sélectionner le composant InteractionProfile et supprimer l'élément *Launch* du tableau Allowed Interactions, puis Ctrl+S.
+
+## Ajout de l'orchestrateur (2026-12-09) — relâcher R ne lâche plus un objet porté
+Avec D018, on porte sans maintenir de bouton : un appui bref sur R pendant le port lâchait l'objet (*IA_Pull* Completed/Canceled → *Release Grab*). Ajout de `UInteractionComponent::RelacherPull()` (lâche seulement si l'objet est tiré en Pull, `!bIsGrabbing`).
+**Graphe, étape 4 bis (développeur) :** dans le bloc *IA_Pull*, remplacer le nœud *Release Grab* par **Relacher Pull** (catégorie *Interaction | Pull*), relié à **Completed** et **Canceled** d'*IA_Pull*, Target ← *Get InteractionComponent*.
+**Test QA D17 :** porter une caisse en Grab, appuyer puis relâcher R → la caisse reste en main ; tirer la caisse Pull avec R, relâcher R → elle est lâchée (inchangé).

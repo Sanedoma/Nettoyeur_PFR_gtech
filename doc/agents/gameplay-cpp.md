@@ -312,6 +312,91 @@ HeldTargetLocation = FMath::VInterpTo(HeldTargetLocation, DesiredLocation, Delta
 
 **Git :** aucun commit (consigne de l'orchestrateur). Message proposé : `T002b: décaler l'objet tenu en mode lancer pour dégager l'arc (réserve QA R1)`.
 
+### Changement de contrôles (D018) — 2026-12-09
+
+> **Ajout orchestrateur (2026-12-09)** : nouvelle fonction `RelacherPull()` (lâche seulement un objet tiré en Pull, `IsHoldingObject() && !bIsGrabbing`), à brancher sur *IA_Pull* Completed/Canceled à la place de *Release Grab* : sinon, relâcher R pendant qu'on porte en Grab lâchait l'objet (point ouvert 1 du rapport ci-dessous).
+
+
+**Problème :** sur le matériel du développeur, l'appui sur le clic droit n'est jamais transmis tant que le clic gauche est enfoncé (D018). Or les contrôles de T002b exigeaient justement « clic gauche maintenu (porter) puis clic droit (armer) ». Le développeur a choisi de nouveaux contrôles où aucun geste ne demande « gauche maintenu puis droit ».
+
+**Nouveaux contrôles :**
+| Geste | Effet |
+|---|---|
+| Clic gauche (appui) sans rien tenir | saisir la cible (Grab) ; l'objet **reste tenu sans maintenir** le bouton |
+| Clic gauche (appui), objet tenu en Grab, clic droit maintenu (mode lancer) | **lancer visé** (vitesse de l'arc affiché) |
+| Clic gauche (appui), objet tenu en Grab, hors mode lancer | simple lâcher |
+| Maintenir clic droit, objet tenu en Grab avec Launch | mode lancer : arc + molette |
+| Relâcher clic droit sans avoir lancé | sortie du mode lancer ; l'objet reste tenu (il revient en douceur au centre, R1) |
+| Molette | inchangée (`AjusterPuissanceLancer`, seulement en mode lancer) |
+| Relâcher clic gauche | **plus rien** (`IA_Grab` Completed / Canceled ne sont plus branchés) |
+
+**Fichiers modifiés :** `Source/Nettoyeur/InteractionComponent.h` / `.cpp` uniquement. `WidgetInteraction.*`, `PersonnageNettoyeur.*`, `TrajectoireLancerComponent.*` inchangés.
+
+**Implémentation : trois fonctions courtes, une par geste.** Chacune ne fait qu'**aiguiller** vers le code existant, qui ne change pas (formule de vitesse, prédiction, décalage R1, `RelacherObjet`, `DefinirModeLancer`).
+```cpp
+// Clic gauche (IA_Grab Started)
+void UInteractionComponent::ActionPrincipale()
+{
+    if (!IsHoldingObject()) { Grab(); return; }   // rien en main : saisir
+    if (!bIsGrabbing)       { return; }           // objet en Pull : ignoré (R le gère)
+    ReleaseGrab();                                // Grab : lance en mode lancer, lâche sinon
+}
+
+// Clic droit appuyé (IA_Lancer Started)
+void UInteractionComponent::EntrerModeLancer()
+{
+    if (GetObjetLancable()) { DefinirModeLancer(true); }
+}
+
+// Clic droit relâché (IA_Lancer Completed et Canceled)
+void UInteractionComponent::QuitterModeLancer()
+{
+    DefinirModeLancer(false);
+}
+```
+- **Pourquoi `ActionPrincipale` appelle `ReleaseGrab` et ne recopie pas le lancer :** `ReleaseGrab` sait déjà « lancer si le mode lancer est actif, lâcher sinon ». Le lancer garde donc **une seule** implémentation (D017 : la vitesse imposée est celle que montre l'arc).
+- **Pourquoi l'objet reste tenu sans maintenir :** il n'y a rien à coder. Le Physics Handle garde l'objet tant qu'on n'appelle pas `ReleaseComponent()`. Avant, c'était le fil `IA_Grab` **Completed → Release Grab** du graphe qui le lâchait au relâchement du bouton ; on supprime ce fil. Conséquence voulue : un Grab immédiatement suivi du relâchement du bouton ne lâche plus l'objet.
+- **Pourquoi `EntrerModeLancer` / `QuitterModeLancer` plutôt que `BasculerModeLancer` :** « maintenir » se traduit par deux événements distincts (*Started* à l'appui, *Completed* au relâchement). Une bascule (« inverse l'état ») appelée deux fois pourrait se désynchroniser du bouton : par exemple, si le mode a été coupé par un lancer pendant que le clic droit reste enfoncé, la bascule au relâchement **rallumerait** le mode. Deux fonctions à sens unique ne peuvent pas se tromper : au relâchement, le mode est coupé, quel que soit l'état.
+- **Pourquoi brancher aussi *Canceled* sur `QuitterModeLancer` :** *Canceled* part quand l'action est interrompue sans aboutir normalement (perte de focus de la fenêtre, changement de contexte d'entrée…). Sans ce fil, le mode lancer pourrait rester actif alors que le bouton n'est plus enfoncé. Voir la notion [Sorties d'un nœud d'Input Action](editeur-contenu.md#notion-evenements-input).
+
+**Cas limites (tous gérés sans code supplémentaire, par les gardes existantes) :**
+| Cas | Ce qui se passe | Où c'est garanti |
+|---|---|---|
+| Clic gauche sur rien, sans objet tenu | rien | `Grab()` sort si la cible n'autorise pas Grab ou ne simule pas la physique |
+| Clic gauche pendant un Pull (R maintenue) | **ignoré** : le Pull continue | `ActionPrincipale`, test `!bIsGrabbing`. Choix : le Pull « appartient » à R (il se termine en relâchant R, comme avant) ; le clic gauche ne doit pas le casser, ni le transformer en Grab |
+| Clic droit sans objet, en Pull, objet sans Launch, objet perdu | rien | `GetObjetLancable()` rend nullptr dans tous ces cas |
+| Clic droit relâché alors que le mode est déjà inactif (après un lancer, après un lâcher, ou jamais entré) | rien, aucune diffusion d'`OnModeLancerChanged` | `DefinirModeLancer` sort si l'état demandé est déjà l'état courant |
+| Clic droit appuyé deux fois de suite (sans *Completed* entre les deux) | rien de plus | `DefinirModeLancer(true)` ignore un mode déjà actif |
+| Objet perdu (détruit) pendant le mode lancer | mode coupé, arc effacé | `UpdateHold` / `MettreAJourTrajectoire` (inchangés) |
+| Clic droit maintenu **avant** de saisir, puis clic gauche | l'objet est saisi mais le mode lancer n'est **pas** actif (le *Started* du clic droit est passé quand rien n'était tenu) ; un nouveau clic gauche le lâcherait. Il faut relâcher puis réappuyer le clic droit pour armer | choix de simplicité (pas de mémoire de l'état du bouton) — voir « Points ouverts » |
+| Après un lancer, clic droit toujours maintenu, nouveau clic gauche | nouvelle saisie, hors mode lancer (même raison) | idem |
+
+**Prompt d'interaction : inchangé et toujours juste.** `WidgetInteraction` ne réagit qu'à `OnHoldChanged`, diffusé par `Grab()` (true) et par `RelacherObjet()` (false), lui-même appelé par le lâcher **et** par le lancer (`ReleaseGrab`). Ces deux fonctions ne changent pas, donc : prompt masqué dès la saisie et pendant toute la tenue (même sans maintenir le bouton), réapparition au lâcher ou au lancer. Entrer ou quitter le mode lancer ne diffuse pas `OnHoldChanged` : le prompt reste masqué pendant le mode lancer. Le texte « Clic gauche : Saisir » reste exact.
+
+**Fonctions conservées pour compatibilité (non supprimées, plus branchées par le graphe) :**
+- `Grab()` : toujours utilisée, appelée par `ActionPrincipale` ; plus branchée directement.
+- `ReleaseGrab()` : toujours utilisée, appelée par `ActionPrincipale` **et** par le bloc *IA_Pull* (Completed / Canceled), qui reste tel quel.
+- `BasculerModeLancer()` : **plus utilisée** par le graphe (remplacée par `EntrerModeLancer` / `QuitterModeLancer`).
+- `Launch()` : **plus utilisée** depuis la première partie de T002b (lancer direct pleine vitesse, gardé pour un futur usage ou un test).
+
+**Aucun Tick, aucun `DrawDebug` ajouté.** Les trois fonctions ne s'exécutent qu'à un événement d'entrée.
+
+**Notions :** aucune nouvelle. Les sorties *Started / Completed / Canceled* sont déjà expliquées dans [`editeur-contenu.md`](editeur-contenu.md#notion-evenements-input) ; `UFUNCTION(BlueprintCallable)` et les delegates l'ont été en T000 / T001.
+
+**Configuration :** aucune (aucun réglage nouveau, `IMC_Default` inchangé : `IA_Grab` reste sur le clic gauche, `IA_Lancer` sur le clic droit, `IA_PuissanceLancer` sur la molette).
+
+**Étapes dans l'éditeur :** graphe de `BP_FirstPersonCharacter` à remonter par le développeur ; procédure nœud par nœud dans la fiche T002b, section « Changement de contrôles (D018) — à faire par le développeur ».
+
+**Compilation :** non faite (éditeur ouvert, consigne de l'orchestrateur). Ajout de trois `UFUNCTION` ⇒ **Live Coding ne suffit pas** (les nœuds n'apparaîtraient pas dans le Blueprint) : fermer l'éditeur puis `Build.bat` (`CLAUDE.md` §7). Relecture : les trois fonctions sont déclarées dans la partie `public` du `.h` avec les mêmes macros que les fonctions voisines ; elles n'appellent que des membres existants (`IsHoldingObject`, `Grab`, `ReleaseGrab`, `GetObjetLancable`, `DefinirModeLancer`) avec leurs signatures exactes ; aucun include nouveau ; aucun nom en conflit avec un membre existant ; UTF-8, fins de ligne CRLF.
+
+**Tests :** non faits (pas de compilation). Cas ajoutés dans la fiche T002b, « À vérifier par qa », §1 ter.
+
+**Points ouverts :**
+1. **R pendant qu'on porte en Grab lâche l'objet (préexistant, devenu plus probable).** Le bloc *IA_Pull* appelle `Release Grab` au relâchement de R, sans distinguer Pull et Grab. Avant D018, il fallait maintenir le clic gauche pour porter, donc appuyer sur R en portant était rare ; maintenant que l'on porte « les mains libres », un appui sur R pendant le transport fait tomber l'objet. Correctif simple proposé (non fait, hors fiche) : une fonction `RelacherPull()` qui ne relâche que si `!bIsGrabbing`, branchée sur *IA_Pull* Completed / Canceled. Décision à l'orchestrateur.
+2. **Ordre « clic droit puis clic gauche » sans objet en main** (voir tableau) : le mode lancer ne s'arme pas après coup. Si le développeur veut qu'il s'arme, il faudrait mémoriser que le clic droit est enfoncé (un booléen mis à jour par `EntrerModeLancer` / `QuitterModeLancer`, relu par `Grab`). Non fait : la demande n'en parle pas.
+
+**Git :** aucun commit (consigne de l'orchestrateur). Message proposé : `T002b: passer aux contrôles D018 (porter sans maintenir, armer au clic droit maintenu)`.
+
 ---
 
 ## T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08

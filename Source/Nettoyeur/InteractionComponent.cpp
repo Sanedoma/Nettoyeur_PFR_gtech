@@ -364,7 +364,8 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
 
 void UInteractionComponent::ReleaseGrab()
 {
-    // Mode lancer : relâcher le clic gauche LANCE l'objet, à la vitesse que montre la trajectoire.
+    // Mode lancer : ReleaseGrab LANCE l'objet, à la vitesse que montre la trajectoire
+    // (appelé par ActionPrincipale, clic gauche, depuis D018).
     if (bModeLancer)
     {
         if (UPrimitiveComponent* HeldComponent = GetObjetLancable())
@@ -487,6 +488,53 @@ void UInteractionComponent::BasculerModeLancer()
     if (GetObjetLancable())
     {
         DefinirModeLancer(true);
+    }
+}
+
+void UInteractionComponent::ActionPrincipale()
+{
+    // Rien n'est tenu : on tente de saisir la cible (Grab vérifie lui-même la cible,
+    // le profil et la physique ; viser le vide ne fait donc rien).
+    if (!IsHoldingObject())
+    {
+        Grab();
+        return;
+    }
+
+    // Objet tiré en Pull : il appartient à la touche R (relâcher R le lâche). Le clic
+    // gauche l'ignore, pour ne pas interrompre un Pull en cours.
+    if (!bIsGrabbing)
+    {
+        return;
+    }
+
+    // Objet tenu en Grab : ReleaseGrab lance en mode lancer, lâche simplement sinon.
+    ReleaseGrab();
+}
+
+void UInteractionComponent::EntrerModeLancer()
+{
+    // GetObjetLancable() rend nullptr si rien n'est tenu, si l'objet est en Pull, s'il a
+    // été perdu ou si son profil n'autorise pas Launch. DefinirModeLancer ignore un
+    // mode déjà actif.
+    if (GetObjetLancable())
+    {
+        DefinirModeLancer(true);
+    }
+}
+
+void UInteractionComponent::QuitterModeLancer()
+{
+    // DefinirModeLancer ne fait rien (ni diffusion ni masquage) si le mode est déjà coupé.
+    DefinirModeLancer(false);
+}
+
+void UInteractionComponent::RelacherPull()
+{
+    // bIsGrabbing vaut vrai pour un objet porté en Grab : relâcher R ne doit pas le lâcher.
+    if (IsHoldingObject() && !bIsGrabbing)
+    {
+        ReleaseGrab();
     }
 }
 

@@ -154,7 +154,7 @@ public:
      * Lancer direct, à pleine vitesse (comportement T002), sans passer par le mode lancer :
      * relâche l'objet tenu en Grab puis le pousse dans la direction de la caméra.
      * Sans effet (l'objet reste tenu) si rien n'est tenu, si l'objet est tiré en Pull
-     * ou si son profil n'autorise pas Launch.
+     * ou si son profil n'autorise pas Launch. Plus branchée par le graphe depuis T002b.
      */
     UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer")
     void Launch();
@@ -162,9 +162,41 @@ public:
     /**
      * Active le mode lancer (trajectoire affichée, relâcher = lancer) ou l'annule s'il est actif.
      * N'active rien si aucun objet n'est tenu en Grab ou si son profil n'autorise pas Launch.
+     * Plus branchée par le graphe depuis D018 (remplacée par EntrerModeLancer / QuitterModeLancer).
      */
     UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
     void BasculerModeLancer();
+
+    /**
+     * Clic gauche (D018, appui seulement) :
+     * - rien n'est tenu → Grab (l'objet reste tenu sans maintenir le bouton) ;
+     * - objet tenu en Grab, mode lancer actif → lancer visé (ReleaseGrab) ;
+     * - objet tenu en Grab, hors mode lancer → simple lâcher (ReleaseGrab) ;
+     * - objet tiré en Pull (R maintenue) → rien : le Pull se termine en relâchant R.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Tenir")
+    void ActionPrincipale();
+
+    /**
+     * Clic droit appuyé (D018) : active le mode lancer si un objet est tenu en Grab et que
+     * son profil autorise Launch. Sans effet sinon, ou si le mode est déjà actif.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
+    void EntrerModeLancer();
+
+    /**
+     * Clic droit relâché (D018) : coupe le mode lancer ; l'objet reste tenu.
+     * Sans effet si le mode est déjà inactif (par exemple après un lancer).
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
+    void QuitterModeLancer();
+
+    /**
+     * Touche R relâchée (D018) : lâche l'objet SEULEMENT s'il est tiré en Pull.
+     * Un objet porté en Grab (qui ne demande plus de maintenir un bouton) reste en main.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Pull")
+    void RelacherPull();
 
     /**
      * Change la puissance du lancer visé d'un pas (PasMolette) dans le sens de ValeurMolette
