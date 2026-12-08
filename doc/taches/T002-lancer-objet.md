@@ -1,6 +1,6 @@
 # T002 — Lancer un objet tenu
 
-**Statut :** ⏸️ En pause (2026-11-16) — graphe monté et testé par le développeur ; **problème signalé sur Launch** (détail à préciser par le développeur). Commité sur la branche, **non mergé**.
+**Statut :** ✅ Lancer simple validé par le développeur (« ça fonctionne maintenant », 2026-12-08). La suite « lancer visé » est faite sur la branche `tache/T002b-lancer-vise` (D016).
 **Agents :** `gameplay-cpp` (code), puis `editeur-contenu` (input + réglage des objets de test)
 **Branche :** `tache/T002-lancer-objet`
 **Étape du GDD :** §11 étape 3 (« Ajouter le lancer avec une impulsion limitée »), §6.2

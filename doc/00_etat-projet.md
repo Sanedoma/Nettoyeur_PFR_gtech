@@ -11,7 +11,7 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 
 | Élément | Fichiers | État |
 |---|---|---|
-| Preuves + registre + score de détection | `Source/Nettoyeur/Evidence/` (`UEvidenceComponent`, `UEvidenceSubsystem`), commandes console `Nettoyeur.Score`, `Nettoyeur.AfficherScore`, `Nettoyeur.Test*` | ✅ Validé (2026-12-08), branche T003 ; pas encore branché sur le nettoyage (T004) |
+| Preuves + registre + score de détection | `Source/Nettoyeur/Evidence/` (`UEvidenceComponent`, `UEvidenceSubsystem`), commandes console `Nettoyeur.Score`, `Nettoyeur.AfficherScore`, `Nettoyeur.Test*` | ✅ Validé (T003, T004) ; les taches (`APreuveNettoyable`) portent une preuve, essuyer baisse l'intensité, l'apparence suit ; preuve détruite gardée au total (D014) |
 | Projet UE 5.7.4, module C++ `Nettoyeur` | `Nettoyeur.uproject`, `Source/Nettoyeur/Nettoyeur.Build.cs` | ✅ Compile (Build.bat, 0 erreur / 0 warning — QA 2026-11-12) |
 | Nettoyage progressif (4 essuyages → la preuve disparaît) | `ComposantNettoyage.h/.cpp`, `PreuveNettoyable.h/.cpp`, `BP_PreuveNettoyable` (profil [Wipe], 0.25 par essuyage) | ✅ Validé en jeu (2026-11-16) ; décidé par le profil (`CanFocusPerform(Wipe)`), utilise la visée de `UInteractionComponent` (plus de trace propre) |
 | Prompt d'interaction (une ligne par interaction autorisée) | `WidgetInteraction.h/.cpp` (parent C++ de `WBP_Interaction`, écoute `OnFocusChanged` / `OnHoldChanged`), textes dans les Class Defaults (*Interaction \| Prompt*) ; `WBP_Interaction` créé au BeginPlay de `BP_FirstPersonCharacter` | ✅ Validé en jeu (2026-11-16) : « E : Nettoyer » + barre sur la preuve, « R (maintenir) : Tirer » sur l'objet Pull, masqué pendant qu'on tient un objet |
@@ -64,7 +64,7 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-**T004** — Brancher le nettoyage sur les preuves (branche `tache/T004-nettoyage-preuves`, depuis T003).
+**T002b** — Lancer visé (branche `tache/T002b-lancer-vise`, depuis T004 ; D016).
 
 ## Feuille de route
 Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020), vision validée dans `doc/design/deroulement-mission.md`.
@@ -74,9 +74,10 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 |---|---|---|
 | T000 | Vérifier la config éditeur + documenter l'existant | ✅ Terminé (2026-11-12) |
 | T001 | Unifier la visée, nettoyage par profil, prompt par interaction | ✅ Terminé, mergé (2026-11-16) |
-| T002 | Lancer un objet (+ suite : lancer visé) | ⏸️ Lancer fonctionnel ; suite « lancer visé » à faire |
+| T002 | Lancer un objet | ✅ Validé (2026-12-08), non mergé |
+| T002b | Lancer visé (trajectoire, molette) | En cours |
 | J001 | Jalon tache de sang animée | ✅ QA, en attente du développeur |
 | T003 | Preuves + registre + score | ✅ Validé (2026-12-08), non mergé (D011) |
-| T004 | Nettoyage → preuves | En cours |
+| T004 | Nettoyage → preuves | ✅ Validé (2026-12-08), non mergé (D011) |
 | T005–T020 | Voir `doc/feuille-de-route.md` | À faire |
 | A001–A003 | Piste art | À faire |

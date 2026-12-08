@@ -1,6 +1,6 @@
 # T004 — Brancher le nettoyage existant sur l'intensité des preuves
 
-**Statut :** Validé QA — en attente du développeur (2026-12-08, commit `169ad21` compilé ; rapport : `doc/agents/qa.md`, « QA T004 »). Reste à faire par le développeur : Grab + Lancer en jeu (non testable par MCP depuis le point d'apparition), voir la procédure du rapport.
+**Statut :** ✅ Validé par le développeur (2026-12-08). Merge dans l'ordre D011.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`
 **Branche :** `tache/T004-nettoyage-preuves`
 **Étape du GDD :** §11 étape 6, §6.3, §5.2 (séparer état et apparence)
