@@ -1,6 +1,6 @@
 # T004 — Brancher le nettoyage existant sur l'intensité des preuves
 
-**Statut :** À faire (dépend de T003)
+**Statut :** Prêt pour QA (compilation à faire éditeur fermé) — code `gameplay-cpp` écrit le 2026-12-08, non compilé (éditeur ouvert) ; réglages `editeur-contenu` à faire (voir « À faire par editeur-contenu »)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`
 **Branche :** `tache/T004-nettoyage-preuves`
 **Étape du GDD :** §11 étape 6, §6.3, §5.2 (séparer état et apparence)
@@ -41,3 +41,69 @@ Nettoyer une tache fait **réellement** baisser le score de détection, sans cas
 ## Ajout de l'orchestrateur après T003 (2026-12-08)
 - **D014** : une preuve détruite garde sa gravité dans le total maximal (elle compte 0 au numérateur). Modifier `UEvidenceSubsystem` en conséquence (ex. cumul `TotalGraviteRetiree` des preuves détruites hors Invalide, ou total figé à l'enregistrement) et ajouter le test « sang neutralisé + empreinte à 0,5 → 38,9 % ; détruire le sang → toujours 38,9 % ».
 - Remarque QA T003 : remettre en Active une preuve neutralisée donne Active à intensité 0 ; `Essuyer()` ne doit pas produire ce cas.
+
+## Réalisé par `gameplay-cpp` (2026-12-08)
+Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T004.
+
+**Fichiers modifiés** (périmètre de la fiche + corrections héritées demandées par l'orchestrateur) : `PreuveNettoyable.h/.cpp`, `ComposantNettoyage.h/.cpp`, `WidgetInteraction.h/.cpp` (corrections QA T001), `Evidence/EvidenceComponent.h/.cpp` et `Evidence/EvidenceSubsystem.h/.cpp` (D014), `PersonnageNettoyeur.h` (dette n° 15). Aucun `.uasset` modifié. `Nettoyeur.Build.cs` inchangé.
+
+**Résumé des choix :**
+1. `APreuveNettoyable` crée en C++ un composant `ComposantPreuve` (`UEvidenceComponent`) : Type **Sang**, Gravite **2**, NomAffiche « Tache de sang » (tout réglable). `ProgressionNettoyage` (variable) est **supprimée** et remplacée par `GetProgressionNettoyage()` = 1 − intensité (BlueprintPure) : une seule source de vérité. Aucun Blueprint ne lisait la variable (vérifié dans les assets).
+2. `Essuyer()` = `ComposantPreuve->ReduireIntensite(ProgressionParEssuyage)` seulement. L'apparence s'abonne à `OnEvidenceChanged` : **toute** modification de la preuve (E, commandes `Nettoyeur.Test*`, Blueprint) anime le paramètre `Progression` (0,4 s) ; à la fin de l'animation, si la preuve est **Neutralisée**, l'acteur est caché et sa collision coupée ; si elle redevient non neutralisée (commande de test), il réapparaît.
+3. Règle unique `UComposantNettoyage::TrouverPreuveEssuyable(Cible)` : profil Wipe **et** `APreuveNettoyable` **et** `PeutEtreEssuyee()` (état Active et intensité > 0). Utilisée par l'appui sur E **et** par le prompt : « E : Nettoyer » et la barre ne s'affichent que si l'appui aura un effet. Un acteur [Wipe] non nettoyable, une preuve neutralisée / masquée / invalide ou Active à intensité 0 ne proposent plus « Nettoyer ».
+4. La barre du prompt est remise, à chaque changement de visée, à la progression de la nouvelle cible (0 si aucune).
+5. `OnProgressionNettoyageChanged` n'est diffusé que si la progression a changé : mêmes valeurs 0.25 / 0.5 / 0.75 / 1.0, plus de 1.0 en double.
+6. D014 : `UEvidenceSubsystem` cumule `GraviteRetiree` (gravité des preuves détruites en cours de partie, `EEndPlayReason::Destroyed`, Invalide exclue) et l'ajoute au total. `Nettoyeur.Score` affiche « Total maximal = … dont gravite retiree = … (n preuve(s) detruite(s)) ».
+7. Petite tolérance dans `ReduireIntensite` : un reste ≤ 0,0001 compte comme 0 (sinon un pas de 0,1 laisserait un 11e essuyage nécessaire).
+8. Dette n° 15 : le Clamp de `ProgressionNettoyage` était déjà retiré (J001) et la variable n'existe plus ; `PersonnageNettoyeur.h` utilise des déclarations anticipées au lieu de deux `#include`.
+9. « Mission terminée » (Blueprint du personnage) : non corrigé (T007). Il reçoit toujours les mêmes valeurs ; il s'affiche donc toujours au 4e essuyage de la **première** preuve (comportement connu, dette n° 14) — il ne casse pas.
+
+## À faire par `editeur-contenu` (après compilation, éditeur rouvert)
+Aucun conflit de nom : ni `BP_PreuveNettoyable` ni `BP_TacheSang` n'ont de composant Evidence ajouté à la main (vérifié dans les assets : seuls `MeshPreuve` et `ProfilInteractions`). Le nouveau composant s'appelle **`ComposantPreuve`** et apparaît comme composant **hérité** (non supprimable) dans les deux Blueprints.
+
+1. **`BP_PreuveNettoyable`** (`Content/Nettoyeur/Preuves`) : ouvrir, panneau **Composants** → sélectionner **ComposantPreuve** → **Détails** → catégorie **Preuve** : vérifier `Type` = Sang, `Gravite` = **2**, `Intensite` = 1, `Etat` = Active (valeurs venues du C++, rien à changer normalement). **Compiler**, **Enregistrer** (pour que l'asset soit resauvé avec le nouveau composant).
+2. **`BP_TacheSang`** : même vérification ; `Gravite` doit afficher **2** **sans** flèche jaune « réinitialiser » (= hérité, pas surchargé). Compiler, enregistrer.
+3. **Instances dans `Lvl_FirstPerson`** (il y a aujourd'hui `BP_PreuveNettoyable` (cube), `BP_TacheSang_1`, `BP_TacheSang_2`) : facultatif, `Nom Affiche` par instance (ex. « Tache salon », « Tache couloir ») en sélectionnant l'acteur dans l'Organiseur → Détails → composant **ComposantPreuve** → `Nom Affiche`.
+4. **Preuve de gravité 7 pour le test** : sur l'instance du **cube** `BP_PreuveNettoyable` placée dans `Lvl_FirstPerson` → composant **ComposantPreuve** → `Type` = **Empreinte**, `Nom Affiche` = « Empreinte (test) », `Gravite` = **7**. Avantage : le cube est déjà essuyable (E, disparition immédiate au 4e appui car son matériau n'a pas `Progression`), ce qui permet le critère « nettoyer les deux preuves → 0 % ». Sauvegarder le niveau.
+5. **Ne pas** ajouter de composant Evidence à la main dans un Blueprint enfant de `PreuveNettoyable` (doublon → la preuve compterait deux fois).
+6. Si l'on veut **exactement** deux preuves (2 et 7) dans le niveau : déplacer `BP_TacheSang_2` dans un autre niveau de test ou la supprimer du niveau **après accord du développeur** ; sinon `qa` l'exclut en PIE avec `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` (voir ci-dessous).
+
+## À vérifier par qa
+
+### 0. Compilation
+1. Fermer l'éditeur Unreal (ajout/retrait d'`UPROPERTY`/`UFUNCTION` : Live Coding ne suffit pas).
+2. PowerShell : `& "C:/Program Files/Epic Games/UE_5.7/Engine/Build/BatchFiles/Build.bat" NettoyeurEditor Win64 Development -Project="C:/Users/ouz_s/Documents/Unreal Projects/Nettoyeur_PFR_gtech/Nettoyeur.uproject" -WaitMutex`
+3. Attendu : `Result: Succeeded`, 0 erreur, **aucun nouvel avertissement**. Rouvrir l'éditeur ; vérifier qu'aucun Blueprint n'est en erreur à l'ouverture (`BP_FirstPersonCharacter`, `WBP_Interaction`, `BP_PreuveNettoyable`, `BP_TacheSang`).
+4. Puis `editeur-contenu` fait les réglages ci-dessus.
+
+### 1. Préparation
+Play (Alt+P) dans `Lvl_FirstPerson`, puis `Nettoyeur.AfficherScore 1` et `Nettoyeur.Score` (par MCP : `ue_console_command`). Relever les numéros. Notation : **[S]** = une tache de sang (gravité 2), **[E]** = le cube Empreinte (gravité 7).
+Configuration de référence **2 et 7** (total 9) : si `BP_TacheSang_2` est encore dans le niveau, taper d'abord `Nettoyeur.TestEtat BP_TacheSang_2 Invalide` (elle sort du total, n'est plus essuyable, ne propose plus « Nettoyer »).
+
+### 2. Scénarios et valeurs attendues
+| # | Action | Attendu |
+|---|---|---|
+| a | Lancement (+ Invalide ci-dessus) | **100,0 %** ; `Total maximal = 9.00 dont gravite retiree = 0.00` ; [S] `Gravite=2.00 Type=Sang`, [E] `Gravite=7.00 Type=Empreinte` |
+| b | Viser [S] | prompt « E : Nettoyer », barre à **0** |
+| c | E sur [S] (×1) | 100 × (2×0,75 + 7) / 9 = **94,4 %** ; barre 25 % ; tache effacée d'un quart en ~0,4 s |
+| d | E ×2, ×3 | **88,9 %** puis **83,3 %** ; barre 50 %, 75 % |
+| e | Regarder ailleurs puis viser [E] | barre remise à **0** (ne garde pas 75 %) ; revenir sur [S] → barre **75 %** |
+| f | E sur [S] (4e) | **77,8 %** ; [S] `Intensite=0.00 Etat=Neutralisee` ; barre 100 % ; la tache finit de s'effacer puis disparaît, la visée la traverse |
+| g | 5e E pendant les 0,4 s du dernier fondu | rien : score inchangé, **un seul** `Progression nettoyage : 1.000000` dans le log si `bAfficherDebug` du ComposantNettoyage est coché (personnage → ComposantNettoyage → Debug) |
+| h | E ×1, ×2, ×3, ×4 sur [E] (cube) | **58,3 %**, **38,9 %**, **19,4 %**, **0,0 %** ; disparition immédiate du cube au 4e |
+| i | D014 (nouvelle partie, avec l'Invalide) : `Nettoyeur.TestReduire [S] 1` puis `Nettoyeur.TestIntensite [E] 0.5` | 100 × 3,5 / 9 = **38,9 %** |
+| j | `Nettoyeur.TestDetruire [S]` | toujours **38,9 %** (avant T004 : 50 %) ; [S] n'est plus listée ; ligne : `Total maximal = 9.00 dont gravite retiree = 2.00 (1 preuve(s) detruite(s))` (le nombre de preuves listées inclut la tache Invalide) |
+| k | Invalide détruite (nouvelle partie) : `Nettoyeur.TestEtat [E] Invalide` puis `Nettoyeur.TestDetruire [E]` | 100 % avant et après ; `gravite retiree = 0.00` mais `1 preuve(s) detruite(s)` (Invalide ne garde rien) |
+| l | Arrêt de Play puis Play | compteur remis à zéro : `gravite retiree = 0.00 (0 preuve(s) detruite(s))` |
+| m | Apparence suit la donnée : `Nettoyeur.TestIntensite <tache> 0.5` puis `... 1` | la tache s'efface à moitié en ~0,4 s, puis réapparaît entière en ~0,4 s |
+| n | `Nettoyeur.TestEtat <tache intacte> Neutralisee` | tache cachée tout de suite, plus visable ; `Nettoyeur.TestEtat <même> Active` → réapparaît, de nouveau visable et essuyable |
+| o | Preuve neutralisée par E puis `Nettoyeur.TestEtat [S] Active` (Active à intensité 0) | l'acteur redevient visable (cube visible ; tache invisible car matériau à 1) mais **pas** de « E : Nettoyer » ni de barre ; E ne fait rien |
+| p | Acteur avec Wipe dans son profil mais qui n'est pas une `APreuveNettoyable` (ex. ajouter temporairement un `InteractionProfileComponent` avec Wipe à un cube du niveau, sans sauvegarder) | **pas** de ligne « E : Nettoyer » ni de barre ; les autres lignes (Saisir…) inchangées |
+| q | 3 preuves (sans l'Invalide : 2, 2, 7 → total 11), 1 E sur une tache | 100 × (1,5 + 2 + 7) / 11 = **95,5 %** |
+| r | Grab, Pull, Lancer sur les caisses | inchangés (régression) |
+| s | « Mission terminée » (Blueprint du personnage, T007) | apparaît toujours au 4e E de la première preuve nettoyée ; pas d'erreur Blueprint (comportement connu, non corrigé ici) |
+
+### 3. Relecture
+- `Essuyer()` ne produit jamais « Active à intensité 0 » (`ReduireIntensite` neutralise à ≤ 0,0001).
+- Aucun Tick hors animation (`Start with Tick Enabled` décoché ; Tick éteint en fin d'animation).
+- Journal `doc/agents/gameplay-cpp.md` (entrée T004) et `doc/notions.md` (3 notions ajoutées).

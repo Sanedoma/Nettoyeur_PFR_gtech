@@ -4,6 +4,239 @@
 
 ---
 
+## T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08
+
+**Objectif :** essuyer une tache (E) fait **réellement** baisser le score de détection : la tache porte une preuve (`UEvidenceComponent`), l'essuyage réduit son intensité, l'apparence suit. En plus : une preuve détruite garde sa gravité dans le total (D014), et les défauts du prompt relevés par QA en T001 sont corrigés.
+**Étape du GDD :** §11 étape 6 ; §6.3 ; §5.2 (séparer état et apparence) ; §5.5 (total = traces attendues de la mission).
+**Branche :** `tache/T004-nettoyage-preuves` (créée depuis `tache/T003-preuves-score`, D011).
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/PreuveNettoyable.h` / `.cpp` — **modifiés** — l'acteur crée un composant `ComposantPreuve` (`UEvidenceComponent`, Sang, gravité 2) ; la variable `ProgressionNettoyage` est **supprimée** et remplacée par la fonction `GetProgressionNettoyage()` (= 1 − intensité) ; `Essuyer()` ne fait plus que `ReduireIntensite` ; l'apparence (animation J001, masquage) est déclenchée par l'événement `OnEvidenceChanged` de la preuve ; nouvelles fonctions `PeutEtreEssuyee()` et `EstNettoyee()` (= Neutralisée).
+- `Source/Nettoyeur/ComposantNettoyage.h` / `.cpp` — **modifiés** — nouvelle fonction `static TrouverPreuveEssuyable(Cible)` (règle unique « E a-t-il un effet ? ») ; `TenterNettoyage()` l'utilise et ne diffuse la progression que si elle a changé ; `PeutNettoyerCible()` supprimée (remplacée).
+- `Source/Nettoyeur/WidgetInteraction.h` / `.cpp` — **modifiés** — la ligne « E : Nettoyer » et la barre utilisent la même règle ; la barre est remise à la progression de la nouvelle cible à chaque changement de visée.
+- `Source/Nettoyeur/Evidence/EvidenceComponent.h` / `.cpp` — **modifiés** — `EndPlay` dit au registre si la preuve est **détruite** ; tolérance « presque 0 = 0 » dans `ReduireIntensite`.
+- `Source/Nettoyeur/Evidence/EvidenceSubsystem.h` / `.cpp` — **modifiés** — D014 : cumul `GraviteRetiree` ajouté au total ; `GetGraviteRetiree()` ; `Nettoyeur.Score` et l'affichage à l'écran montrent le total et la gravité retirée.
+- `Source/Nettoyeur/PersonnageNettoyeur.h` — **modifié** — dette n° 15 : deux `#include` remplacés par des déclarations anticipées.
+- `doc/taches/T004-nettoyage-sur-preuves.md` — statut, réalisé, travail de `editeur-contenu`, « À vérifier par qa ».
+- `doc/notions.md` — 3 notions ajoutées.
+- **Non modifiés :** `InteractionComponent.*`, `InteractionProfileComponent.*`, `Nettoyeur.Build.cs`, aucun `.uasset`.
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble : qui change quoi, dans quel ordre
+```
+E (touche)
+ └─ UComposantNettoyage::TenterNettoyage()
+      ├─ TrouverPreuveEssuyable(cible visée) ── nullptr ? → rien (pas de diffusion)
+      ├─ APreuveNettoyable::Essuyer()
+      │     └─ ComposantPreuve->ReduireIntensite(0,25)        ① DONNÉE : intensité 1 → 0,75
+      │           ├─ (à 0 : Etat = Neutralisee)
+      │           ├─ OnEvidenceChanged.Broadcast ─────────────② APPARENCE : GererChangementPreuve
+      │           │                                              → SuivreProgression → Tick 0,4 s
+      │           │                                              → fin : cacher si Neutralisée
+      │           └─ Registre->NotifierChangementPreuve ──────③ SCORE recalculé
+      └─ OnProgressionNettoyageChanged.Broadcast(0,25) ─────── barre du prompt (Blueprint)
+```
+L'ordre « donnée d'abord, apparence ensuite » (GDD §5.2, J001) est garanti par construction : `ReduireIntensite` modifie `Intensite`/`Etat` **avant** de diffuser l'événement ; l'apparence ne fait que **lire** la donnée et la rattraper en 0,4 s. Le score (③) ne dépend jamais de l'animation.
+
+#### 2.2 `APreuveNettoyable` : le composant de preuve créé en C++
+Dans le constructeur, à la suite des deux composants existants :
+```cpp
+ComposantPreuve = CreateDefaultSubobject<UEvidenceComponent>(TEXT("ComposantPreuve"));
+ComposantPreuve->Type = EEvidenceType::Sang;
+ComposantPreuve->Gravite = 2.0f;                 // GDD §5.4 : sang = 2
+ComposantPreuve->NomAffiche = NSLOCTEXT("PreuveNettoyable", "NomParDefaut", "Tache de sang");
+```
+- Même technique que `MeshPreuve` et `ProfilInteractions` (voir [CreateDefaultSubobject](#notion-createdefaultsubobject)) : chaque `BP_PreuveNettoyable`, `BP_TacheSang` et chaque instance du niveau reçoit le composant **automatiquement**, avec ces valeurs par défaut. Un Blueprint enfant peut les changer (panneau **Composants** → `ComposantPreuve` → **Détails** → **Preuve**) ; un réglage non touché suit le C++ (c'est pour cela que `BP_TacheSang` « hérite » de la gravité 2 sans rien faire).
+- Le pointeur est `VisibleAnywhere` (on ne peut pas **remplacer** le composant), mais les propriétés **du** composant restent modifiables dans les Détails : c'est le comportement normal d'un composant créé en C++.
+- Le nom `ComposantPreuve` : vérifié dans les assets, aucun Blueprint n'avait déjà un composant de ce nom (un doublon de nom entre un composant C++ et un composant ajouté dans le Blueprint provoque une erreur de chargement).
+- `#include "Evidence/EvidenceComponent.h"` : chemin relatif au fichier, depuis la racine du module (voir T003 §3).
+
+<a id="notion-nsloctext"></a>
+> **Notion nouvelle — `NSLOCTEXT(Namespace, Clé, Texte)`**
+> Variante de [`LOCTEXT`](#notion-ftext-loctext) qui prend l'espace de noms **en argument** au lieu de l'avoir défini par `#define LOCTEXT_NAMESPACE` en haut du fichier. Pratique pour **un seul** texte traduisible dans un fichier : pas besoin d'encadrer le fichier par `#define` / `#undef`. Résultat identique : un `FText` traduisible, identifié par le couple (« PreuveNettoyable », « NomParDefaut »). (Ajoutée à `doc/notions.md`.)
+
+#### 2.3 La progression devient une valeur **dérivée**
+Avant : `float ProgressionNettoyage` (0 → 1), stockée dans l'acteur. Après : plus de variable, une fonction :
+```cpp
+float APreuveNettoyable::GetProgressionNettoyage() const
+{
+    if (!ComposantPreuve) return 0.0f;
+    return 1.0f - FMath::Clamp(ComposantPreuve->Intensite, 0.0f, 1.0f);
+}
+```
+Pourquoi supprimer la variable au lieu de la recopier : deux nombres qui disent la même chose (progression et intensité) finissent toujours par se contredire (une commande console change l'intensité, la progression ne suit pas). Avec une fonction, la progression est **calculée** à partir de la seule vérité, l'intensité de la preuve ([source unique de vérité](#notion-source-unique-evenement)). Vérifié avant de la supprimer : aucun Blueprint ne lisait `ProgressionNettoyage` (le personnage reçoit la valeur par le delegate, pas en lisant la variable). Le calcul donne exactement les mêmes valeurs qu'avant : 1 − 0,75 = 0,25 ; 1 − 0,5 = 0,5 ; 1 − 0,25 = 0,75 ; 1 − 0 = 1 (ces nombres sont exacts en `float`, multiples de 1/4).
+
+Deux autres questions, deux fonctions (`BlueprintPure`) :
+- `EstNettoyee()` = la preuve est **Neutralisée**. C'est désormais l'**état** de la preuve qui décide, plus un seuil sur un nombre. Conséquence : `Nettoyeur.TestEtat <tache> Neutralisee` cache la tache, comme un nettoyage complet.
+- `PeutEtreEssuyee()` = état **Active** **et** intensité > 0. C'est la condition pour qu'un essuyage ait un effet. Elle exclut le cas relevé par QA T003 (« Active à intensité 0 », possible seulement par commande de test) : il n'y a rien à essuyer, donc ni prompt ni effet. `Essuyer()` ne peut pas produire ce cas : `ReduireIntensite` passe la preuve Neutralisée au moment où l'intensité atteint 0.
+
+#### 2.4 `Essuyer()` et l'apparence abonnée à la preuve
+`Essuyer()` tient maintenant en deux lignes utiles :
+```cpp
+if (!PeutEtreEssuyee()) return;
+ComposantPreuve->ReduireIntensite(ProgressionParEssuyage);
+```
+La règle « à 0 → Neutralisée » n'est **plus** dans l'acteur : elle est dans `UEvidenceComponent` (écrite en T003), une seule fois pour toutes les preuves futures (corps, empreintes…).
+
+L'apparence, elle, est branchée sur l'événement de la preuve, au `BeginPlay` :
+```cpp
+Super::BeginPlay();   // lance aussi le BeginPlay des composants (la preuve s'inscrit au registre)
+ComposantPreuve->OnEvidenceChanged.AddDynamic(this, &APreuveNettoyable::GererChangementPreuve);
+```
+`GererChangementPreuve` est une `UFUNCTION()` (obligatoire pour `AddDynamic`, voir [AddDynamic](#notion-adddynamic-endplay)) qui appelle `SuivreProgression()`. Pas de `RemoveDynamic` dans un `EndPlay` : l'émetteur (le composant) et l'abonné (l'acteur) meurent ensemble ; la règle « débrancher à l'EndPlay » protège d'un émetteur qui **survit** à l'abonné, ce qui n'est pas le cas ici.
+
+**Pourquoi s'abonner plutôt qu'appeler l'animation depuis `Essuyer()` :** l'intensité peut changer par d'autres chemins (commandes `Nettoyeur.TestIntensite/TestReduire/TestEtat`, un Blueprint, plus tard un outil ou une règle de T005+). En écoutant la preuve, la tache bouge **quel que soit** l'auteur du changement : c'est exactement la séparation état / apparence du GDD §5.2 (dette n° 3), annoncée en T003 quand `OnEvidenceChanged` a été créé sans abonné.
+
+`SuivreProgression()` reprend la logique d'animation de J001, avec deux différences :
+```cpp
+const float Cible = GetProgressionNettoyage();
+if (!MateriauDynamique || DureeAnimationEssuyage <= 0.0f || FMath::IsNearlyEqual(ProgressionAffichee, Cible))
+{
+    SetActorTickEnabled(false);
+    ProgressionAffichee = Cible;  AppliquerApparence();  MettreAJourEtatNettoyage();
+    return;                                              // chemin immédiat
+}
+VitesseAnimation = FMath::Abs(Cible - ProgressionAffichee) / DureeAnimationEssuyage;
+SetActorTickEnabled(true);                               // chemin animé (Tick inchangé)
+```
+1. **`FMath::Abs`** : avec E, la progression ne fait que monter ; avec `Nettoyeur.TestIntensite <tache> 1`, elle **redescend** (la tache réapparaît). [`FInterpConstantTo`](#notion-finterpconstantto) avance dans les deux sens, mais il lui faut une vitesse **positive** (vérifié dans `UnrealMathUtility.h` de UE 5.7 : `Current + Clamp(Dist, -Step, Step)` avec `Step = Vitesse × DeltaTime`) ; une vitesse négative la bloquerait.
+2. **Cible déjà atteinte** (`IsNearlyEqual`) → chemin immédiat. C'est le cas quand **seul l'état** a changé (ex. `TestEtat Neutralisee` sur une tache intacte : progression 0 avant et après) : on applique tout de suite le masquage, sans animation vide.
+
+Le `Tick` est inchangé sur le fond (il vise `GetProgressionNettoyage()` au lieu de l'ancienne variable) : vitesse constante, valeur exacte à l'arrivée, Tick éteint, puis `MettreAJourEtatNettoyage()`.
+
+#### 2.5 `MettreAJourEtatNettoyage()` : l'apparence suit l'état dans les deux sens
+```cpp
+const bool bNettoyee = EstNettoyee();
+SetActorHiddenInGame(bNettoyee);
+SetActorEnableCollision(!bNettoyee);
+```
+Avant, la fonction ne savait que **cacher**. Maintenant que l'état peut revenir en arrière (commande `TestEtat … Active`), l'apparence doit aussi **réapparaître**, sinon on aurait une preuve Active, comptée dans le score, mais invisible et intraversable par la visée. Au `BeginPlay`, on ne l'appelle que si la preuve est déjà Neutralisée (réglée ainsi dans l'éditeur) : on ne touche pas à la visibilité d'une preuve normale au démarrage. Comme en J001, la collision reste active pendant les 0,4 s du dernier fondu (le prompt reste affiché avec la barre à 100 %) puis est coupée.
+
+#### 2.6 Une seule règle « nettoyable » pour l'appui et le prompt (QA T001)
+Problème relevé : un acteur dont le profil autorise Wipe mais qui n'est pas une `APreuveNettoyable` affichait « E : Nettoyer », et E ne faisait rien. Même chose pour une tache déjà neutralisée pendant son dernier fondu. La cause : le prompt et l'appui ne posaient **pas la même question** (le prompt : « le profil autorise-t-il Wipe ? » ; l'appui : « … et est-ce une `APreuveNettoyable` ? »).
+
+Solution : **une** fonction, appelée par les deux :
+```cpp
+// ComposantNettoyage.h
+static APreuveNettoyable* TrouverPreuveEssuyable(AActor* Cible);
+```
+1. profil avec Wipe (D002 : c'est l'objet qui déclare ce qu'il accepte) ;
+2. `Cast<APreuveNettoyable>` (seule classe qui sait s'essuyer pour l'instant ; T006 généralisera avec les outils) ;
+3. `PeutEtreEssuyee()` (l'appui aura un effet).
+Elle renvoie la preuve ou `nullptr`. C'est une [fonction membre `static`](#notion-static-membre) : elle ne dépend d'aucun composant de nettoyage particulier, le widget peut donc l'appeler sans en avoir un. Le prompt n'affiche « Nettoyer » **que si** E fera quelque chose.
+
+Alternatives écartées : (a) exiger seulement un `UEvidenceComponent` sur la cible — un acteur avec une preuve et Wipe, mais qui n'est pas une `APreuveNettoyable`, montrerait encore le prompt sans effet ; (b) faire essuyer n'importe quel acteur avec preuve — c'est une fonctionnalité nouvelle (outils, T006), hors fiche.
+
+Dans `WidgetInteraction.cpp`, la boucle sur la table des textes traite **Wipe à part** :
+```cpp
+const bool bAutorisee = Entree.Key == EInteractionType::Wipe
+    ? PreuveVisee != nullptr                              // règle complète
+    : ComposantInteraction->CanFocusPerform(Entree.Key);  // autres : profil seul (inchangé)
+```
+
+#### 2.7 La barre remise à la bonne valeur au changement de cible (QA T001)
+`RafraichirPrompt()` est déjà appelée à chaque changement de visée (`OnFocusChanged`). On y ajoute :
+```cpp
+BarProgression->SetPercent(PreuveVisee ? PreuveVisee->GetProgressionNettoyage() : 0.0f);
+```
+`UProgressBar::SetPercent(float)` règle le remplissage (0 = vide, 1 = plein) ; c'est ce que fait aussi la fonction Blueprint `MettreAJourProgression` du widget. Avant, seule cette fonction Blueprint remplissait la barre, et seulement après un essuyage : en passant d'une tache à 75 % à une tache neuve, la barre restait à 75 %. Maintenant elle prend la progression de la **nouvelle** cible (0 si rien n'est essuyable). Pendant les essuyages, le Blueprint continue de la remplir comme avant.
+
+#### 2.8 Plus de double diffusion de 1.0
+```cpp
+const float ProgressionAvant = Preuve->GetProgressionNettoyage();
+Preuve->Essuyer();
+const float Progression = Preuve->GetProgressionNettoyage();
+if (FMath::IsNearlyEqual(Progression, ProgressionAvant)) return;   // rien n'a changé
+OnProgressionNettoyageChanged.Broadcast(Progression);
+```
+Double protection : une preuve neutralisée n'est plus « essuyable » (on sort avant même `Essuyer()`), et si un essuyage ne changeait rien quand même, on ne rediffuse pas. Le Blueprint du personnage reçoit donc 0.25, 0.5, 0.75, 1.0, **une fois chacune**. Le « Mission terminée » Blueprint (T007) les reçoit aussi : il continue de s'afficher au 4e essuyage de la **première** preuve (dette n° 14 connue), il ne casse pas.
+
+#### 2.9 D014 : une preuve détruite reste dans le total
+Problème (QA T003) : sang (2) neutralisé + empreinte (7) à 0,5 → 100 × 3,5 / 9 = 38,9 %. On détruit le sang (ex. on le jette plus tard dans un broyeur) : il quittait le registre, le total tombait à 7 → 100 × 3,5 / 7 = **50 %**. Détruire une preuve **déjà nettoyée** faisait monter le score.
+
+Solutions possibles : (a) figer le total au début de la mission — mais des preuves peuvent **apparaître** en cours de partie (traces du joueur, T011), il faudrait gérer l'ajout à part ; (b) garder les preuves détruites dans le registre — impossible, le composant n'existe plus ; (c) **retenir la gravité des preuves détruites** dans un compteur. Choix : (c), la plus simple : un `float` de plus.
+```cpp
+// EvidenceComponent.cpp, EndPlay
+Registre->DesenregistrerPreuve(this, EndPlayReason == EEndPlayReason::Destroyed);
+
+// EvidenceSubsystem.cpp, DesenregistrerPreuve
+if (bPreuveDetruite && Preuve)
+{
+    GraviteRetiree += Preuve->GetContributionMaximale();   // 0 si Invalide (D013)
+    ++NombrePreuvesDetruites;
+}
+
+// RecalculerScore
+float SommeMaximale = GraviteRetiree;   // le total commence par les preuves disparues
+```
+- **Numérateur** : la preuve détruite n'est plus là, elle n'ajoute rien (« retirée de la scène » = 0).
+- **Dénominateur** : sa gravité reste. Vérification : 3,5 / (7 + 2) = 38,9 % avant **et** après la destruction.
+- **Invalide** : `GetContributionMaximale()` vaut déjà 0 pour elle (règle T003/D013), elle n'ajoute donc rien au compteur — on réutilise la règle au lieu de la réécrire.
+- **Quand compter** : uniquement si `EndPlayReason == Destroyed` (notion ci-dessous). À l'arrêt de Play ou au changement de niveau, toutes les preuves partent : ce ne sont pas des destructions de gameplay. La vérification `bIsTearingDown` de T003 reste en plus.
+- Le compteur est remis à 0 dans `Initialize` : chaque partie (chaque monde) repart de zéro.
+- Le composant est encore lisible dans `DesenregistrerPreuve` : `EndPlay` est appelé **avant** la destruction effective de l'objet.
+- Limite : une preuve détruite **sans** `EndPlay` (ne devrait pas arriver) serait seulement nettoyée du registre par `RemoveAll`, sans garder sa gravité. Documenté, sans cas réel aujourd'hui.
+
+<a id="notion-endplay-reason"></a>
+> **Notion nouvelle — `EEndPlayReason` (pourquoi `EndPlay` est appelée)**
+> `EndPlay(const EEndPlayReason::Type EndPlayReason)` reçoit la **raison** de la fin de vie en jeu de l'acteur ou du composant :
+> - `Destroyed` : quelqu'un a appelé `Destroy()` (sur l'acteur) ou `DestroyComponent()` ;
+> - `LevelTransition` : on change de niveau ;
+> - `EndPlayInEditor` : on arrête Play dans l'éditeur ;
+> - `RemovedFromWorld` : le sous-niveau (level streaming) qui contient l'acteur est déchargé ;
+> - `Quit` : le jeu se ferme.
+> On s'en sert pour distinguer un événement **de gameplay** (la preuve a été détruite pendant la partie) d'une **fin de partie** (tout disparaît). En Blueprint, l'événement *Event End Play* a la même broche *End Play Reason*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-parametre-defaut"></a>
+> **Notion nouvelle — Paramètre avec valeur par défaut (`bool bPreuveDetruite = false`)**
+> Dans la **déclaration** d'une fonction (le `.h`), on peut donner une valeur par défaut à un paramètre : `void DesenregistrerPreuve(UEvidenceComponent* Preuve, bool bPreuveDetruite = false);`. L'appelant peut alors l'omettre : `DesenregistrerPreuve(P)` équivaut à `DesenregistrerPreuve(P, false)`. La valeur par défaut ne s'écrit **que** dans le `.h`, pas dans la définition du `.cpp` (sinon erreur de compilation). Utile pour ajouter un paramètre sans casser les appels existants. (Ajoutée à `doc/notions.md`.)
+
+`Nettoyeur.Score` et l'affichage à l'écran (`Nettoyeur.AfficherScore 1`) partagent maintenant une première ligne écrite par `DecrireScore()` :
+```
+Score de detection : 38.9 % (1 preuve(s)) | Total maximal = 9.00 dont gravite retiree = 2.00 (1 preuve(s) detruite(s))
+```
+`TotalMaximal` (le dénominateur du dernier calcul) est gardé dans le registre uniquement pour cet affichage. `GetGraviteRetiree()` est exposée en `BlueprintPure` pour l'écran de résultat (T007 : « preuves retirées de la scène »).
+
+#### 2.10 Tolérance dans `ReduireIntensite`
+```cpp
+if (Intensite <= UE_KINDA_SMALL_NUMBER) { Intensite = 0.0f; Etat = EEvidenceState::Neutralisee; }
+```
+Avec le pas par défaut (0,25) les calculs sont exacts. Mais si un designer règle `ProgressionParEssuyage` = 0,1, dix soustractions en `float` laissent environ 0,0000001 (0,1 ne s'écrit pas exactement en binaire) : la preuve n'aurait été neutralisée qu'au **11e** essuyage. Un reste ≤ 0,0001 compte donc comme 0. Le même risque existait avant T004 (somme de 0,1 qui donne 0,99999994).
+
+#### 2.11 Dette n° 15 : includes du `.h` du personnage
+`PersonnageNettoyeur.h` incluait `InteractionComponent.h` et `PhysicsHandleComponent.h` alors qu'il ne déclare que des **pointeurs** (`TObjectPtr<…>`) vers ces classes. Remplacés par des [déclarations anticipées](#notion-declaration-anticipee) (`class UInteractionComponent;`), les `#include` complets étant déjà dans `PersonnageNettoyeur.cpp`. Gain : un fichier qui inclut le personnage ne recompile plus quand `InteractionComponent.h` change. Vérifié : aucun autre fichier n'inclut `PersonnageNettoyeur.h` (pas de dépendance cachée à ces includes). Le reste de la dette n° 15 (Clamp sur une propriété non éditable de `PreuveNettoyable.h`) était déjà soldé en J001, et la propriété n'existe plus.
+
+### 3. Configuration
+Aucune. `Nettoyeur.Build.cs` inchangé (`UMG` pour `UProgressBar` et `Engine` pour le reste étaient déjà en dépendance). Fichiers en UTF-8 sans BOM ; fins de ligne conservées (CRLF pour les fichiers de la racine, LF pour `Evidence/`).
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi (je n'ai modifié aucun asset). Après compilation, `editeur-contenu` vérifie et règle `BP_PreuveNettoyable`, `BP_TacheSang` et le niveau : liste précise dans la fiche T004, section « À faire par editeur-contenu ». En résumé, comme un humain le ferait :
+1. Ouvrir `Content/Nettoyeur/Preuves/BP_PreuveNettoyable` (double-clic). Panneau **Composants** : un nouveau composant hérité **ComposantPreuve** apparaît. Le sélectionner → **Détails** → catégorie **Preuve** : `Type` = Sang, `Gravite` = 2 (valeurs du C++). **Compiler**, **Enregistrer**.
+2. Même chose dans `BP_TacheSang` : `Gravite` = 2 sans flèche jaune de réinitialisation (hérité).
+3. Dans `Lvl_FirstPerson`, sélectionner le cube `BP_PreuveNettoyable` dans l'**Organiseur** → **Détails** → **ComposantPreuve** → `Type` = Empreinte, `Gravite` = 7, `Nom Affiche` = « Empreinte (test) ». Enregistrer le niveau (Ctrl+S).
+Nouveaux nœuds Blueprint disponibles : *Get Progression Nettoyage*, *Est Nettoyee*, *Peut Etre Essuyee* (sur une preuve nettoyable), *Get Gravite Retiree* (sur Get EvidenceSubsystem).
+
+### 4 bis. Export / import (tâches art)
+Aucun.
+
+### 5. Compilation et tests
+- **Compilation : non lancée** — l'éditeur était ouvert (Live Coding bloque `Build.bat`) et la tâche ajoute/retire des `UPROPERTY` et `UFUNCTION` : il faut **fermer l'éditeur** puis lancer `Build.bat` (commande de `CLAUDE.md` §7).
+- Vérifié sans compiler, dans les en-têtes de UE 5.7 installé : `FMath::FInterpConstantTo` (vitesse positive, avance dans les deux sens), `UProgressBar::SetPercent(float)` (`UMG/Public/Components/ProgressBar.h`), `EEndPlayReason::Destroyed` (`Engine/Classes/Engine/EngineTypes.h`), `UE_KINDA_SMALL_NUMBER`. Une `UFUNCTION()` abonnée a la signature exacte du delegate `FOnEvidenceChanged` (`UEvidenceComponent*`). La valeur par défaut `= false` n'est écrite que dans le `.h`.
+- **Tests en jeu : non faits** (pas de compilation possible). Procédure et valeurs attendues : fiche T004, « À vérifier par qa » (ex. preuves 2 et 7 : 100 % → un essuyage du sang 94,4 % → 88,9 % → 83,3 % → 77,8 % ; puis le cube 58,3 % → 38,9 % → 19,4 % → 0 % ; D014 : 38,9 % avant et après la destruction du sang).
+
+### 6. Git
+- Branche `tache/T004-nettoyage-preuves`. **Aucun commit** de ma part (consigne de l'orchestrateur). Message proposé : `T004: brancher le nettoyage sur l'intensite des preuves (D014, corrections QA T001)`.
+
+### 7. Résultat et points ouverts
+- Code écrit, **non compilé**, **non testé**.
+- **Changement de comportement voulu** : la tache **réapparaît** si une commande de test la remet non neutralisée ; « E : Nettoyer » n'est plus proposé sur une preuve neutralisée pendant son dernier fondu si l'on re-vise (la ligne reste affichée tant que la visée ne change pas, comme en J001).
+- **Pour `editeur-contenu`** : resauver `BP_PreuveNettoyable` et `BP_TacheSang` ; cube du niveau → Empreinte gravité 7 ; décider avec le développeur du sort de `BP_TacheSang_2` pour le test « 2 et 7 » (sinon `qa` la passe Invalide en PIE).
+- **Proposition pour `00_etat-projet.md`** : dette n° 15 soldée ; remarques QA T001 (barre, prompt Wipe sans effet, double 1.0) et QA T003 (Active à 0 par `Essuyer`, D014) traitées. Dette n° 14 (« Mission terminée » à la première preuve) inchangée → T007.
+- **Proposition pour `decisions.md`** : « le prompt Wipe et l'appui sur E partagent la règle `TrouverPreuveEssuyable` (profil Wipe + preuve nettoyable Active à intensité > 0) » — à généraliser en T006 quand l'outil tenu entrera dans la règle.
+
+---
+
 ## T003 — Composant de preuve, registre global et score de détection — 2026-12-08
 
 **Objectif :** chaque preuve porte ses données (type, nom, gravité, intensité, état) dans un composant ; un registre unique par monde les rassemble et recalcule le **score de détection** (0 à 100 %) à chaque changement. Des commandes console permettent de tester le tout en Play sans le nettoyage (branché en T004).

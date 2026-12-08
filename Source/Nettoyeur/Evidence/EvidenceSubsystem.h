@@ -54,8 +54,15 @@ public:
 	/** Appele par UEvidenceComponent::BeginPlay. */
 	void EnregistrerPreuve(UEvidenceComponent* Preuve);
 
-	/** Appele par UEvidenceComponent::EndPlay. */
-	void DesenregistrerPreuve(UEvidenceComponent* Preuve);
+	/**
+	 * Appele par UEvidenceComponent::EndPlay. bPreuveDetruite = vraie destruction
+	 * en cours de partie : la gravite de la preuve reste alors dans le total (D014).
+	 */
+	void DesenregistrerPreuve(UEvidenceComponent* Preuve, bool bPreuveDetruite = false);
+
+	/** Gravite des preuves detruites, gardee dans le total du score (D014). */
+	UFUNCTION(BlueprintPure, Category = "Preuves")
+	float GetGraviteRetiree() const { return GraviteRetiree; }
 
 	/** Appele par UEvidenceComponent apres un changement d'intensite ou d'etat. */
 	void NotifierChangementPreuve(UEvidenceComponent* Preuve);
@@ -74,6 +81,19 @@ private:
 	/** Dernier score calcule (0..100). */
 	float ScoreDetection = 0.0f;
 
+	/**
+	 * D014 : somme des gravites (GetContributionMaximale) des preuves detruites
+	 * pendant la partie. Elles ont quitte le registre mais restent au denominateur ;
+	 * elles comptent 0 au numerateur (plus rien de visible).
+	 */
+	float GraviteRetiree = 0.0f;
+
+	/** Nombre de preuves detruites pendant la partie (pour le debug). */
+	int32 NombrePreuvesDetruites = 0;
+
+	/** Dernier total maximal (denominateur du score), garde pour le debug. */
+	float TotalMaximal = 0.0f;
+
 	/** Vrai = score et preuves affiches a l'ecran (commande Nettoyeur.AfficherScore). */
 	bool bAfficherDebug = false;
 
@@ -82,6 +102,9 @@ private:
 
 	/** Ecrit (ou efface) le message de debug a l'ecran. */
 	void MettreAJourAffichage() const;
+
+	/** Premiere ligne du debug : score, nombre de preuves, total, gravite retiree. */
+	FString DecrireScore(int32 NombrePreuves) const;
 
 	/** Cle du message a l'ecran : un meme message est remplace, pas empile. */
 	uint64 GetCleAffichage() const;

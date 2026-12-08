@@ -14,8 +14,10 @@ class UTextBlock;
  * Écoute l'UInteractionComponent du pawn propriétaire et affiche une ligne par
  * interaction que la cible visée autorise (Wipe, Pull, Grab…), d'après la table
  * TextesInteractions réglable dans les Class Defaults du Widget Blueprint.
- * La barre de progression n'est visible que si la cible autorise Wipe ; son
- * remplissage reste piloté par la fonction Blueprint MettreAJourProgression.
+ * La ligne Wipe et la barre de progression ne s'affichent que si la cible peut
+ * vraiment être essuyée (UComposantNettoyage::TrouverPreuveEssuyable). La barre est
+ * remise à la progression de la cible à chaque changement de visée ; pendant les
+ * essuyages, son remplissage reste piloté par la fonction Blueprint MettreAJourProgression.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget

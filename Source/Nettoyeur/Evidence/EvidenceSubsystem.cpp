@@ -55,6 +55,9 @@ void UEvidenceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	Preuves.Reset();
 	ScoreDetection = 0.0f;
+	GraviteRetiree = 0.0f;
+	NombrePreuvesDetruites = 0;
+	TotalMaximal = 0.0f;
 }
 
 void UEvidenceSubsystem::Deinitialize()
@@ -85,7 +88,7 @@ void UEvidenceSubsystem::EnregistrerPreuve(UEvidenceComponent* Preuve)
 	RecalculerScore();
 }
 
-void UEvidenceSubsystem::DesenregistrerPreuve(UEvidenceComponent* Preuve)
+void UEvidenceSubsystem::DesenregistrerPreuve(UEvidenceComponent* Preuve, bool bPreuveDetruite)
 {
 	// Remove compare les pointeurs : fonctionne aussi pendant la destruction.
 	const int32 NombreRetire = Preuves.Remove(TWeakObjectPtr<UEvidenceComponent>(Preuve));
@@ -94,10 +97,22 @@ void UEvidenceSubsystem::DesenregistrerPreuve(UEvidenceComponent* Preuve)
 	const bool bMondeSeFerme = !Monde || Monde->bIsTearingDown;
 
 	// Fin de partie : toutes les preuves partent, inutile de recalculer a chaque fois.
-	if (NombreRetire > 0 && !bMondeSeFerme)
+	if (NombreRetire == 0 || bMondeSeFerme)
 	{
-		RecalculerScore();
+		return;
 	}
+
+	// D014 : une preuve detruite en cours de partie faisait partie de la scene ;
+	// sa gravite reste dans le total, sinon la detruire ferait MONTER le score.
+	// GetContributionMaximale vaut 0 pour une preuve Invalide : elle sort du total.
+	// Le composant est encore lisible ici (EndPlay est appele avant sa destruction).
+	if (bPreuveDetruite && Preuve)
+	{
+		GraviteRetiree += Preuve->GetContributionMaximale();
+		++NombrePreuvesDetruites;
+	}
+
+	RecalculerScore();
 }
 
 void UEvidenceSubsystem::NotifierChangementPreuve(UEvidenceComponent* Preuve)
@@ -151,9 +166,14 @@ void UEvidenceSubsystem::RecalculerScore()
 	 * Exemple : sang (gravite 2, intensite 0,5, Active) + corps (gravite 4,
 	 * intensite 1, Active) -> 100 x (2x0,5 + 4x1) / (2 + 4) = 100 x 5/6 = 83,3 %.
 	 * Si le corps passe Neutralise -> 100 x 1/6 = 16,7 %.
+	 *
+	 * D014 : les preuves detruites ne sont plus dans le registre, mais leur gravite
+	 * (GraviteRetiree) reste au denominateur. Exemple : sang (2) neutralise +
+	 * empreinte (7) a 0,5 -> 100 x 3,5 / 9 = 38,9 % ; on detruit le sang ->
+	 * 100 x 3,5 / (7 + 2 retires) = 38,9 % (inchange).
 	 */
 	float SommeContributions = 0.0f;
-	float SommeMaximale = 0.0f;
+	float SommeMaximale = GraviteRetiree;
 
 	for (const TWeakObjectPtr<UEvidenceComponent>& PreuveFaible : Preuves)
 	{
@@ -171,6 +191,7 @@ void UEvidenceSubsystem::RecalculerScore()
 
 	const bool bScoreChange = !FMath::IsNearlyEqual(NouveauScore, ScoreDetection);
 	ScoreDetection = NouveauScore;
+	TotalMaximal = SommeMaximale;
 
 	MettreAJourAffichage();
 
@@ -211,8 +232,7 @@ void UEvidenceSubsystem::MettreAJourAffichage() const
 
 	const TArray<UEvidenceComponent*> Liste = GetPreuves();
 
-	FString Message = FString::Printf(TEXT("Score de detection : %.1f %% (%d preuve(s))"),
-		ScoreDetection, Liste.Num());
+	FString Message = DecrireScore(Liste.Num());
 	for (int32 Index = 0; Index < Liste.Num(); ++Index)
 	{
 		Message += TEXT("\n") + DecrirePreuve(Index, Liste[Index]);
@@ -222,12 +242,24 @@ void UEvidenceSubsystem::MettreAJourAffichage() const
 	GEngine->AddOnScreenDebugMessage(GetCleAffichage(), DureeAffichageDebug, FColor::Yellow, Message);
 }
 
+FString UEvidenceSubsystem::DecrireScore(int32 NombrePreuves) const
+{
+	// Ex. : "Score de detection : 38.9 % (1 preuve(s)) | Total maximal = 9.00 dont gravite
+	// retiree = 2.00 (1 preuve(s) detruite(s))"
+	return FString::Printf(
+		TEXT("Score de detection : %.1f %% (%d preuve(s)) | Total maximal = %.2f dont gravite retiree = %.2f (%d preuve(s) detruite(s))"),
+		ScoreDetection,
+		NombrePreuves,
+		TotalMaximal,
+		GraviteRetiree,
+		NombrePreuvesDetruites);
+}
+
 void UEvidenceSubsystem::LoguerEtat() const
 {
 	const TArray<UEvidenceComponent*> Liste = GetPreuves();
 
-	UE_LOG(LogPreuves, Display, TEXT("Score de detection : %.1f %% (%d preuve(s))"),
-		ScoreDetection, Liste.Num());
+	UE_LOG(LogPreuves, Display, TEXT("%s"), *DecrireScore(Liste.Num()));
 	for (int32 Index = 0; Index < Liste.Num(); ++Index)
 	{
 		UE_LOG(LogPreuves, Display, TEXT("  %s"), *DecrirePreuve(Index, Liste[Index]));
@@ -421,7 +453,8 @@ namespace
 		if (Proprietaire)
 		{
 			UE_LOG(LogPreuves, Display, TEXT("Destruction de %s"), *Proprietaire->GetActorNameOrLabel());
-			// Destroy -> EndPlay du composant -> retrait du registre -> score recalcule.
+			// Destroy -> EndPlay (Destroyed) du composant -> retrait du registre,
+			// gravite gardee dans le total (D014) -> score recalcule.
 			Proprietaire->Destroy();
 			Registre->LoguerEtat();
 		}

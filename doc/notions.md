@@ -50,6 +50,9 @@
 - **Commande console C++ (`FAutoConsoleCommandWithWorldAndArgs`, `CreateStatic`)** — ajouter une commande `Nettoyeur.*` avec arguments et monde ; ≠ `UFUNCTION(Exec)` → [explication](agents/gameplay-cpp.md#notion-commande-console)
 - **Réflexion des enums (`StaticEnum<T>`, `GetNameStringByValue`, `NumEnums` − `_MAX`) et fonction `template`** — enum ↔ texte ; une fonction écrite une fois pour plusieurs types → [explication](agents/gameplay-cpp.md#notion-uenum-reflexion)
 - **`namespace { }` anonyme et `#if !UE_BUILD_SHIPPING`** — fonctions privées au `.cpp` (unity build) ; code de test absent du jeu final → [explication](agents/gameplay-cpp.md#notion-namespace-anonyme)
+- **`NSLOCTEXT(Namespace, Clé, Texte)`** — `FText` traduisible avec l'espace de noms en argument (sans `#define LOCTEXT_NAMESPACE`) → [explication](agents/gameplay-cpp.md#notion-nsloctext)
+- **`EEndPlayReason` (Destroyed, LevelTransition, EndPlayInEditor, RemovedFromWorld, Quit)** — pourquoi `EndPlay` est appelée ; distinguer une destruction de gameplay d'une fin de partie → [explication](agents/gameplay-cpp.md#notion-endplay-reason)
+- **Paramètre avec valeur par défaut (`bool b = false`)** — paramètre facultatif, valeur écrite seulement dans le `.h` → [explication](agents/gameplay-cpp.md#notion-parametre-defaut)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)

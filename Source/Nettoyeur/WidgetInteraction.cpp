@@ -2,8 +2,10 @@
 
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "ComposantNettoyage.h"
 #include "GameFramework/Pawn.h"
 #include "InteractionComponent.h"
+#include "PreuveNettoyable.h"
 
 #define LOCTEXT_NAMESPACE "WidgetInteraction"
 
@@ -76,11 +78,22 @@ void UWidgetInteraction::RafraichirPrompt()
 	// de la cible. CanFocusPerform renvoie faux si rien n'est visé ou sans profil.
 	TArray<FText> Lignes;
 	const bool bTientObjet = ComposantInteraction && ComposantInteraction->IsHoldingObject();
+
+	// Wipe : même règle que l'appui sur E (UComposantNettoyage::TrouverPreuveEssuyable).
+	// Un acteur qui a Wipe dans son profil mais qu'on ne peut pas essuyer (pas une
+	// preuve nettoyable, déjà neutralisée…) ne propose donc pas « Nettoyer ».
+	APreuveNettoyable* PreuveVisee = (ComposantInteraction && !bTientObjet)
+		? UComposantNettoyage::TrouverPreuveEssuyable(ComposantInteraction->GetCurrentFocus())
+		: nullptr;
+
 	if (ComposantInteraction && !bTientObjet)
 	{
 		for (const TPair<EInteractionType, FText>& Entree : TextesInteractions)
 		{
-			if (!Entree.Value.IsEmpty() && ComposantInteraction->CanFocusPerform(Entree.Key))
+			const bool bAutorisee = Entree.Key == EInteractionType::Wipe
+				? PreuveVisee != nullptr
+				: ComposantInteraction->CanFocusPerform(Entree.Key);
+			if (!Entree.Value.IsEmpty() && bAutorisee)
 			{
 				Lignes.Add(Entree.Value);
 			}
@@ -103,10 +116,13 @@ void UWidgetInteraction::RafraichirPrompt()
 
 	if (BarProgression)
 	{
-		const bool bAfficherBarre = ComposantInteraction && !bTientObjet
-			&& ComposantInteraction->CanFocusPerform(EInteractionType::Wipe);
+		// À chaque changement de cible, la barre repart de la progression de la
+		// NOUVELLE cible (0 si elle n'en a pas) : elle ne garde plus le remplissage
+		// de la preuve précédente. Pendant les essuyages, le Blueprint continue de
+		// la remplir via MettreAJourProgression (OnProgressionNettoyageChanged).
+		BarProgression->SetPercent(PreuveVisee ? PreuveVisee->GetProgressionNettoyage() : 0.0f);
 		BarProgression->SetVisibility(
-			bAfficherBarre ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+			PreuveVisee ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 	}
 }
 

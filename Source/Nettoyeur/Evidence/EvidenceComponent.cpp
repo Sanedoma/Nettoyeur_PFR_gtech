@@ -30,11 +30,14 @@ void UEvidenceComponent::BeginPlay()
 void UEvidenceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// Acteur detruit, fin de partie ou changement de niveau : on quitte le registre.
+	// Seule une vraie destruction en cours de partie (Destroyed) garde la gravite
+	// de la preuve dans le total du score (D014) ; arret de Play, changement de
+	// niveau ou dechargement d'un sous-niveau ne comptent pas comme destruction.
 	if (UWorld* Monde = GetWorld())
 	{
 		if (UEvidenceSubsystem* Registre = Monde->GetSubsystem<UEvidenceSubsystem>())
 		{
-			Registre->DesenregistrerPreuve(this);
+			Registre->DesenregistrerPreuve(this, EndPlayReason == EEndPlayReason::Destroyed);
 		}
 	}
 
@@ -51,8 +54,11 @@ void UEvidenceComponent::ReduireIntensite(float Quantite)
 	Intensite = FMath::Clamp(Intensite - Quantite, 0.0f, 1.0f);
 
 	// Regle du GDD §5.2 : nettoyage complet = preuve neutralisee.
-	if (Intensite <= 0.0f)
+	// Tolerance : avec un pas comme 0,1, dix soustractions en float laissent un
+	// reste de l'ordre de 0,0000001 au lieu de 0 ; ce reste compte comme 0.
+	if (Intensite <= UE_KINDA_SMALL_NUMBER)
 	{
+		Intensite = 0.0f;
 		Etat = EEvidenceState::Neutralisee;
 	}
 

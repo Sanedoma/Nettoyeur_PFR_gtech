@@ -7,7 +7,7 @@
 
 class UEvidenceComponent;
 
-/** Diffuse a chaque changement d'intensite ou d'etat (l'apparence pourra s'y abonner). */
+/** Diffuse a chaque changement d'intensite ou d'etat (APreuveNettoyable y abonne son apparence). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEvidenceChanged, UEvidenceComponent*, Preuve);
 
 /**
