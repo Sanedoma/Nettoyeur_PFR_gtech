@@ -1,6 +1,6 @@
 # T005 — Types de preuve en données
 
-**Statut :** Validé QA — en attente du développeur (2026-12-09 ; C++ `1885270`, assets `4298d21` ; remarques non bloquantes R1–R3 dans `doc/agents/qa.md`)
+**Statut :** ✅ Validé par le développeur (2026-12-09), étapes 1 à 9 de la procédure de validation (logs conformes : 100 → 81,8 → 63,6 → 0 %, total 14 avec la trace créée, découverte unique, filtres, DA Sang à 4 → total 15). Merge dans l'ordre D011.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T005-types-preuve`, depuis `tache/T002b-lancer-vise` (D011)
 **Étape du GDD :** §5.2 (état / apparence), §5.5 (visibilité), §5.6 (réactions en chaîne), §9.4 (traces du joueur dans le résultat) ; `doc/design/catalogue-preuves.md` §3 ; `doc/feuille-de-route.md` (T005)
