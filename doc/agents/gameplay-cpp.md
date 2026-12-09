@@ -7,11 +7,18 @@
 ## T006 — Outils en main et inventaire (ceinture) (code) — 2026-12-09
 
 > **Ajout orchestrateur (2026-12-09) — teinte de l'outil souillé.** Le développeur a constaté que l'éponge se salit bien (log) mais que rien ne le montre. Ajout dans `AOutil` :
+> - Remarque QA D3 : la couleur de départ de `BasicShapeMaterial` est un gris à 0,9, pas un blanc pur.
 > - `CouleurSouillure` (rouge foncé par défaut) et `NomParametreCouleur` (« Color », le paramètre de `BasicShapeMaterial`), réglables dans le Blueprint de l'outil, catégorie *Outil | Souillure* ;
 > - `MettreAJourTeinte()`, appelée après chaque souillure : au premier appel, `CreateAndSetMaterialInstanceDynamic(0)` remplace le matériau partagé par une copie propre à l'outil ([MID](#notion-mid)) et lit la couleur d'origine avec `GetVectorParameterValue` (Warning unique si le paramètre manque) ; ensuite `SetVectorParameterValue` avec `FMath::Lerp(CouleurOrigine, CouleurSouillure, Intensite)` ([Lerp](#notion-lerp-clamp-sign)). La couleur passe donc du blanc au rouge foncé en 4 essuyages (éponge) ou 4 (serpillière, 0,25 par essuyage).
 > - **Pourquoi une copie du matériau :** `BasicShapeMaterial` est partagé par beaucoup de formes ; le teinter directement rougirait tout le niveau.
 > - Apparence seulement (GDD §5.2) : la donnée reste l'intensité de la preuve.
 > - Équivalent manuel : dans un Blueprint, nœud *Create Dynamic Material Instance* (Element Index 0) puis *Set Vector Parameter Value* (Parameter Name `Color`) avec un *Lerp (LinearColor)*.
+
+> **Correction orchestrateur (2026-12-09) — QA T006, P2 : outil lâché qui traverse le sol.** Sur 3 lâchers, l'éponge a traversé 2 fois la dalle de 10 cm (chute d'environ 1,3 m, objet petit, pas de physique de 1/30 s). Deux changements :
+> - `AOutil` (constructeur) : `MeshOutil->BodyInstance.bUseCCD = true`. **CCD** (*Continuous Collision Detection*, détection de collision continue) : au lieu de regarder seulement où est l'objet à chaque pas de physique, le moteur vérifie aussi le trajet entre deux pas ; un objet rapide ne peut plus « sauter » par-dessus un mur fin. Coût un peu plus élevé, négligeable pour quelques outils. Équivalent manuel : Blueprint de l'outil → composant *MeshOutil* → *Physics* → (options avancées) **Use CCD** ✓.
+> - `UInventaireComponent::LacherOutilEnMain` : l'outil est **posé sur le sol** au lieu d'être lâché à hauteur des yeux — un tracé de rayon vers le bas (500 cm) trouve le sol sous le point de dépôt, et l'outil est placé à `sol + demi-hauteur + 1 cm`. La demi-hauteur vient des dimensions du mesh (`GetStaticMesh()->GetBounds().BoxExtent` × échelle). Un outil plus haut que large (la serpillière) est **couché** (Pitch 90) : remarque QA C1.
+> - **Piège pour le fil pédagogique :** la physique ne voit le monde qu'image par image ; un objet petit et rapide peut passer « entre deux images » à travers un sol. Réponses classiques : CCD, sols plus épais, ou ne pas faire tomber de haut.
+
 
 
 **Objectif :** les outils deviennent des objets physiques qu'on ramasse (F), qu'on choisit (1–4, molette), qu'on tient devant la caméra et qu'on lâche (G) ; une ceinture de 4 emplacements s'affiche en bas de l'écran ; le poids porté ralentit la marche ; **nettoyer exige l'outil compatible** avec le type de preuve ; un outil souillable qui essuie du sang devient lui-même une preuve créée par le joueur.
@@ -240,7 +247,7 @@ Aucune faite par moi (éditeur ouvert, assets hors de mon périmètre). La proc�
 - Aucun commit (consigne de l'orchestrateur : il compile puis commite). Message proposé : `T006: ajouter les outils, la ceinture et le nettoyage filtré par l'outil (code, avant compilation)`.
 
 ### 7. Résultat et points ouverts
-- Code complet des points 1 à 11, **non compilé, non testé**.
+- Code complet des points 1 à 11, **non compilé, non testé** au moment de l'écriture. *(Mise à jour orchestrateur : compilé `c1cb991`, Build.bat Succeeded 0/0 ; QA T006 dans `doc/agents/qa.md`.)*
 - **Hors liste** : `InteractionTypes.h` (valeur `Ramasser`) et, pour `editeur-contenu`, `WBP_Interaction` (ligne Ramasser).
 - **Propositions pour `decisions.md`** : (a) famille Sang pour `DA_TypePreuve_OutilSouille` ; (b) nuance à D020 — une preuve qui **est** un objet existant (outil souillé) s'ajoute comme composant à cet objet, pas par `CreerPreuve` ; factoriser l'étape 4b dans le registre à la prochaine tâche qui touche `EvidenceSubsystem` ; (c) entrées des nouvelles mécaniques liées en C++ dans `APersonnageNettoyeur` (le graphe garde les blocs existants).
 - **À vérifier en jeu** : les touches du haut en AZERTY (`&é"'`) ; si Unreal reçoit autre chose, ajuster les mappings (fiche D.3).

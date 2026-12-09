@@ -25,6 +25,11 @@ AOutil::AOutil()
 	MeshOutil->SetCollisionProfileName(UCollisionProfile::PhysicsActor_ProfileName);
 	MeshOutil->SetSimulatePhysics(true);
 
+	// CCD (detection de collision continue) : la physique verifie aussi le trajet
+	// ENTRE deux images, pas seulement la position a chaque image. Un petit objet
+	// rapide (eponge lachee ou lancee) ne traverse plus un sol fin (QA T006, P2).
+	MeshOutil->BodyInstance.bUseCCD = true;
+
 	// Ramasser passe par le profil, comme Wipe, Pull et Grab (D002) : le prompt
 	// l'affiche et la touche F le verifie avec CanFocusPerform(Ramasser).
 	ProfilInteractions = CreateDefaultSubobject<UInteractionProfileComponent>(TEXT("ProfilInteractions"));

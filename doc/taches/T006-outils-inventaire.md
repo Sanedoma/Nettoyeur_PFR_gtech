@@ -1,6 +1,7 @@
 # T006 — Outils en main et inventaire (ceinture)
 
-**Statut :** Prêt pour QA (editeur-contenu, 2026-12-09) — **après deux gestes manuels du développeur** : retirer le bloc molette du graphe de `BP_FirstPersonCharacter` (procédure E.3) et placer les 3 éléments du Concepteur de `WBP_Ceinture` (procédure G.2–G.6). Détail : `doc/agents/editeur-contenu.md`, entrée T006, §4.5 b et §4.7 b.
+**Statut :** **Renvoyé** (QA, 2026-12-09) — P1 au **développeur / `editeur-contenu`** : le bloc molette est **toujours présent et branché** dans le graphe de `BP_FirstPersonCharacter` (geste E.3 non effectif), donc un cran de molette en lancer armé donne **deux** pas de puissance (0,6 → 0,8). P2 à **`gameplay-cpp`** : un outil lâché peut traverser le sol et se perdre dedans (éponge reproduite 2 fois, à 3 images/s). Détail et preuves : `doc/agents/qa.md`, « QA T006 ».
+_(Ancien statut : Prêt pour QA (editeur-contenu, 2026-12-09) — après deux gestes manuels du développeur : E.3 et G.2–G.6.)_
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T006-outils-inventaire`, depuis `tache/T005-types-preuve` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024) ; les outils sont posés à la zone de départ.
@@ -93,15 +94,16 @@ Les outils deviennent de vrais objets physiques qu'on ramasse, choisit, tient en
 - Les animations de bras (piste art).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Ramasser (F) range l'outil dans un emplacement libre. Les touches 1 à 4 et la molette (hors lancer armé) changent l'outil en main, et l'outil choisi est visible devant la caméra. G le lâche par terre avec sa physique. Ceinture pleine → message, l'outil reste au sol.
-- [ ] La barre de 4 cases affiche les outils et surligne la case active.
-- [ ] La vitesse de marche baisse avec le poids porté (valeurs lues par `Nettoyeur.Inventaire`) et revient à la normale après avoir tout lâché.
-- [ ] Mains vides ou mauvais outil → le prompt indique l'outil requis et E ne nettoie pas. Outil compatible → nettoyage avec la progression de l'outil. Le score suit.
-- [ ] Éponge utilisée sur du sang → l'éponge devient une preuve (origine Joueur) que `Nettoyeur.ListePreuves joueur` liste, et le score en tient compte. Le chiffon ne se souille pas.
-- [ ] Saisir une caisse range l'outil en main. Lancer (D019), Pull et la molette en lancer armé sont inchangés.
-- [ ] Le log ne contient aucun Warning ni Error du jeu.
-- [ ] Journaux et notions conformes à `doc/CONVENTION.md`.
+- [x] Compilation sans erreur ni avertissement. *(QA : Build.bat de l'orchestrateur sur `199bdda`, Succeeded 0/0 ; l'éditeur charge les classes.)*
+- [ ] Ramasser (F) range l'outil dans un emplacement libre. Les touches 1 à 4 et la molette (hors lancer armé) changent l'outil en main, et l'outil choisi est visible devant la caméra. G le lâche par terre avec sa physique. Ceinture pleine → message, l'outil reste au sol. *(QA : tout est conforme, sauf P2 : l'éponge lâchée a traversé le sol 2 fois sur 3 et reste prise dedans, perdue.)*
+- [x] La barre de 4 cases affiche les outils et surligne la case active.
+- [x] La vitesse de marche baisse avec le poids porté (valeurs lues par `Nettoyeur.Inventaire`) et revient à la normale après avoir tout lâché.
+- [x] Mains vides ou mauvais outil → le prompt indique l'outil requis et E ne nettoie pas. Outil compatible → nettoyage avec la progression de l'outil. Le score suit. *(Empreinte : règle vérifiée par appel de fonction ; la touche E n'a pas pu viser le patch, caché sous le cube Pull de T002.)*
+- [x] Éponge utilisée sur du sang → l'éponge devient une preuve (origine Joueur) que `Nettoyeur.ListePreuves joueur` liste, et le score en tient compte. Le chiffon ne se souille pas.
+- [x] *(Ajouté par le développeur)* Teinte : l'éponge passe progressivement au rouge foncé à chaque essuyage de sang ; le chiffon et les autres objets en `BasicShapeMaterial` ne changent pas.
+- [ ] Saisir une caisse range l'outil en main. Lancer (D019), Pull et la molette en lancer armé sont inchangés. *(QA : **P1** — molette en lancer armé = 2 pas par cran, 0,6 → 0,8.)*
+- [x] Le log ne contient aucun Warning ni Error du jeu. *(Seuls les 2 Warnings attendus des tests d'erreur Q11.)*
+- [x] Journaux et notions conformes à `doc/CONVENTION.md`. *(Remarques mineures D1–D4 dans le rapport QA.)*
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
@@ -263,7 +265,7 @@ Pré-requis : compilation OK, étapes A à H faites. Niveau réel : **2 taches (
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
 
 ## Test du développeur (2026-12-09)
-Gestes manuels faits : bloc molette retiré du graphe de `BP_FirstPersonCharacter`, Concepteur de `WBP_Ceinture` rempli.
+Gestes manuels : Concepteur de `WBP_Ceinture` rempli. **Correction (QA T006, P1) :** le bloc molette n'a **pas** été retiré du graphe de `BP_FirstPersonCharacter` (le message du commit `403d75b` le dit à tort) — à refaire.
 - ✅ Ramasser, choisir, lâcher un outil.
 - ✅ Barre de la ceinture.
 - ✅ Ralentissement avec le poids.
@@ -272,3 +274,5 @@ Gestes manuels faits : bloc molette retiré du graphe de `BP_FirstPersonCharacte
 - ✅ Grab, lancer (D019) et Pull inchangés.
 
 **Correction demandée par le développeur (2026-12-09) :** teinte de souillure sur l'outil (`AOutil::MettreAJourTeinte`, voir le journal gameplay-cpp). Critère ajouté : l'éponge passe progressivement du blanc au rouge foncé à chaque essuyage de sang ; le chiffon reste blanc ; les autres objets en `BasicShapeMaterial` ne changent pas de couleur.
+
+**Corrections après QA (2026-12-09) :** P1 (bloc molette encore dans le graphe → deux pas par cran) : geste E.3 à refaire par le développeur. P2 (outil lâché qui traverse le sol) : CCD + pose au sol, voir le journal gameplay-cpp. Remarques D1–D4 traitées dans les journaux.

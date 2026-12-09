@@ -1,5 +1,8 @@
 #include "InventaireComponent.h"
 
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
+
 #include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
 #include "Engine/Engine.h"
@@ -162,11 +165,43 @@ void UInventaireComponent::LacherOutilEnMain()
 		}
 	}
 
+	// Seul le cap (Yaw) est garde : l'outil part a plat, oriente comme le joueur.
+	FRotator RotationDepot(0.0f, RotationYeux.Yaw, 0.0f);
+
+	// Taille de l'outil (demi-dimensions de son mesh, echelle comprise). Un outil
+	// plus haut que large (serpillere) est couche : Pitch 90, il repose sur le cote.
+	float DemiHauteur = 5.0f;
+	if (Outil->MeshOutil && Outil->MeshOutil->GetStaticMesh())
+	{
+		const FVector Demi = Outil->MeshOutil->GetStaticMesh()->GetBounds().BoxExtent * Outil->GetActorScale3D();
+		DemiHauteur = Demi.Z;
+		if (Demi.Z > FMath::Max(Demi.X, Demi.Y))
+		{
+			RotationDepot.Pitch = 90.0f;
+			DemiHauteur = Demi.X; // couche, c'est l'ancienne longueur X qui devient la hauteur
+		}
+	}
+
+	// Poser l'outil SUR le sol au lieu de le laisser tomber : une chute d'un metre
+	// d'un petit objet peut traverser une dalle fine (QA T006, P2). On cherche le sol
+	// sous le point de depot et on place l'outil juste au-dessus.
+	if (UWorld* Monde = GetWorld())
+	{
+		FCollisionQueryParams Parametres(SCENE_QUERY_STAT(LacherOutilSol), false);
+		Parametres.AddIgnoredActor(Proprietaire);
+		Parametres.AddIgnoredActor(Outil);
+
+		FHitResult Sol;
+		if (Monde->LineTraceSingleByChannel(Sol, Depot, Depot - FVector(0.0f, 0.0f, 500.0f), ECC_Visibility, Parametres))
+		{
+			Depot.Z = Sol.Location.Z + DemiHauteur + 1.0f; // 1 cm de marge
+		}
+	}
+
 	Emplacements[IndexEnMain] = nullptr;
 	IndexEnMain = INDEX_NONE;
 
-	// Seul le cap (Yaw) est garde : l'outil part a plat, oriente comme le joueur.
-	Outil->Poser(Depot, FRotator(0.0f, RotationYeux.Yaw, 0.0f));
+	Outil->Poser(Depot, RotationDepot);
 
 	UE_LOG(LogOutils, Display, TEXT("Outil lache : %s."), *Outil->GetActorNameOrLabel());
 	NotifierChangement();
