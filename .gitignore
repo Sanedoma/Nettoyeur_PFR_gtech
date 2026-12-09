@@ -22,3 +22,6 @@ Thumbs.db
 # Blender : sauvegardes automatiques
 *.blend1
 *.blend2
+
+# Brouillons du cours (hors GitHub, D023)
+cours/

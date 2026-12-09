@@ -107,3 +107,7 @@ Extraits de code commentés quand c'est utile.
 ```
 
 Une section sans contenu s'écrit « Aucune » — elle n'est jamais supprimée, pour que le développeur sache qu'il n'y a rien à faire de ce côté.
+
+
+## 6. Fil pédagogique (D023)
+Chaque fiche de tâche (`doc/taches/`) se termine par une section **« Fil pédagogique »** (modèle dans `doc/sprints/README.md` §4), remplie à la validation : ce que le joueur voit, l'idée en mots simples pour un enfant de 12 ans, ce qu'on apprend, les étapes à refaire, les pièges rencontrés, un défi. Les agents y contribuent en signalant dans leur journal les **pièges réels** et les **gestes clés**.

@@ -68,6 +68,9 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 ## Tâche en cours
 **T006** — Outils en main et inventaire (branche `tache/T006-outils-inventaire`, depuis T005 ; D011, D021).
 
+## Sprint en cours
+**Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.
+
 ## Feuille de route
 Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020), vision validée dans `doc/design/deroulement-mission.md`.
 
@@ -83,5 +86,6 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T004 | Nettoyage → preuves | ✅ Validé (2026-12-08), non mergé (D011) |
 | T005 | Types de preuve en données | ✅ Validé (2026-12-09), non mergé (D011) |
 | T006 | Outils en main et inventaire (ceinture) | En cours |
-| T007–T020 | Voir `doc/feuille-de-route.md` | À faire |
+| T007–T012 | Sprint 1 (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
+| B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |

@@ -3,6 +3,7 @@
 **Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-09) — éditeur fermé + Build.bat par l'orchestrateur, puis `editeur-contenu` (procédure ci-dessous), puis `qa`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T006-outils-inventaire`, depuis `tache/T005-types-preuve` (D011)
+**Sprint :** 1 — MVP « la maison » (D023, D024) ; les outils sont posés à la zone de départ.
 **Étape du GDD :** §6 (outils), §4.6 ; `doc/design/deroulement-mission.md` (« une action n'est proposée qu'avec le bon outil en main ») ; `doc/feuille-de-route.md` (T006)
 **Dépend de :** T005 (validée)
 
@@ -237,3 +238,7 @@ Pré-requis : compilation OK, étapes A à H faites. Niveau réel : **2 taches (
 - **Q10 — Non-régression D019 / T002b** : porter une caisse, clic gauche = armer → molette : `PuissanceLancer` 0,6 → 0,7 par cran (**un seul** pas : vérifie que le bloc molette du graphe a bien été supprimé) ; l'outil ne change pas ; relâcher = lancer. Pull, Grab, Essuyer à mains nues d'une preuve **sans type** (si présente, ou `TypePreuve` vidé sur une instance en éditeur) inchangés.
 - **Q11 — Commandes** : `Nettoyeur.TestDonnerOutil /Game/Nettoyeur/Outils/BP_Outil_Eponge` → un nouvel exemplaire ramassé ; avec un mauvais chemin → `Classe d'outil introuvable`. Accepte aussi le texte de « Copier la référence ».
 - **Q12 — Log** : aucun Warning/Error du jeu sur toute la session (en particulier pas `aucun DonneesOutil`, `actions d'outils ne sont pas renseignees`, `BindWidget`).
+
+
+## Fil pédagogique
+*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

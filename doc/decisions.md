@@ -101,3 +101,11 @@
 - `DA_TypePreuve_OutilSouille` : famille Sang, gravité 3, Directe.
 - Ajouts hors liste acceptés : valeur `Ramasser` dans `EInteractionType` (`InteractionTypes.h`) ; ligne « F : Ramasser » dans `WBP_Interaction` ; `Slate`/`SlateCore` dans `Nettoyeur.Build.cs`.
 **Raison :** pas de doublon avec le système d'interaction, pas de graphe à remonter à la main, la preuve suit l'outil (ceinture, sol, van).
+
+## D023 — Organisation en sprints, chacun livrant un exécutable — 2026-12-09
+**Décision (développeur) :** le projet avance par **sprints** (`doc/sprints/`), chacun avec un objectif, un backlog, un suivi, un journal, une rétrospective et un **exécutable Windows jouable** à la fin (tag `sprint-XX`). `doc/feuille-de-route.md` devient le **backlog produit** (anciennes T007–T020 renommées B07–B20). Chaque fiche de tâche se termine par un **Fil pédagogique** (voir `doc/sprints/README.md`) pour écrire plus tard une série de tutoriels pour un enfant de 12 ans ; le cours lui-même reste hors GitHub (brouillons dans `cours/`, ignoré par Git).
+**Raison :** demande du développeur ; livrer du jouable régulièrement, et garder la trace pédagogique au fil de l'eau.
+
+## D024 — Règles du MVP « maison » (Sprint 1) — 2026-12-09
+**Décision (développeur) :** une seule scène, l'intérieur de la maison ; pas de van ni de QG ; au spawn : tous les outils, une seule housse mortuaire, le tableau des objectifs, un bouton « S'échapper » (fin de mission → résultat → menu principal). Une preuve portable jetée **dehors** (porte, fenêtre) est **traitée**. Corps : états variés (poignardé, décapité, démembré, cloué…), parties éparpillées ; sans housse il fait couler du sang ; corps et parties ne sortent **que dans la housse, unique** (housse sortie = restes oubliés bloqués dedans la maison) ; corps cloué : décrocher avant la housse. Fin du chrono → **ronde de police** sur un chemin prédéfini, regard par rayons : preuve visible touchée = vue ; joueur touché = échec. Fin **automatique à la fin de la ronde** (ou plus tôt par S'échapper : ronde simulée sans le joueur). Les preuves « UV seulement » échappent à la ronde.
+**Raison :** réponses du développeur du 2026-12-09 ; premier rendu jouable réduit.
