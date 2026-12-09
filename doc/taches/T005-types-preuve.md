@@ -1,6 +1,6 @@
 # T005 — Types de preuve en données
 
-**Statut :** Code écrit, à compiler (gameplay-cpp terminé le 2026-12-09 ; compilation éditeur fermé par l'orchestrateur, puis `editeur-contenu`, puis `qa`)
+**Statut :** Prêt pour QA (gameplay-cpp terminé, compilé au commit `1885270` ; `editeur-contenu` terminé le 2026-12-09, non commité ; prochaine étape : `qa`)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T005-types-preuve`, depuis `tache/T002b-lancer-vise` (D011)
 **Étape du GDD :** §5.2 (état / apparence), §5.5 (visibilité), §5.6 (réactions en chaîne), §9.4 (traces du joueur dans le résultat) ; `doc/design/catalogue-preuves.md` §3 ; `doc/feuille-de-route.md` (T005)
@@ -160,3 +160,18 @@ Valeurs attendues ci-dessous pour un niveau avec **une tache de sang (2) et le c
 11. **Affichage à l'écran** : `Nettoyeur.AfficherScore 1` → chaque ligne finit par `Visibilite=… Origine=… Decouverte=…` et se met à jour après `TestDecouvrir`.
 12. **Log** : aucun Warning ni Error du jeu pendant les étapes 2, 3, 7, 9, 10 (les Warnings des étapes 8 sont voulus).
 13. **Éditeur** : dans les Détails de `ComposantPreuve`, avec un Type Preuve, `Type`, `Nom Affiche`, `Visibilite` sont grisés et `Gravite` aussi tant que Surcharger Gravite est décoché ; sans Type Preuve, tout est modifiable et Surcharger Gravite est grisé.
+
+---
+
+## Réalisé par `editeur-contenu` (2026-12-09)
+Détail dans `doc/agents/editeur-contenu.md`, entrée T005 (procédure A à E suivie telle quelle).
+- [x] `Content/Nettoyeur/Preuves/Types/` créé avec `DA_TypePreuve_Sang` (Sang, 2, Directe, classe `BP_TacheSang`), `DA_TypePreuve_Empreinte` (Empreinte, 7, UV seulement, **classe vide**), `DA_TypePreuve_TracePas` (Empreinte, 3, Directe, classe `BP_PreuveNettoyable`). Noms : « Tache de sang », « Empreinte digitale », « Trace de pas » ; descriptions courtes en français.
+- [x] `BP_PreuveNettoyable` → `ComposantPreuve` → Type Preuve = `DA_TypePreuve_Sang` (compilé, enregistré).
+- [x] `BP_TacheSang` hérite du type Sang, sans surcharge (aucune référence au DA dans son fichier).
+- [x] Cube de test du niveau → `DA_TypePreuve_Empreinte`, Surcharger Gravite décoché ; taches contrôlées (aucune surcharge). Niveau enregistré.
+- [x] Contrôle PIE : `Nettoyeur.ListePreuves` / `Nettoyeur.Score` → **100 %**, total 11, taches `TypePreuve=DA_TypePreuve_Sang Gravite=2.00`, cube `TypePreuve=DA_TypePreuve_Empreinte Gravite=7.00 Visibilite=UVSeulement`, toutes `Origine=Crime Decouverte=non Emplacement=Scene`. Aucun Warning/Error du jeu.
+
+### À vérifier par `qa` (en plus de la procédure ci-dessus)
+- Le niveau a **deux** taches + le cube : total de départ **11** (et non 9). Adapter : étape 3 → la première tache essuyée donne 100 × 10,5 / 11 = 95,5 % (pas 94,4 %) ; il faut **deux** taches + le cube pour arriver à 0 % ; étape 4 (Sang à 4) → total 15 ; étape 5 (cube à 5) → total 9 ; étape 7 → total 11 → 14 (25 % devient 3 / 14 = 21,4 % si tout le reste est nettoyé). Ou passer une tache `Invalide` par `Nettoyeur.TestEtat` pour retrouver les chiffres de T004.
+- Dans les Détails : les trois DA ; `BP_TacheSang` sans flèche jaune sur Type Preuve ; le cube avec Type Preuve = Empreinte.
+- `BP_TacheSang` et les deux taches du niveau ont été réenregistrés sans changement de réglage (propagation du défaut du parent) : diff binaire seulement.

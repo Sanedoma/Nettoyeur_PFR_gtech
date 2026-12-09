@@ -90,6 +90,7 @@
 - **Collision simple d'un Static Mesh (boîte, sphère, capsule, convexe)** — formes simples utilisées par les traces et la physique ; menu Collision de l'éditeur de mesh ; peut être plus grande que le mesh → [explication](agents/editeur-contenu.md#notion-collision-simple-mesh)
 - **Collision personnalisée (Custom : Query Only, Object Type, réponses par canal)** — visable sans bloquer le joueur ni la physique → [explication](agents/editeur-contenu.md#notion-collision-custom)
 - **Valeur héritée ou surchargée (flèche jaune « Réinitialiser à la valeur par défaut »)** — cascade C++ → Blueprint parent → enfant → instance ; surcharge d'instance → [explication](agents/editeur-contenu.md#notion-valeur-surchargee)
+- **Propagation d'un défaut de Blueprint aux enfants et aux instances** — changer un défaut recopie la valeur partout où elle n'est pas surchargée et marque ces fichiers modifiés → [explication](agents/editeur-contenu.md#notion-propagation-defaut)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)
