@@ -6,6 +6,90 @@
 
 ## QA T006 — Outils en main et ceinture — 2026-12-09
 
+### 3e re-vérification (HEAD `b4981b6` + Live Coding) — 2026-12-09
+**Verdict :** ✅ **Validé QA** — P3 et D5 corrigés, P2-bis et non-régression conformes. En attente de la validation du développeur.
+
+#### Conditions
+- Branche `tache/T006-outils-inventaire`, HEAD `b4981b6`. Aucun commit, aucun changement de branche, aucune correction, aucun asset enregistré.
+- Éditeur ouvert, MCP Unreal. Une session de PIE (`editor_request_begin_play()` / `editor_request_end_play()`), environ 3 images/s.
+- **Pendant le PIE**, uniquement :
+  - les commandes console `Nettoyeur.ListePreuves joueur` et `Nettoyeur.Score` ;
+  - `set_control_rotation` et la téléportation du pawn (`set_actor_location`, avec balayage) ;
+  - des fonctions de jeu (`Ramasser`, `SelectionnerEmplacement`, `LacherOutilEnMain`, `LoguerEtat`, `Grab`, `ReleaseGrab`, `Pull`, `RelacherPull`) et des getters (réponses de collision, `BodyInstance`, vitesses, focus) ;
+  - l'injection d'entrées, une par appel : `IA_LacherOutil` (G), `IA_RamasserOutil` (F), `IA_Move`, `IA_Lancer`, `IA_PuissanceLancer` (±1), `IA_Essuyer` (E).
+- Aucun delegate Python, aucun `set_editor_property`.
+- **État final** : `get_dirty_content_packages` = [] et `get_dirty_map_packages` = [] ; `git status` propre.
+
+#### Compilation
+- Pas de recompilation de ma part. **Live Coding vérifié dans `Saved/Logs/Nettoyeur.log`** :
+  - `Outil.cpp` modifié à 17:06:37 (heure locale), commit `b4981b6` à 17:06:54 ;
+  - `Starting Live Coding compile` à 17:09:10, `UnrealEditor-Nettoyeur.patch_1`, `Reload/Re-instancing Complete: 1 package changed … 69 functions remapped`, **`Live coding succeeded`** à 17:09:23. Le patch est postérieur à la modification ✅.
+- Preuve que le patch tourne : les réglages lus en jeu sont les nouveaux (ci-dessous). Live Coding suffit : aucun `.h` modifié.
+
+#### Réglages physiques des outils (lus en jeu)
+| Moment | Outil | Réponse canal Pawn | *Can Character Step Up On* | Amort. linéaire | Amort. angulaire | Visibility | PhysicsBody | CCD | Masse |
+|---|---|---|---|---|---|---|---|---|---|
+| Au départ (posés dans le niveau) | Chiffon, Éponge, Serpillière | **Ignore** | **No** | **0,5** | **2,0** | Block | — | — | — |
+| Après un lâcher (`Poser`) | Chiffon | Ignore | No | 0,5 | 2,0 | Block | Block | vrai | 0,2 kg |
+| | Éponge | Ignore | No | 0,5 | 2,0 | Block | Block | vrai | 0,3 kg |
+| | Serpillière | Ignore | No | 0,5 | 2,0 | Block | Block | vrai | 2,0 kg |
+
+Collision `QueryAndPhysics` dans tous les cas ✅.
+
+#### P3 — outil sous la capsule du joueur : ✅ corrigé
+- **Repro A (pile)**, joueur en (0 ; 0), regard horizontal : G éponge, G chiffon, G serpillière (G injecté) → pile en x 70 (bas 210, 215, 218).
+  1. **Pile laissée seule** : elle s'écroule. La serpillière roule vers le joueur (w jusqu'à 281 °/s, v ≤ 38 cm/s), passe **sous** la capsule (x 29,5 → 19,8 → 11,6 cm de l'axe du joueur) et **s'arrête** en ~45 s de jeu (position figée à x 11,6). Le chiffon s'arrête à x 52. **Joueur : (0 ; 0 ; 308,3), vitesse 0, pendant toute la durée.** Vitesse max d'un outil : **38 cm/s**.
+  2. **Pile reconstruite puis traversée** en marchant (`IA_Move` plein régime, 600 cm/s) : le joueur passe à travers sans aucune perturbation (z constant 308,3), la pile n'est pas touchée par le joueur. Elle s'écroule ensuite d'elle-même : pointe serpillière **35 cm/s** (w 895 °/s, elle roule), chiffon **47 cm/s** ; tout est immobile **~15 s** plus tard (v ≤ 0,4 cm/s).
+- **Repro B (joueur arrêté sur un outil)** :
+  - téléporté **exactement sur** la serpillière (27 ; 1) : serpillière v ≤ 1,7 cm/s, position inchangée (26,9 ; 1,2) ; joueur immobile ✅ ;
+  - téléporté sur l'éponge (70 ; 0) : éponge v 0 ✅ ;
+  - **marche lente** (`IA_Move` 0,2 → 120 cm/s) depuis x −40 : le joueur s'arrête sur la serpillière (x 25,3), puis continue et s'arrête au-dessus de l'éponge (x 65,3). Serpillière v ≤ 2,2 cm/s, chiffon et éponge immobiles, **joueur jamais soulevé** (z 308,3 constant, pas de montée sur l'outil).
+- **Ramassables après coup (F injecté)** : le chiffon (visé à 52 cm), puis la serpillière restée sous les pieds du joueur — il faut reculer de 55 cm pour la voir (au pitch −70, limite de la caméra, on ne voit pas sous soi : normal). Focus `BP_Outil_Serpillere` puis F → rangée dans la ceinture ✅. Tous les outils restent visibles (`IsVisible`), simulés, dans la maison.
+- Aucune vitesse d'outil > 300 cm/s sur toute la session (max relevé 47 cm/s), aucun déplacement non commandé du joueur.
+- **Observation O1 (non bloquante)** : après l'arrêt, le chiffon (0,2 kg, très plat) garde une micro-dérive (x +0,4 cm et yaw −0,6° en 45 s) et le moteur rapporte une vitesse figée (4,1 cm/s ; 120 °/s) qui ne correspond pas à son mouvement réel. Invisible à l'œil ; à surveiller si un jour on mesure « objet immobile » par sa vitesse.
+- **Observation O2 (non bloquante)** : la pile écroulée met ~15 s à s'immobiliser (la serpillière, cylindre, roule) : bien mieux qu'avant (sans fin), mais pas instantané. L'empilement au lâcher (remarque C5) reste possible ; il ne pose plus de problème depuis que le joueur ignore les outils.
+
+#### P2-bis — lâcher (rejoué rapidement) : ✅
+| Outil | Regard | Résultat |
+|---|---|---|
+| Éponge | pitch −89 (limité à −70 par la caméra), cap 0 | (70 ; 0), bas 210,0, à plat, v 0,1 |
+| Serpillière | pitch 0, cap 90 | (0 ; 69,9), **en travers**, bas 209,9, v 5 |
+| Chiffon | pitch +60, cap 180 | (−70 ; 0), bas 210,0, à plat, v 0,4 |
+
+- Joueur jamais déplacé (0 ; 0 ; 308,3).
+- **Mur** : collé (joueur x 1615, écart ~1 cm) → **refus**, l'éponge reste en main, log `Lacher refuse : pas de place pour poser BP_Outil_Eponge ici (il reste en main).` ; à 30 cm (x 1586) → posée en x 1634,2, bas 0,0 (identique à la 2e re-vérification). Le test de place utilise le **profil** *PhysicsActor*, pas les réponses de l'outil : il détecte toujours le joueur ✅.
+
+#### Non-régression
+- **Grab + lancer** : caisse `BP_ObjetGrab_Test1` (200 ; −150) visée, `Grab` → outil en main rangé (1 → **−1**). `IA_Lancer` → `IsModeLancer` vrai. `IA_PuissanceLancer` +1 → **0,7**, −1 → **0,6** (un pas par cran). `ReleaseGrab` → caisse lancée à (732 ; 95 ; −704) cm/s, mode lancer terminé ✅ (même ordre de grandeur qu'avant).
+- **Molette hors lancer** : +1 → emplacement 2, −1 → 0 ; `PuissanceLancer` reste 0,6 ✅.
+- **Pull** sur `BP_ObjetPull_Test` avec l'éponge en main : `PhysicsHandle` tient le `StaticMesh` du cube, outil rangé (−1) ; `RelacherPull` → plus rien de tenu ✅.
+- **Ceinture** : `LoguerEtat` → 3/4, 2,50 kg, 510 cm/s (base 600, −15 %) ✅.
+- **Nettoyage filtré** sur `BP_TacheSang_1` (focus confirmé) : mains vides, E injecté 2 fois → intensité reste **1,0** ; éponge, E → **0,75** ✅.
+- **Souillure + teinte** : log `Outil souille : BP_Outil_Eponge devient une preuve (type DA_TypePreuve_OutilSouille, origine Joueur, intensite 0.25)` ; `ListePreuves joueur` = 1 ; score **80,4 %** (4 preuves) ; MID `Color` = (0,7625 ; 0,675 ; 0,675) ✅, identiques aux QA précédentes.
+- **Log** (session PIE, hors `LogPython`) : **aucun Warning ni Error**.
+- Note de méthode : la 1re injection de G sur la serpillière n'a pas été prise (même artefact d'injection à 3 images/s qu'avant) ; la réinjection a marché.
+
+#### Relecture code (`c45aa7a..HEAD -- Source`)
+- `ReglerPhysiqueAuSol` (espace de noms anonyme dans `Outil.cpp`) : courte, commentée (quoi et pourquoi), pointeur vérifié, pas de Tick ni de debug, pas de doublon (Grep : aucune fonction équivalente). ✅
+- Appelée au `BeginPlay` (outils posés dans le niveau) **et** dans `Poser`, avant `SetSimulatePhysics` : les valeurs sont bien appliquées dans les deux cas (lues en jeu). ✅
+- Effet de bord assumé et documenté : le joueur ne pousse plus les outils. À garder en tête pour plus tard : **tout** Pawn ignorera les outils (futurs PNJ/inspecteur). Non bloquant aujourd'hui.
+- Remarque mineure **C7** : les valeurs 0,5 / 2,0 sont en dur dans le `.cpp` ; si on veut les régler par outil plus tard, elles iraient dans `UToolDataAsset` (`EditAnywhere`). Pas nécessaire tant qu'un seul jeu de valeurs suffit (GDD §10.2).
+
+#### Relecture documentation
+- **D5** ✅ : `doc/notions.md` contient « Test de chevauchement (`OverlapBlockingTestByProfile`, *Box Overlap*) » avec le lien `agents/gameplay-cpp.md#notion-overlap-test`, et l'ancre `<a id="notion-overlap-test"></a>` est bien dans le journal.
+- Entrée P3 du journal `gameplay-cpp` : explique quoi, comment, pourquoi ; donne pour chaque ligne l'équivalent manuel (*Collision Presets* Custom → Pawn = Ignore, *Can Character Step Up On*, *Linear/Angular Damping*) et un piège pédagogique. ✅
+- Remarque mineure **D6** : la 2e notion ajoutée (« Réponse de collision par canal … amortissement ») recoupe deux notions déjà indexées (lignes 25 *Canaux de collision* et 98 *Collision personnalisée*) et son lien n'a pas d'ancre. Il suffirait de la réduire à « amortissement linéaire et angulaire » avec une ancre `notion-amortissement`. Non bloquant.
+
+#### Procédure de validation pour le développeur
+1. Lance le jeu. Ramasse les 3 outils (F), puis, sans bouger, pose-les **au même endroit** : 1 puis G, 2 puis G, 3 puis G. Attends 20 secondes : la pile tombe, peut rouler un peu, puis **tout s'arrête**. Tu ne dois **jamais** être poussé ni secoué.
+2. Marche **à travers** les outils au sol, puis arrête-toi **dessus** : tu les traverses (c'est voulu : le joueur ignore les petits outils), rien ne s'envole, tu ne montes pas dessus.
+3. Recule d'un pas, vise chaque outil : le prompt apparaît et F le reprend.
+4. **Lâcher** : regarde tes pieds, droit devant, puis le plafond, et appuie sur G : l'outil se pose devant toi à ~70 cm (la serpillière en travers). Colle-toi à un mur et appuie sur G : l'outil **reste en main** et le message « Pas de place pour poser l'outil ici » s'affiche (pas vu par la QA).
+5. **Caisse** : clic droit maintenu sur une caisse, clic gauche pour armer, un cran de molette → l'arc bouge d'un pas ; relâche → la caisse est lancée. Pull sur le gros cube : inchangé.
+6. Si tout est bon : valide la tâche (merge par l'orchestrateur après ton accord).
+
+---
+
 ### 2e re-vérification (HEAD `c45aa7a` + Live Coding) — 2026-12-09
 **Verdict :** ❌ **Renvoyé à `gameplay-cpp`** pour **P3** (nouveau défaut) et **D5** (doc). R1 et P2-bis sont corrigés.
 
