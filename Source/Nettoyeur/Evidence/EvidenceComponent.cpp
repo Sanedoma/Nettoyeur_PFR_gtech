@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "EvidenceSubsystem.h"
+#include "EvidenceTypeDataAsset.h"
 
 UEvidenceComponent::UEvidenceComponent()
 {
@@ -13,17 +14,20 @@ void UEvidenceComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// T005 : le type est recopie ICI, avant l'enregistrement, pour que la toute
+	// premiere valeur du score utilise deja la gravite du Data Asset. C'est la
+	// recopie qui fait foi : changer GraviteParDefaut dans le DA suffit, les
+	// valeurs enregistrees dans les acteurs du niveau sont remplacees ici.
+	AppliquerTypePreuve();
+
 	// Les bornes de l'editeur ne protegent pas d'une valeur ecrite par le C++
 	// ou par un Blueprint : on garantit qu'une preuve neuve est dans 0..1.
 	Intensite = FMath::Clamp(Intensite, 0.0f, 1.0f);
 	Gravite = FMath::Max(Gravite, 0.0f);
 
-	if (UWorld* Monde = GetWorld())
+	if (UEvidenceSubsystem* Registre = GetRegistre())
 	{
-		if (UEvidenceSubsystem* Registre = Monde->GetSubsystem<UEvidenceSubsystem>())
-		{
-			Registre->EnregistrerPreuve(this);
-		}
+		Registre->EnregistrerPreuve(this);
 	}
 }
 
@@ -33,16 +37,29 @@ void UEvidenceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	// Seule une vraie destruction en cours de partie (Destroyed) garde la gravite
 	// de la preuve dans le total du score (D014) ; arret de Play, changement de
 	// niveau ou dechargement d'un sous-niveau ne comptent pas comme destruction.
-	if (UWorld* Monde = GetWorld())
+	if (UEvidenceSubsystem* Registre = GetRegistre())
 	{
-		if (UEvidenceSubsystem* Registre = Monde->GetSubsystem<UEvidenceSubsystem>())
-		{
-			Registre->DesenregistrerPreuve(this, EndPlayReason == EEndPlayReason::Destroyed);
-		}
+		Registre->DesenregistrerPreuve(this, EndPlayReason == EEndPlayReason::Destroyed);
 	}
 
 	Super::EndPlay(EndPlayReason);
 }
+
+#if WITH_EDITOR
+void UEvidenceComponent::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	// Confort d'edition seulement : les champs grises montrent les valeurs du type.
+	// En jeu, c'est la recopie du BeginPlay qui compte (elle relit le DA a jour).
+	const FName NomPropriete = PropertyChangedEvent.GetPropertyName();
+	if (NomPropriete == GET_MEMBER_NAME_CHECKED(UEvidenceComponent, TypePreuve)
+		|| NomPropriete == GET_MEMBER_NAME_CHECKED(UEvidenceComponent, bSurchargerGravite))
+	{
+		AppliquerTypePreuve();
+	}
+
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+#endif
 
 void UEvidenceComponent::ReduireIntensite(float Quantite)
 {
@@ -88,6 +105,76 @@ void UEvidenceComponent::DefinirEtat(EEvidenceState NouvelEtat)
 	NotifierChangement();
 }
 
+void UEvidenceComponent::DefinirTypePreuve(UEvidenceTypeDataAsset* NouveauType)
+{
+	if (NouveauType == TypePreuve)
+	{
+		return;
+	}
+
+	TypePreuve = NouveauType;
+	AppliquerTypePreuve();
+
+	// Avant le BeginPlay (CreerPreuve) personne n'ecoute encore et le registre
+	// ignore une preuve non enregistree : la diffusion est alors sans effet.
+	NotifierChangement();
+}
+
+void UEvidenceComponent::MarquerDecouverte()
+{
+	// Deja decouverte : rien, pour qu'une preuve ne soit annoncee qu'une fois.
+	if (bDecouverte)
+	{
+		return;
+	}
+
+	bDecouverte = true;
+
+	// Abonnes de la preuve (apparence, prompt) et affichage de debug du registre.
+	NotifierChangement();
+
+	// Annonce globale pour qui suit TOUTES les preuves (tableau du van, T008).
+	if (UEvidenceSubsystem* Registre = GetRegistre())
+	{
+		Registre->NotifierPreuveDecouverte(this);
+	}
+}
+
+void UEvidenceComponent::DefinirEmplacement(EEvidenceEmplacement NouvelEmplacement)
+{
+	if (NouvelEmplacement == Emplacement)
+	{
+		return;
+	}
+
+	Emplacement = NouvelEmplacement;
+	NotifierChangement();
+}
+
+void UEvidenceComponent::AppliquerTypePreuve()
+{
+	// Sans type : valeurs propres du composant, comportement T003/T004 inchange.
+	if (!TypePreuve)
+	{
+		return;
+	}
+
+	Type = TypePreuve->Famille;
+	Visibilite = TypePreuve->Visibilite;
+
+	// Un nom vide dans le DA est un oubli de reglage : on garde celui du composant
+	// plutot que d'afficher une ligne sans nom.
+	if (!TypePreuve->NomAffiche.IsEmpty())
+	{
+		NomAffiche = TypePreuve->NomAffiche;
+	}
+
+	if (!bSurchargerGravite)
+	{
+		Gravite = FMath::Max(TypePreuve->GraviteParDefaut, 0.0f);
+	}
+}
+
 float UEvidenceComponent::GetContributionScore() const
 {
 	// Masquee contribue 0 en v1 : regle PROVISOIRE (GDD §5.5 demande une regle
@@ -106,11 +193,16 @@ void UEvidenceComponent::NotifierChangement()
 {
 	OnEvidenceChanged.Broadcast(this);
 
-	if (UWorld* Monde = GetWorld())
+	if (UEvidenceSubsystem* Registre = GetRegistre())
 	{
-		if (UEvidenceSubsystem* Registre = Monde->GetSubsystem<UEvidenceSubsystem>())
-		{
-			Registre->NotifierChangementPreuve(this);
-		}
+		Registre->NotifierChangementPreuve(this);
 	}
+}
+
+UEvidenceSubsystem* UEvidenceComponent::GetRegistre() const
+{
+	// GetSubsystem rend nullptr dans un monde sans registre (editeur, apercu) :
+	// voir UEvidenceSubsystem::DoesSupportWorldType.
+	const UWorld* Monde = GetWorld();
+	return Monde ? Monde->GetSubsystem<UEvidenceSubsystem>() : nullptr;
 }

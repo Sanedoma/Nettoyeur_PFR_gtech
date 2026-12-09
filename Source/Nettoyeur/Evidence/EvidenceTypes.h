@@ -4,9 +4,10 @@
 #include "EvidenceTypes.generated.h"
 
 /**
- * Famille d'une preuve (GDD §5.3). Liste minimale de la Version A :
- * un Data Asset de type de preuve viendra quand un deuxième type concret
- * aura besoin de données propres (GDD §10.2).
+ * Famille d'une preuve (GDD §5.3) : categorie large pour les regles de code.
+ * Le detail d'une famille (nom, gravite, visibilite, classe a faire apparaitre)
+ * est decrit par un UEvidenceTypeDataAsset (T005) ; plusieurs types peuvent
+ * partager une famille (ex. empreinte digitale et trace de pas = Empreinte).
  */
 UENUM(BlueprintType)
 enum class EEvidenceType : uint8
@@ -33,4 +34,38 @@ enum class EEvidenceState : uint8
 	Masquee     UMETA(DisplayName = "Masquée"),
 	/** Debug : donnee incoherente. Ignoree, meme dans le total maximal. */
 	Invalide    UMETA(DisplayName = "Invalide")
+};
+
+/**
+ * Ce qu'il faut pour voir une preuve (GDD §5.5). Lue plus tard par l'inspection
+ * (T014) et la lampe UV (T013) ; aucune regle de score ne l'utilise en T005.
+ */
+UENUM(BlueprintType)
+enum class EEvidenceVisibilite : uint8
+{
+	/** Visible a l'oeil nu. */
+	Directe     UMETA(DisplayName = "Directe"),
+	/** Visible seulement sous lumiere UV (empreintes, sang nettoye). */
+	UVSeulement UMETA(DisplayName = "UV seulement"),
+	/** Invisible a l'inspection standard (analyses poussees plus tard). */
+	Invisible   UMETA(DisplayName = "Invisible")
+};
+
+/**
+ * Ou se trouve la preuve (contenants T009, van et fosse T015).
+ * Seule donnee en T005 : aucune regle de score ne l'utilise encore.
+ */
+UENUM(BlueprintType)
+enum class EEvidenceEmplacement : uint8
+{
+	/** Sur la scene du crime, la ou elle a ete laissee. */
+	Scene     UMETA(DisplayName = "Scène"),
+	/** Rangee dans un contenant (sac, caisse, placard). */
+	Contenant UMETA(DisplayName = "Contenant"),
+	/** Chargee dans le van. */
+	Van       UMETA(DisplayName = "Van"),
+	/** Enterree (fosse). */
+	Enterree  UMETA(DisplayName = "Enterrée"),
+	/** Sortie de la zone de mission. */
+	HorsZone  UMETA(DisplayName = "Hors zone")
 };

@@ -3,8 +3,12 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EvidenceComponent.h"
+#include "EvidenceTypeDataAsset.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/PackageName.h"
 
 DEFINE_LOG_CATEGORY(LogPreuves);
 
@@ -21,12 +25,19 @@ namespace
 		return Enum ? Enum->GetNameStringByValue(static_cast<int64>(Valeur)) : FString(TEXT("?"));
 	}
 
+	/** Origine lisible d'une preuve (T005) : trace du crime ou du joueur. */
+	const TCHAR* NomOrigine(const UEvidenceComponent* Preuve)
+	{
+		return Preuve->bCreeParJoueur ? TEXT("Joueur") : TEXT("Crime");
+	}
+
 	/** Une ligne lisible par preuve, utilisee par le log et par l'affichage a l'ecran. */
 	FString DecrirePreuve(int32 Index, const UEvidenceComponent* Preuve)
 	{
+		// Debut de ligne identique a T003/T004 ; T005 ajoute visibilite, origine et decouverte a la fin.
 		const AActor* Proprietaire = Preuve->GetOwner();
 		return FString::Printf(
-			TEXT("[%d] %s (%s) Type=%s Gravite=%.2f Intensite=%.2f Etat=%s Contribution=%.2f/%.2f"),
+			TEXT("[%d] %s (%s) Type=%s Gravite=%.2f Intensite=%.2f Etat=%s Contribution=%.2f/%.2f Visibilite=%s Origine=%s Decouverte=%s"),
 			Index,
 			Proprietaire ? *Proprietaire->GetActorNameOrLabel() : TEXT("?"),
 			*Preuve->NomAffiche.ToString(),
@@ -34,6 +45,37 @@ namespace
 			Preuve->Gravite,
 			Preuve->Intensite,
 			*NomValeurEnum(Preuve->Etat),
+			Preuve->GetContributionScore(),
+			Preuve->GetContributionMaximale(),
+			*NomValeurEnum(Preuve->Visibilite),
+			NomOrigine(Preuve),
+			Preuve->bDecouverte ? TEXT("oui") : TEXT("non"));
+	}
+
+	/** Tous les champs d'une preuve, pour Nettoyeur.ListePreuves (une seule ligne par preuve). */
+	FString DecrirePreuveComplete(int32 Index, const UEvidenceComponent* Preuve)
+	{
+		const AActor* Proprietaire = Preuve->GetOwner();
+		const UEvidenceTypeDataAsset* TypePreuve = Preuve->TypePreuve;
+
+		// La gravite n'est « surchargee » que si un type est la pour fournir l'autre valeur.
+		const bool bGraviteSurchargee = TypePreuve && Preuve->bSurchargerGravite;
+
+		return FString::Printf(
+			TEXT("[%d] %s (%s) TypePreuve=%s Famille=%s Gravite=%.2f%s Intensite=%.2f Etat=%s Visibilite=%s Origine=%s Decouverte=%s Emplacement=%s Contribution=%.2f/%.2f"),
+			Index,
+			Proprietaire ? *Proprietaire->GetActorNameOrLabel() : TEXT("?"),
+			*Preuve->NomAffiche.ToString(),
+			TypePreuve ? *TypePreuve->GetName() : TEXT("aucun"),
+			*NomValeurEnum(Preuve->Type),
+			Preuve->Gravite,
+			bGraviteSurchargee ? TEXT(" (surchargee)") : TEXT(""),
+			Preuve->Intensite,
+			*NomValeurEnum(Preuve->Etat),
+			*NomValeurEnum(Preuve->Visibilite),
+			NomOrigine(Preuve),
+			Preuve->bDecouverte ? TEXT("oui") : TEXT("non"),
+			*NomValeurEnum(Preuve->Emplacement),
 			Preuve->GetContributionScore(),
 			Preuve->GetContributionMaximale());
 	}
@@ -125,6 +167,23 @@ void UEvidenceSubsystem::NotifierChangementPreuve(UEvidenceComponent* Preuve)
 	}
 }
 
+void UEvidenceSubsystem::NotifierPreuveDecouverte(UEvidenceComponent* Preuve)
+{
+	// Meme regle que NotifierChangementPreuve : seule une preuve enregistree est annoncee.
+	// UEvidenceComponent::MarquerDecouverte garantit deja une seule annonce par preuve.
+	if (!Preuve || !Preuves.Contains(TWeakObjectPtr<UEvidenceComponent>(Preuve)))
+	{
+		return;
+	}
+
+	const AActor* Proprietaire = Preuve->GetOwner();
+	UE_LOG(LogPreuves, Display, TEXT("Preuve decouverte : %s (%s)"),
+		Proprietaire ? *Proprietaire->GetActorNameOrLabel() : TEXT("?"),
+		*Preuve->NomAffiche.ToString());
+
+	OnPreuveDecouverte.Broadcast(Preuve);
+}
+
 TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuves() const
 {
 	TArray<UEvidenceComponent*> Resultat;
@@ -140,6 +199,142 @@ TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuves() const
 	}
 
 	return Resultat;
+}
+
+TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuvesDecouvertes() const
+{
+	// FilterByPredicate : copie des seuls elements pour lesquels la lambda rend vrai.
+	return GetPreuves().FilterByPredicate([](const UEvidenceComponent* Preuve)
+	{
+		return Preuve->bDecouverte;
+	});
+}
+
+TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuvesCreeesParJoueur() const
+{
+	return GetPreuves().FilterByPredicate([](const UEvidenceComponent* Preuve)
+	{
+		return Preuve->bCreeParJoueur;
+	});
+}
+
+TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuvesParEmplacement(EEvidenceEmplacement EmplacementCherche) const
+{
+	// [EmplacementCherche] : la lambda garde une copie du parametre pour le comparer.
+	return GetPreuves().FilterByPredicate([EmplacementCherche](const UEvidenceComponent* Preuve)
+	{
+		return Preuve->Emplacement == EmplacementCherche;
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Creation de preuves en jeu (T005)
+// ---------------------------------------------------------------------------
+
+UEvidenceComponent* UEvidenceSubsystem::CreerPreuve(UEvidenceTypeDataAsset* Type, const FTransform& Transform,
+	AActor* Support, bool bCreeParJoueur)
+{
+	// 1. Verifications : chaque echec ecrit pourquoi et rend nullptr, sans rien creer.
+	if (!Type)
+	{
+		UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : aucun type de preuve fourni, rien n'est cree."));
+		return nullptr;
+	}
+
+	UClass* Classe = Type->ClasseAApparaitre.Get();
+	if (!Classe)
+	{
+		UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : le type %s n'a pas de ClasseAApparaitre, rien n'est cree."),
+			*Type->GetName());
+		return nullptr;
+	}
+
+	// Une classe abstraite ne peut pas avoir d'exemplaire : SpawnActor echouerait avec une erreur du moteur.
+	if (Classe->HasAnyClassFlags(CLASS_Abstract))
+	{
+		UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : la classe %s du type %s est abstraite, rien n'est cree."),
+			*Classe->GetName(), *Type->GetName());
+		return nullptr;
+	}
+
+	UWorld* Monde = GetWorld();
+	if (!Monde)
+	{
+		UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : pas de monde, rien n'est cree."));
+		return nullptr;
+	}
+
+	// 2. Apparition DIFFEREE : l'acteur et ses composants C++ existent, mais son
+	//    BeginPlay (donc l'enregistrement de la preuve) n'a pas encore eu lieu.
+	//    AlwaysSpawn : une trace au sol doit apparaitre meme si elle touche un objet.
+	AActor* Acteur = Monde->SpawnActorDeferred<AActor>(Classe, Transform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Acteur)
+	{
+		UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : l'apparition de %s a echoue."), *Classe->GetName());
+		return nullptr;
+	}
+
+	// 3. Composant cree en C++ (ex. ComposantPreuve d'APreuveNettoyable) : on le
+	//    regle AVANT son BeginPlay, qui recopie le type puis enregistre la preuve
+	//    une seule fois, deja avec les bonnes valeurs.
+	UEvidenceComponent* Preuve = Acteur->FindComponentByClass<UEvidenceComponent>();
+	if (Preuve)
+	{
+		Preuve->bCreeParJoueur = bCreeParJoueur;
+		Preuve->DefinirTypePreuve(Type);
+	}
+
+	// MultiplyWithRoot : garde l'echelle du composant racine reglee dans le Blueprint
+	// (sinon la valeur par defaut de FinishSpawning la remplacerait par celle de Transform).
+	Acteur->FinishSpawning(Transform, false, nullptr, ESpawnActorScaleMethod::MultiplyWithRoot);
+	if (!IsValid(Acteur))
+	{
+		UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : %s a ete detruit pendant son apparition."), *Classe->GetName());
+		return nullptr;
+	}
+
+	if (!Preuve)
+	{
+		// 4a. Composant ajoute dans le Blueprint : il n'existe qu'apres FinishSpawning
+		//     et s'est deja enregistre avec ses propres valeurs. DefinirTypePreuve
+		//     previent le registre ; le dernier appel couvre le cas « meme type ».
+		Preuve = Acteur->FindComponentByClass<UEvidenceComponent>();
+		if (Preuve)
+		{
+			Preuve->bCreeParJoueur = bCreeParJoueur;
+			Preuve->DefinirTypePreuve(Type);
+			NotifierChangementPreuve(Preuve);
+		}
+		else
+		{
+			// 4b. Aucun composant de preuve : on en ajoute un a l'execution.
+			//     NewObject le cree, AddInstanceComponent le declare a l'acteur,
+			//     RegisterComponent le met en service ; l'acteur etant deja en jeu,
+			//     RegisterComponent lance aussi son BeginPlay -> enregistrement.
+			Preuve = NewObject<UEvidenceComponent>(Acteur);
+			Preuve->bCreeParJoueur = bCreeParJoueur;
+			Preuve->DefinirTypePreuve(Type);
+			Acteur->AddInstanceComponent(Preuve);
+			Preuve->RegisterComponent();
+		}
+	}
+
+	// 5. Support (ex. un meuble) : la preuve le suit s'il bouge. KeepWorldTransform :
+	//    elle reste la ou elle vient d'apparaitre au moment de l'attache.
+	if (IsValid(Support) && Support != Acteur)
+	{
+		if (!Acteur->AttachToActor(Support, FAttachmentTransformRules::KeepWorldTransform))
+		{
+			UE_LOG(LogPreuves, Warning, TEXT("CreerPreuve : impossible d'attacher %s a %s."),
+				*Acteur->GetActorNameOrLabel(), *Support->GetActorNameOrLabel());
+		}
+	}
+
+	UE_LOG(LogPreuves, Display, TEXT("Preuve creee : %s (type %s, origine %s)"),
+		*Acteur->GetActorNameOrLabel(), *Type->GetName(), NomOrigine(Preuve));
+
+	return Preuve;
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +461,23 @@ void UEvidenceSubsystem::LoguerEtat() const
 	}
 }
 
+void UEvidenceSubsystem::LoguerListeComplete(const TArray<UEvidenceComponent*>& Liste, const FString& Titre) const
+{
+	// Le numero affiche est celui du registre (le meme que Nettoyeur.Score), meme
+	// dans une liste filtree : on peut le reutiliser tel quel dans les commandes.
+	const TArray<UEvidenceComponent*> Toutes = GetPreuves();
+
+	UE_LOG(LogPreuves, Display, TEXT("%s"), *DecrireScore(Toutes.Num()));
+	UE_LOG(LogPreuves, Display, TEXT("Liste des preuves (%s) : %d"), *Titre, Liste.Num());
+	for (const UEvidenceComponent* Preuve : Liste)
+	{
+		if (Preuve)
+		{
+			UE_LOG(LogPreuves, Display, TEXT("  %s"), *DecrirePreuveComplete(Toutes.IndexOfByKey(Preuve), Preuve));
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Commandes console (tests en PIE, utilisees par QA via MCP)
 // ---------------------------------------------------------------------------
@@ -341,6 +553,31 @@ namespace
 		return nullptr;
 	}
 
+	/**
+	 * Valeur d'enum d'apres son nom C++ (ex. "Neutralisee", "Contenant"), sans tenir
+	 * compte des majuscules. NumEnums() compte aussi la valeur cachee _MAX ajoutee
+	 * par UHT, d'ou le - 1. Renvoie false si le nom n'existe pas.
+	 */
+	template <typename TEnum>
+	bool LireValeurEnum(const FString& Texte, TEnum& OutValeur)
+	{
+		const UEnum* Enum = StaticEnum<TEnum>();
+		if (!Enum)
+		{
+			return false;
+		}
+
+		for (int32 Index = 0; Index < Enum->NumEnums() - 1; ++Index)
+		{
+			if (Enum->GetNameStringByIndex(Index).Equals(Texte, ESearchCase::IgnoreCase))
+			{
+				OutValeur = static_cast<TEnum>(Enum->GetValueByIndex(Index));
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Lit "<preuve> <nombre>" ; renvoie false (et explique) si les arguments manquent. */
 	bool LirePreuveEtNombre(const TArray<FString>& Args, UWorld* Monde, const TCHAR* Usage,
 		UEvidenceSubsystem*& OutRegistre, UEvidenceComponent*& OutPreuve, float& OutNombre)
@@ -407,24 +644,14 @@ namespace
 
 	void ExecuterTestEtat(const TArray<FString>& Args, UWorld* Monde)
 	{
-		const UEnum* EnumEtat = StaticEnum<EEvidenceState>();
-		if (Args.Num() < 2 || !EnumEtat)
+		if (Args.Num() < 2)
 		{
 			UE_LOG(LogPreuves, Warning, TEXT("Usage : Nettoyeur.TestEtat <numero|nom> <Active|Neutralisee|Masquee|Invalide>"));
 			return;
 		}
 
-		// NumEnums() compte aussi la valeur cachee _MAX ajoutee par UHT, d'ou le - 1.
-		int64 ValeurTrouvee = INDEX_NONE;
-		for (int32 Index = 0; Index < EnumEtat->NumEnums() - 1; ++Index)
-		{
-			if (EnumEtat->GetNameStringByIndex(Index).Equals(Args[1], ESearchCase::IgnoreCase))
-			{
-				ValeurTrouvee = EnumEtat->GetValueByIndex(Index);
-				break;
-			}
-		}
-		if (ValeurTrouvee == INDEX_NONE)
+		EEvidenceState EtatLu = EEvidenceState::Active;
+		if (!LireValeurEnum(Args[1], EtatLu))
 		{
 			UE_LOG(LogPreuves, Warning, TEXT("Etat inconnu : %s (Active, Neutralisee, Masquee, Invalide)."), *Args[1]);
 			return;
@@ -434,7 +661,7 @@ namespace
 		UEvidenceComponent* Preuve = Registre ? TrouverPreuve(*Registre, Args[0]) : nullptr;
 		if (Preuve)
 		{
-			Preuve->DefinirEtat(static_cast<EEvidenceState>(ValeurTrouvee));
+			Preuve->DefinirEtat(EtatLu);
 			Registre->LoguerEtat();
 		}
 	}
@@ -457,6 +684,201 @@ namespace
 			// gravite gardee dans le total (D014) -> score recalcule.
 			Proprietaire->Destroy();
 			Registre->LoguerEtat();
+		}
+	}
+
+	// --- T005 -----------------------------------------------------------------
+
+	/** Distance (cm) devant le joueur ou Nettoyeur.TestCreerPreuve fait apparaitre la preuve. */
+	constexpr float DistanceCreationTest = 150.0f;
+
+	/** Hauteur (cm) sous ce point ou l'on cherche le sol. */
+	constexpr float HauteurRechercheSol = 500.0f;
+
+	/** Petit decalage (cm) au-dessus du sol, pour ne pas apparaitre dedans. */
+	constexpr float DecalageAuDessusDuSol = 1.0f;
+
+	/**
+	 * Transformation « devant le joueur, posee au sol » : point a DistanceCreationTest
+	 * dans la direction du regard (a l'horizontale), puis rayon vers le bas pour
+	 * trouver le sol. Sans sol trouve, le point reste a hauteur des yeux.
+	 */
+	bool CalculerTransformDevantJoueur(UWorld* Monde, FTransform& OutTransform)
+	{
+		APlayerController* Controleur = Monde ? Monde->GetFirstPlayerController() : nullptr;
+		if (!Controleur)
+		{
+			return false;
+		}
+
+		FVector PositionVue;
+		FRotator RotationVue;
+		Controleur->GetPlayerViewPoint(PositionVue, RotationVue);
+
+		// Seul le cap (Yaw) compte : la preuve reste a plat meme si l'on regarde en bas.
+		const FRotator Cap(0.0f, RotationVue.Yaw, 0.0f);
+		FVector Position = PositionVue + Cap.Vector() * DistanceCreationTest;
+
+		FCollisionQueryParams Parametres;
+		if (APawn* Pion = Controleur->GetPawn())
+		{
+			Parametres.AddIgnoredActor(Pion);
+		}
+
+		FHitResult Impact;
+		if (Monde->LineTraceSingleByChannel(Impact, Position, Position - FVector::UpVector * HauteurRechercheSol,
+			ECC_Visibility, Parametres))
+		{
+			Position = Impact.ImpactPoint + FVector::UpVector * DecalageAuDessusDuSol;
+		}
+
+		OutTransform = FTransform(Cap, Position);
+		return true;
+	}
+
+	void ExecuterListePreuves(const TArray<FString>& Args, UWorld* Monde)
+	{
+		const UEvidenceSubsystem* Registre = TrouverRegistre(Monde);
+		if (!Registre)
+		{
+			return;
+		}
+
+		// Sans argument : toutes. Sinon le filtre appelle la requete correspondante
+		// du registre (c'est aussi le test de ces requetes).
+		if (Args.Num() == 0)
+		{
+			Registre->LoguerListeComplete(Registre->GetPreuves(), TEXT("toutes"));
+			return;
+		}
+
+		EEvidenceEmplacement EmplacementLu = EEvidenceEmplacement::Scene;
+		if (Args[0].Equals(TEXT("decouvertes"), ESearchCase::IgnoreCase))
+		{
+			Registre->LoguerListeComplete(Registre->GetPreuvesDecouvertes(), TEXT("decouvertes"));
+		}
+		else if (Args[0].Equals(TEXT("joueur"), ESearchCase::IgnoreCase))
+		{
+			Registre->LoguerListeComplete(Registre->GetPreuvesCreeesParJoueur(), TEXT("creees par le joueur"));
+		}
+		else if (LireValeurEnum(Args[0], EmplacementLu))
+		{
+			Registre->LoguerListeComplete(Registre->GetPreuvesParEmplacement(EmplacementLu),
+				FString::Printf(TEXT("emplacement %s"), *NomValeurEnum(EmplacementLu)));
+		}
+		else
+		{
+			UE_LOG(LogPreuves, Warning,
+				TEXT("Usage : Nettoyeur.ListePreuves [decouvertes|joueur|Scene|Contenant|Van|Enterree|HorsZone]"));
+		}
+	}
+
+	void ExecuterTestCreerPreuve(const TArray<FString>& Args, UWorld* Monde)
+	{
+		if (Args.Num() < 1)
+		{
+			UE_LOG(LogPreuves, Warning,
+				TEXT("Usage : Nettoyeur.TestCreerPreuve <chemin du DA> (ex. /Game/Nettoyeur/Preuves/Types/DA_TypePreuve_TracePas)"));
+			return;
+		}
+
+		UEvidenceSubsystem* Registre = TrouverRegistre(Monde);
+		if (!Registre)
+		{
+			return;
+		}
+
+		// Accepte aussi le texte de « Copier la reference » du Content Browser
+		// (/Script/Nettoyeur.EvidenceTypeDataAsset'/Game/.../DA_X.DA_X') : on n'en garde
+		// que le chemin. Sans ".Nom" a la fin, on l'ajoute : /Game/.../DA_X.DA_X.
+		FString Chemin = FPackageName::ExportTextPathToObjectPath(Args[0]);
+		if (!Chemin.Contains(TEXT(".")))
+		{
+			const FString NomAsset = FPackageName::GetShortName(*Chemin);
+			Chemin = Chemin + TEXT(".") + NomAsset;
+		}
+
+		// LOAD_NoWarn : en cas de faute de frappe, notre message suffit.
+		UEvidenceTypeDataAsset* Type = LoadObject<UEvidenceTypeDataAsset>(nullptr, Chemin, {}, LOAD_NoWarn);
+		if (!Type)
+		{
+			UE_LOG(LogPreuves, Warning, TEXT("Type de preuve introuvable : %s (verifier le chemin du Data Asset)."), *Chemin);
+			return;
+		}
+
+		FTransform Transform;
+		if (!CalculerTransformDevantJoueur(Registre->GetWorld(), Transform))
+		{
+			UE_LOG(LogPreuves, Warning, TEXT("Nettoyeur.TestCreerPreuve : aucun joueur dans le monde de jeu."));
+			return;
+		}
+
+		// CreerPreuve ecrit elle-meme la raison d'un echec (type sans classe...).
+		if (Registre->CreerPreuve(Type, Transform, nullptr, true))
+		{
+			Registre->LoguerListeComplete(Registre->GetPreuves(), TEXT("toutes"));
+		}
+	}
+
+	void ExecuterTestDecouvrir(const TArray<FString>& Args, UWorld* Monde)
+	{
+		if (Args.Num() < 1)
+		{
+			UE_LOG(LogPreuves, Warning, TEXT("Usage : Nettoyeur.TestDecouvrir <numero|nom|all>"));
+			return;
+		}
+
+		UEvidenceSubsystem* Registre = TrouverRegistre(Monde);
+		if (!Registre)
+		{
+			return;
+		}
+
+		TArray<UEvidenceComponent*> Cibles;
+		if (Args[0].Equals(TEXT("all"), ESearchCase::IgnoreCase))
+		{
+			Cibles = Registre->GetPreuves();
+		}
+		else if (UEvidenceComponent* Preuve = TrouverPreuve(*Registre, Args[0]))
+		{
+			Cibles.Add(Preuve);
+		}
+		else
+		{
+			return;
+		}
+
+		// MarquerDecouverte ignore une preuve deja decouverte : on compte les nouvelles.
+		int32 NombreNouvelles = 0;
+		for (UEvidenceComponent* Preuve : Cibles)
+		{
+			if (!Preuve->bDecouverte)
+			{
+				++NombreNouvelles;
+			}
+			Preuve->MarquerDecouverte();
+		}
+
+		UE_LOG(LogPreuves, Display, TEXT("Nettoyeur.TestDecouvrir : %d nouvelle(s) preuve(s) decouverte(s)."), NombreNouvelles);
+		Registre->LoguerListeComplete(Registre->GetPreuves(), TEXT("toutes"));
+	}
+
+	void ExecuterTestEmplacement(const TArray<FString>& Args, UWorld* Monde)
+	{
+		EEvidenceEmplacement EmplacementLu = EEvidenceEmplacement::Scene;
+		if (Args.Num() < 2 || !LireValeurEnum(Args[1], EmplacementLu))
+		{
+			UE_LOG(LogPreuves, Warning,
+				TEXT("Usage : Nettoyeur.TestEmplacement <numero|nom> <Scene|Contenant|Van|Enterree|HorsZone>"));
+			return;
+		}
+
+		UEvidenceSubsystem* Registre = TrouverRegistre(Monde);
+		UEvidenceComponent* Preuve = Registre ? TrouverPreuve(*Registre, Args[0]) : nullptr;
+		if (Preuve)
+		{
+			Preuve->DefinirEmplacement(EmplacementLu);
+			Registre->LoguerListeComplete(Registre->GetPreuves(), TEXT("toutes"));
 		}
 	}
 
@@ -489,6 +911,26 @@ namespace
 		TEXT("Nettoyeur.TestDetruire"),
 		TEXT("Test : detruit l'acteur qui porte une preuve. Nettoyeur.TestDetruire <numero|nom>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterTestDetruire));
+
+	FAutoConsoleCommandWithWorldAndArgs CommandeListePreuves(
+		TEXT("Nettoyeur.ListePreuves"),
+		TEXT("Ecrit toutes les preuves avec tous leurs champs (LogPreuves). Filtre facultatif : Nettoyeur.ListePreuves [decouvertes|joueur|Scene|Contenant|Van|Enterree|HorsZone]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterListePreuves));
+
+	FAutoConsoleCommandWithWorldAndArgs CommandeTestCreerPreuve(
+		TEXT("Nettoyeur.TestCreerPreuve"),
+		TEXT("Test : fait apparaitre une preuve du type donne devant le joueur (creee par le joueur). Nettoyeur.TestCreerPreuve <chemin du DA>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterTestCreerPreuve));
+
+	FAutoConsoleCommandWithWorldAndArgs CommandeTestDecouvrir(
+		TEXT("Nettoyeur.TestDecouvrir"),
+		TEXT("Test : marque une preuve (ou toutes) comme decouverte. Nettoyeur.TestDecouvrir <numero|nom|all>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterTestDecouvrir));
+
+	FAutoConsoleCommandWithWorldAndArgs CommandeTestEmplacement(
+		TEXT("Nettoyeur.TestEmplacement"),
+		TEXT("Test : change l'emplacement d'une preuve. Nettoyeur.TestEmplacement <numero|nom> <Scene|Contenant|Van|Enterree|HorsZone>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterTestEmplacement));
 }
 
 #endif // !UE_BUILD_SHIPPING

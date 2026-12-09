@@ -2,15 +2,21 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "EvidenceTypes.h"
 #include "EvidenceSubsystem.generated.h"
 
+class AActor;
 class UEvidenceComponent;
+class UEvidenceTypeDataAsset;
 
 /** Categorie de log des preuves et du score (filtre « LogPreuves » dans l'Output Log). */
 DECLARE_LOG_CATEGORY_EXTERN(LogPreuves, Log, All);
 
 /** Diffuse quand le score de detection change (nouvelle valeur, 0..100). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnScoreDetectionChanged, float, NouveauScore);
+
+/** Diffuse une fois par preuve, quand elle devient decouverte (tableau du van, T008). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPreuveDecouverte, UEvidenceComponent*, Preuve);
 
 /**
  * Registre des preuves de la mission et calcul du score de detection
@@ -31,6 +37,13 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Preuves")
 	FOnScoreDetectionChanged OnScoreChanged;
 
+	/**
+	 * Diffuse quand une preuve enregistree passe decouverte (MarquerDecouverte),
+	 * une seule fois par preuve. Evite de s'abonner a chaque preuve une par une.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Preuves")
+	FOnPreuveDecouverte OnPreuveDecouverte;
+
 	/** Score de detection en %, toujours entre 0 et 100 (0 sans preuve). */
 	UFUNCTION(BlueprintPure, Category = "Preuves")
 	float GetScoreDetection() const { return ScoreDetection; }
@@ -38,6 +51,30 @@ public:
 	/** Preuves enregistrees encore valides, dans l'ordre d'enregistrement. */
 	UFUNCTION(BlueprintCallable, Category = "Preuves")
 	TArray<UEvidenceComponent*> GetPreuves() const;
+
+	/** Preuves deja reperees par le joueur (bDecouverte), dans l'ordre d'enregistrement. */
+	UFUNCTION(BlueprintCallable, Category = "Preuves")
+	TArray<UEvidenceComponent*> GetPreuvesDecouvertes() const;
+
+	/** Traces laissees par le joueur (bCreeParJoueur), dans l'ordre d'enregistrement. */
+	UFUNCTION(BlueprintCallable, Category = "Preuves")
+	TArray<UEvidenceComponent*> GetPreuvesCreeesParJoueur() const;
+
+	/** Preuves qui se trouvent a cet emplacement (scene, contenant, van...). */
+	UFUNCTION(BlueprintCallable, Category = "Preuves")
+	TArray<UEvidenceComponent*> GetPreuvesParEmplacement(EEvidenceEmplacement EmplacementCherche) const;
+
+	/**
+	 * Fait apparaitre une nouvelle preuve en jeu (traces, debris, trainees : T010, T011).
+	 * Fait apparaitre Type->ClasseAApparaitre a Transform, lui ajoute un
+	 * UEvidenceComponent si elle n'en a pas, applique le type, regle l'origine,
+	 * attache l'acteur a Support s'il est fourni. La preuve s'enregistre
+	 * d'elle-meme (BeginPlay). Renvoie son composant, ou nullptr (avec un
+	 * Warning dans LogPreuves) si le type est absent ou n'a pas de classe.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Preuves")
+	UEvidenceComponent* CreerPreuve(UEvidenceTypeDataAsset* Type, const FTransform& Transform,
+		AActor* Support = nullptr, bool bCreeParJoueur = true);
 
 	/** Affiche (ou retire) le score et la liste des preuves en haut de l'ecran. */
 	UFUNCTION(BlueprintCallable, Category = "Preuves|Debug")
@@ -50,6 +87,12 @@ public:
 	/** Ecrit le score et la liste des preuves dans l'Output Log (commande Nettoyeur.Score). */
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Preuves|Debug")
 	void LoguerEtat() const;
+
+	/**
+	 * Ecrit la ligne du score, puis chaque preuve de Liste avec TOUS ses champs,
+	 * dans l'Output Log (commande Nettoyeur.ListePreuves). Titre = filtre utilise.
+	 */
+	void LoguerListeComplete(const TArray<UEvidenceComponent*>& Liste, const FString& Titre) const;
 
 	/** Appele par UEvidenceComponent::BeginPlay. */
 	void EnregistrerPreuve(UEvidenceComponent* Preuve);
@@ -66,6 +109,9 @@ public:
 
 	/** Appele par UEvidenceComponent apres un changement d'intensite ou d'etat. */
 	void NotifierChangementPreuve(UEvidenceComponent* Preuve);
+
+	/** Appele par UEvidenceComponent::MarquerDecouverte ; diffuse OnPreuveDecouverte. */
+	void NotifierPreuveDecouverte(UEvidenceComponent* Preuve);
 
 protected:
 	/** Seulement en jeu (Game) et en Play In Editor (PIE), pas dans le monde de l'editeur. */

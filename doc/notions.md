@@ -56,6 +56,13 @@
 - **Paramètre avec valeur par défaut (`bool b = false`)** — paramètre facultatif, valeur écrite seulement dans le `.h` → [explication](agents/gameplay-cpp.md#notion-parametre-defaut)
 - **`FMath::Lerp`, `FMath::Clamp`, `FMath::Sign`** — valeur entre A et B selon Alpha (0..1) ; ramener dans un intervalle ; signe −1/0/+1 → [explication](agents/gameplay-cpp.md#notion-lerp-clamp-sign)
 - **`ConstructorHelpers::FObjectFinder`** — trouver un asset par son chemin dans un constructeur C++ (valeur par défaut d'un mesh du moteur) → [explication](agents/gameplay-cpp.md#notion-constructorhelpers)
+- **`TSubclassOf<T>`** — variable qui contient une **classe** (enfant de `T`), pas un objet ; ce que `SpawnActor` attend (≈ *Class Reference* violette) → [explication](agents/gameplay-cpp.md#notion-tsubclassof)
+- **`PostEditChangeProperty`, `WITH_EDITOR`, `GET_MEMBER_NAME_CHECKED`** — réagir dans l'éditeur à une propriété modifiée dans les Détails ; code absent du jeu final ; nom de membre vérifié à la compilation → [explication](agents/gameplay-cpp.md#notion-posteditchangeproperty)
+- **`meta = (EditCondition = "...")`** — griser une propriété des Détails selon une condition (`bX`, `Ptr == nullptr`, `||`) → [explication](agents/gameplay-cpp.md#notion-editcondition)
+- **`TArray::FilterByPredicate` et capture de lambda `[Variable]`** — nouveau tableau des seuls éléments qui passent le test ; la lambda copie les variables entre crochets → [explication](agents/gameplay-cpp.md#notion-filterbypredicate)
+- **`SpawnActor` et apparition différée (`SpawnActorDeferred` + `FinishSpawning`)** — faire apparaître un acteur, avec ou sans pause avant son `BeginPlay` ; composants Blueprint créés seulement au `FinishSpawning` → [explication](agents/gameplay-cpp.md#notion-spawnactor-differe)
+- **Ajouter un composant à l'exécution (`NewObject`, `AddInstanceComponent`, `RegisterComponent`)** — créer un composant en jeu (≈ *Add Component by Class*) ; `RegisterComponent` lance son `BeginPlay` si l'acteur joue déjà → [explication](agents/gameplay-cpp.md#notion-composant-execution)
+- **Chemin d'un asset et `LoadObject<T>`** — `/Game/Dossier/Nom.Nom`, *Copier la référence* ; charger un asset par son chemin (outils de test) → [explication](agents/gameplay-cpp.md#notion-loadobject)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -64,6 +71,7 @@
 - **Game Mode (Default Pawn, PlayerController)** — l'acteur qui choisit les classes du joueur et les règles → [explication](agents/editeur-contenu.md#notion-game-mode)
 - **Bind Event to + Custom Event** — s'abonner en Blueprint à un événement diffusé par le C++ → [explication](agents/editeur-contenu.md#notion-bind-event)
 - **Transformation absolue d'un composant (`SetUsingAbsoluteLocation/Rotation/Scale`)** — attaché mais ne suit pas son parent ; position lue comme position monde → [explication](agents/gameplay-cpp.md#notion-transform-absolue)
+- **Data Asset (`UDataAsset`, `UPrimaryDataAsset`)** — fichier de données du Content Browser défini par une classe C++ ; les acteurs y font référence (types de preuve) → [explication](agents/gameplay-cpp.md#notion-data-asset)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)
