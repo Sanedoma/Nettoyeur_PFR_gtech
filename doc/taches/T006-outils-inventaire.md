@@ -261,3 +261,12 @@ Pré-requis : compilation OK, étapes A à H faites. Niveau réel : **2 taches (
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+
+## Test du développeur (2026-12-09)
+Gestes manuels faits : bloc molette retiré du graphe de `BP_FirstPersonCharacter`, Concepteur de `WBP_Ceinture` rempli.
+- ✅ Ramasser, choisir, lâcher un outil.
+- ✅ Barre de la ceinture.
+- ✅ Ralentissement avec le poids.
+- ✅ Nettoyage refusé avec le mauvais outil.
+- ✅ Éponge : nettoie bien. **Souillure confirmée par le log** (`Saved/Logs/Nettoyeur.log`, 14:40–14:41 : éponge 0,25 → 1,00, serpillière 0,25 → 0,50, type `DA_TypePreuve_OutilSouille`, origine Joueur), mais **aucun retour visuel** sur l'outil : le joueur ne peut pas savoir qu'il est sale.
+- ✅ Grab, lancer (D019) et Pull inchangés.
