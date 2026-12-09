@@ -10,6 +10,30 @@
 #include "Nettoyeur/InteractionTypes.h"
 #include "ToolDataAsset.h"
 
+namespace
+{
+	/**
+	 * Reglages physiques d'un outil pose au sol (QA T006, P3) :
+	 * - le joueur (canal Pawn) ne le touche plus physiquement : il le traverse au lieu
+	 *   de l'ecraser. Un objet de 0,2 a 2 kg coince sous la capsule d'un personnage
+	 *   etait projete a plusieurs dizaines de m/s. La visee (canal Visibility) le
+	 *   trouve toujours : on peut le viser et le ramasser ;
+	 * - amortissement (une sorte de frottement de l'air) : sans lui, un outil qui
+	 *   tourne ne s'arrete jamais (valeurs relevees a 0 par la QA).
+	 */
+	void ReglerPhysiqueAuSol(UStaticMeshComponent* Mesh)
+	{
+		if (!Mesh)
+		{
+			return;
+		}
+		Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		Mesh->CanCharacterStepUpOn = ECB_No;
+		Mesh->SetLinearDamping(0.5f);
+		Mesh->SetAngularDamping(2.0f);
+	}
+}
+
 AOutil::AOutil()
 {
 	// Pas de Tick : l'outil ne change que quand l'inventaire ou le nettoyage l'appelle.
@@ -39,6 +63,9 @@ AOutil::AOutil()
 void AOutil::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Les outils poses dans le niveau au depart sont « au sol » sans passer par Poser.
+	ReglerPhysiqueAuSol(MeshOutil);
 
 	if (!DonneesOutil)
 	{
@@ -113,6 +140,7 @@ void AOutil::Poser(const FVector& Position, const FRotator& Rotation)
 	SetActorEnableCollision(true);
 	if (MeshOutil)
 	{
+		ReglerPhysiqueAuSol(MeshOutil);
 		MeshOutil->SetSimulatePhysics(true);
 		// Repart immobile : il tombe seulement avec la gravite.
 		MeshOutil->SetPhysicsLinearVelocity(FVector::ZeroVector);

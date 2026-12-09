@@ -24,9 +24,18 @@
 > 2. **Distance minimale** = rayon de la capsule (`GetSimpleCollisionRadius`) + demi-longueur de l'outil vers l'avant + 10 cm ; la serpillière est couchée **en travers** (Pitch 90, Yaw + 90) pour que son grand côté ne pointe pas vers le joueur.
 > 3. Un mur plus proche fait reculer le point de dépôt devant lui ; un tracé vers le bas pose l'outil **sur** le sol (P2).
 > 4. **Vérification de place libre** : `OverlapBlockingTestByProfile` avec la boîte de l'outil (profil *PhysicsActor*, joueur **non** ignoré) à sa place finale. Si la place est prise (mur trop près, meuble, autre outil, joueur), **l'outil reste en main** et la barre affiche « Pas de place pour poser l'outil ici ».
+> <a id="notion-overlap-test"></a>
 > - **Notion — test de chevauchement (*overlap test*)** : au lieu de tirer un rayon (une ligne), on demande au moteur « si je mettais cette forme (boîte, sphère, capsule) ici, toucherait-elle quelque chose de bloquant ? ». C'est la bonne question avant de faire apparaître ou poser un objet. Équivalent Blueprint : *Box Overlap Actors* ou *Box Trace* sur place.
 > - **Piège pour le fil pédagogique** : on avait testé le lâcher en regardant devant, pas vers le bas. Un bon test essaie aussi les cas extrêmes (regard aux pieds, au plafond, collé à un mur).
 > - Remarque QA D2 : la phrase « si la progression a changé » du §2.4 est juste — le test est fait dans `ComposantNettoyage.cpp` (`FMath::IsNearlyEqual(Progression, ProgressionAvant)` → `return` avant `Souiller()`).
+
+> **Correction orchestrateur (2026-12-09) — QA T006, P3 : un outil coincé sous le joueur explose.** Un objet léger (0,2 à 2 kg) coincé sous le bord de la capsule du personnage était projeté à 20–80 m/s, et une pile d'outils sans amortissement tournait sans fin jusque sous le joueur. Fonction `ReglerPhysiqueAuSol` (dans `Outil.cpp`, appelée au `BeginPlay` et dans `Poser`) :
+> - `SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)` : le joueur **traverse** les outils au sol au lieu de les écraser ; la visée (canal *Visibility*) les trouve toujours. Équivalent manuel : composant *MeshOutil* → *Collision Presets* = **Custom** → ligne **Pawn** = **Ignore**.
+> - `CanCharacterStepUpOn = ECB_No` : le personnage ne tente pas de monter dessus (*Can Character Step Up On* = No).
+> - `SetLinearDamping(0.5)` et `SetAngularDamping(2.0)` : l'**amortissement** freine le déplacement et la rotation (une sorte de frottement de l'air), donc un outil qui roule finit par s'arrêter. Équivalent manuel : *Physics* → *Linear Damping* / *Angular Damping*.
+> - **Piège pour le fil pédagogique :** la physique d'un personnage (capsule poussée par le code de déplacement) et celle des petits objets ne s'entendent pas bien ; dans beaucoup de jeux, les petits objets ignorent le joueur, ou le joueur les pousse avec une force limitée.
+> - Le test de place libre du lâcher (P2-bis) utilise le **profil** *PhysicsActor*, qui bloque toujours le Pawn : il continue donc de refuser de poser un outil dans le joueur.
+
 
 
 

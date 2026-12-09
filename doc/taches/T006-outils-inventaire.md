@@ -1,6 +1,13 @@
 # T006 — Outils en main et inventaire (ceinture)
 
-**Statut :** **Renvoyé à `gameplay-cpp`** (re-vérification QA, 2026-12-09, HEAD `c644485`).
+**Statut :** **Renvoyé à `gameplay-cpp`** (2e re-vérification QA, 2026-12-09, HEAD `c45aa7a` + Live Coding + graphe enregistré à 16:54).
+- **R1 corrigé** : le `BP_FirstPersonCharacter.uasset` enregistré ne contient plus `AjusterPuissanceLancer`.
+- **P2-bis corrigé** : 15 lâchers (3 outils × pitch −89, −70, −45, 0, +60) posés à 70 cm, sur le sol, immobiles, re-ramassables, joueur jamais déplacé ; mur à 30 cm et 80 cm conformes ; collé au mur → refus propre (outil en main + log).
+- **P3 (nouveau, bloquant)** : un outil qui se retrouve **sous le bord de la capsule** du joueur (pile de 3 outils qui s'écroule, ou joueur qui s'arrête sur une serpillière ou une éponge posée) entre en conflit physique avec le joueur : outil à 20–80 m/s, joueur secoué ou déplacé (5,4 m une fois), serpillière projetée à 6 m hors de la maison. Reproduit 4 fois. Les outils ont un amortissement angulaire de 0 : la serpillière et le chiffon tournent sans fin et dérivent vers le joueur.
+- **Doc** : D2 et D3 réglés ; **D5** : la notion « test de chevauchement » n'est pas dans `doc/notions.md`.
+- Détail : `doc/agents/qa.md`, « QA T006 », section « 2e re-vérification ».
+
+_(Statut précédent : **Renvoyé à `gameplay-cpp`** (re-vérification QA, 2026-12-09, HEAD `c644485`).)_
 - **P1 corrigé** : un cran de molette en lancer armé donne bien +0,1 / −0,1. Il reste deux nœuds orphelins sans effet dans le graphe (`AjusterPuissanceLancer` et son *Get Interaction Component*), à supprimer : remarque R1.
 - **P2-bis à corriger** : lâcher un outil en regardant **vers le bas** (pitch −70) le pose contre la capsule du joueur.
   - L'éponge est éjectée à 35 m/s hors de la maison et perdue.
@@ -104,15 +111,15 @@ Les outils deviennent de vrais objets physiques qu'on ramasse, choisit, tient en
 
 ## Critères d'acceptation
 - [x] Compilation sans erreur ni avertissement. *(QA : Build.bat de l'orchestrateur sur `199bdda`, Succeeded 0/0 ; l'éditeur charge les classes.)*
-- [ ] Ramasser (F) range l'outil dans un emplacement libre. Les touches 1 à 4 et la molette (hors lancer armé) changent l'outil en main, et l'outil choisi est visible devant la caméra. G le lâche par terre avec sa physique. Ceinture pleine → message, l'outil reste au sol. *(QA : tout est conforme, sauf P2 : l'éponge lâchée a traversé le sol 2 fois sur 3 et reste prise dedans, perdue.)* *(Re-vérification `c644485` : 7 lâchers conformes — horizontal, haut, −45, −60, mur, empilé, serpillière couchée. **P2-bis** : en regardant vers le bas (pitch −70), l'éponge est éjectée hors du niveau et la serpillière se coince dans la dalle.)*
+- [ ] Ramasser (F) range l'outil dans un emplacement libre. Les touches 1 à 4 et la molette (hors lancer armé) changent l'outil en main, et l'outil choisi est visible devant la caméra. G le lâche par terre avec sa physique. Ceinture pleine → message, l'outil reste au sol. *(QA : tout est conforme, sauf P2 : l'éponge lâchée a traversé le sol 2 fois sur 3 et reste prise dedans, perdue.)* *(Re-vérification `c644485` : 7 lâchers conformes — horizontal, haut, −45, −60, mur, empilé, serpillière couchée. **P2-bis** : en regardant vers le bas (pitch −70), l'éponge est éjectée hors du niveau et la serpillière se coince dans la dalle.)* *(2e re-vérification `c45aa7a` : **P2-bis corrigé** — 15 lâchers à 5 pitchs, mur 30/80 cm, refus propre collé au mur. **P3** : un outil coincé sous le bord de la capsule (pile écroulée, joueur arrêté sur l'outil) part à 20–80 m/s et secoue ou déplace le joueur ; serpillière perdue hors de la maison.)*
 - [x] La barre de 4 cases affiche les outils et surligne la case active.
 - [x] La vitesse de marche baisse avec le poids porté (valeurs lues par `Nettoyeur.Inventaire`) et revient à la normale après avoir tout lâché.
 - [x] Mains vides ou mauvais outil → le prompt indique l'outil requis et E ne nettoie pas. Outil compatible → nettoyage avec la progression de l'outil. Le score suit. *(Empreinte : règle vérifiée par appel de fonction ; la touche E n'a pas pu viser le patch, caché sous le cube Pull de T002.)*
 - [x] Éponge utilisée sur du sang → l'éponge devient une preuve (origine Joueur) que `Nettoyeur.ListePreuves joueur` liste, et le score en tient compte. Le chiffon ne se souille pas.
 - [x] *(Ajouté par le développeur)* Teinte : l'éponge passe progressivement au rouge foncé à chaque essuyage de sang ; le chiffon et les autres objets en `BasicShapeMaterial` ne changent pas.
-- [x] Saisir une caisse range l'outil en main. Lancer (D019), Pull et la molette en lancer armé sont inchangés. *(QA : **P1** — molette en lancer armé = 2 pas par cran, 0,6 → 0,8.)* *(Re-vérification `c644485` : 0,6 → 0,7 → 0,8 → 0,7, un pas par cran ; Grab et Pull rangent l'outil ; lancer OK. Reste R1 : nœuds orphelins sans effet dans le graphe.)*
+- [x] Saisir une caisse range l'outil en main. Lancer (D019), Pull et la molette en lancer armé sont inchangés. *(QA : **P1** — molette en lancer armé = 2 pas par cran, 0,6 → 0,8.)* *(Re-vérification `c644485` : 0,6 → 0,7 → 0,8 → 0,7, un pas par cran ; Grab et Pull rangent l'outil ; lancer OK. Reste R1 : nœuds orphelins sans effet dans le graphe.)* *(2e re-vérification : R1 fait (asset enregistré sans `AjusterPuissanceLancer`) ; molette 0,6 → 0,7 → 0,8 → 0,7 ; Grab et Pull rangent l'outil ; lancer OK.)*
 - [x] Le log ne contient aucun Warning ni Error du jeu. *(Seuls les 2 Warnings attendus des tests d'erreur Q11.)*
-- [x] Journaux et notions conformes à `doc/CONVENTION.md`. *(Remarques mineures D1–D4 dans le rapport QA.)* *(Re-vérification : D1 et D4 faits ; D2 non corrigé, journal gameplay-cpp ligne 95 ; D3 partiel, « du blanc » reste dans la phrase.)*
+- [ ] Journaux et notions conformes à `doc/CONVENTION.md`. *(Remarques mineures D1–D4 dans le rapport QA.)* *(Re-vérification : D1 et D4 faits ; D2 non corrigé, journal gameplay-cpp ligne 95 ; D3 partiel, « du blanc » reste dans la phrase.)* *(2e re-vérification : D2 retiré — le test existe bien, ma remarque était fausse ; D3 réglé. **D5** : notion « test de chevauchement » absente de `doc/notions.md`.)*
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
@@ -282,8 +289,10 @@ Gestes manuels : Concepteur de `WBP_Ceinture` rempli. **Correction (QA T006, P1)
 - ✅ Éponge : nettoie bien. **Souillure confirmée par le log** (`Saved/Logs/Nettoyeur.log`, 14:40–14:41 : éponge 0,25 → 1,00, serpillière 0,25 → 0,50, type `DA_TypePreuve_OutilSouille`, origine Joueur), mais **aucun retour visuel** sur l'outil : le joueur ne peut pas savoir qu'il est sale.
 - ✅ Grab, lancer (D019) et Pull inchangés.
 
-**Correction demandée par le développeur (2026-12-09) :** teinte de souillure sur l'outil (`AOutil::MettreAJourTeinte`, voir le journal gameplay-cpp). Critère ajouté : l'éponge passe progressivement de son gris clair d'origine au rouge foncé à chaque essuyage de sang ; le chiffon reste blanc ; les autres objets en `BasicShapeMaterial` ne changent pas de couleur.
+**Correction demandée par le développeur (2026-12-09) :** teinte de souillure sur l'outil (`AOutil::MettreAJourTeinte`, voir le journal gameplay-cpp). Critère ajouté : l'éponge passe progressivement de son gris clair d'origine au rouge foncé à chaque essuyage de sang ; le chiffon garde sa couleur (gris clair) ; les autres objets en `BasicShapeMaterial` ne changent pas de couleur.
 
 **Corrections après QA (2026-12-09) :** P1 (bloc molette encore dans le graphe → deux pas par cran) : geste E.3 à refaire par le développeur. P2 (outil lâché qui traverse le sol) : CCD + pose au sol, voir le journal gameplay-cpp. Remarques D1–D4 traitées dans les journaux.
 
 **Correction P2-bis (2026-12-09) :** lâcher posé devant le joueur selon le cap seulement, distance minimale, serpillière en travers, test de place libre (sinon l'outil reste en main avec un message). Voir le journal gameplay-cpp. À compiler par Live Coding (corps de fonction seulement, aucun `.h` modifié).
+
+**Correction P3 + D5 (2026-12-09) :** le joueur traverse les outils au sol (canal Pawn ignoré), pas de montée dessus, amortissement linéaire 0,5 / angulaire 2. Notion « test de chevauchement » ajoutée à `doc/notions.md`. Compilation par Live Coding (aucun `.h` modifié).
