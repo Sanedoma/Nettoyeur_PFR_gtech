@@ -62,11 +62,11 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (en cours). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-**T005** — Types de preuve en données (branche `tache/T005-types-preuve`, depuis T002b ; D011).
+**T006** — Outils en main et inventaire (branche `tache/T006-outils-inventaire`, depuis T005 ; D011, D021).
 
 ## Feuille de route
 Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020), vision validée dans `doc/design/deroulement-mission.md`.
@@ -82,5 +82,6 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T003 | Preuves + registre + score | ✅ Validé (2026-12-08), non mergé (D011) |
 | T004 | Nettoyage → preuves | ✅ Validé (2026-12-08), non mergé (D011) |
 | T005 | Types de preuve en données | ✅ Validé (2026-12-09), non mergé (D011) |
-| T006–T020 | Voir `doc/feuille-de-route.md` | À faire |
+| T006 | Outils en main et inventaire (ceinture) | En cours |
+| T007–T020 | Voir `doc/feuille-de-route.md` | À faire |
 | A001–A003 | Piste art | À faire |
