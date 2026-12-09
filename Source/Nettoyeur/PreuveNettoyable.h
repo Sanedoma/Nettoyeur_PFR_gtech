@@ -69,6 +69,14 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Nettoyage")
     void Essuyer();
 
+    /**
+     * Comme Essuyer, mais retire Quantite au lieu de ProgressionParEssuyage
+     * (T006 : l'efficacite de l'outil en main). Sans effet si la preuve n'est
+     * pas essuyable ou si Quantite <= 0.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Nettoyage")
+    void EssuyerAvecProgression(float Quantite);
+
     /** Progression du nettoyage, deduite de la preuve : 1 - intensite (0 = sale, 1 = propre). */
     UFUNCTION(BlueprintPure, Category = "Nettoyage")
     float GetProgressionNettoyage() const;

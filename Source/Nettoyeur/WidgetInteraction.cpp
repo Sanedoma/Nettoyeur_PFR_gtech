@@ -7,6 +7,9 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "InteractionComponent.h"
+#include "Outils/InventaireComponent.h"
+#include "Outils/Outil.h"
+#include "Outils/ToolDataAsset.h"
 #include "PreuveNettoyable.h"
 
 #define LOCTEXT_NAMESPACE "WidgetInteraction"
@@ -19,6 +22,9 @@ UWidgetInteraction::UWidgetInteraction(const FObjectInitializer& ObjectInitializ
 	TextesInteractions.Add(EInteractionType::Wipe, LOCTEXT("Wipe", "E : Nettoyer"));
 	TextesInteractions.Add(EInteractionType::Pull, LOCTEXT("Pull", "R (maintenir) : Tirer"));
 	TextesInteractions.Add(EInteractionType::Grab, LOCTEXT("Grab", "Clic gauche : Saisir"));
+	TextesInteractions.Add(EInteractionType::Ramasser, LOCTEXT("Ramasser", "F : Ramasser"));
+
+	TexteOutilRequis = LOCTEXT("OutilRequis", "Il faut : {Outils}");
 }
 
 void UWidgetInteraction::NativeConstruct()
@@ -46,6 +52,14 @@ void UWidgetInteraction::NativeConstruct()
 			this, &UWidgetInteraction::GererChangementTenue);
 	}
 
+	// T006 : l'outil en main change la ligne Wipe. Pas de ceinture = mains vides.
+	Inventaire = Pawn ? Pawn->FindComponentByClass<UInventaireComponent>() : nullptr;
+	if (Inventaire)
+	{
+		Inventaire->OnInventaireChange.AddUniqueDynamic(
+			this, &UWidgetInteraction::GererChangementInventaire);
+	}
+
 	// Les événements ne partent qu'aux changements : on écoute tout de suite la preuve
 	// déjà visée (s'il y en a une) et on affiche l'état courant.
 	EcouterPreuveDe(ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr);
@@ -62,6 +76,13 @@ void UWidgetInteraction::NativeDestruct()
 			this, &UWidgetInteraction::GererChangementTenue);
 	}
 	ComposantInteraction = nullptr;
+
+	if (Inventaire)
+	{
+		Inventaire->OnInventaireChange.RemoveDynamic(
+			this, &UWidgetInteraction::GererChangementInventaire);
+	}
+	Inventaire = nullptr;
 
 	// La preuve visée survit au widget : on la débranche, sinon elle garderait un
 	// abonné vers un widget retiré de l'écran.
@@ -119,6 +140,12 @@ void UWidgetInteraction::GererChangementTenue(bool bTientObjet)
 	RafraichirPrompt();
 }
 
+void UWidgetInteraction::GererChangementInventaire()
+{
+	// Outil choisi, rangé, ramassé ou lâché : la ligne Wipe (et Ramasser) peut changer.
+	RafraichirPrompt();
+}
+
 void UWidgetInteraction::RafraichirPrompt()
 {
 	// Une ligne par interaction présente dans la table ET autorisée par le profil
@@ -133,6 +160,14 @@ void UWidgetInteraction::RafraichirPrompt()
 		? UComposantNettoyage::TrouverPreuveEssuyable(ComposantInteraction->GetCurrentFocus())
 		: nullptr;
 
+	// T006 : outil en main (nullptr = mains vides) et outil visé (ligne Ramasser).
+	const AOutil* OutilEnMain = Inventaire ? Inventaire->GetOutilEnMain() : nullptr;
+	const UToolDataAsset* DonneesEnMain = OutilEnMain ? OutilEnMain->DonneesOutil.Get() : nullptr;
+	const AOutil* OutilVise = ComposantInteraction ? Cast<AOutil>(ComposantInteraction->GetCurrentFocus()) : nullptr;
+
+	// « E : Nettoyer (Éponge) », « F : Ramasser (Éponge) » : texte de la table + nom de l'outil.
+	const FText FormatAvecOutil = LOCTEXT("AvecOutil", "{0} ({1})");
+
 	if (ComposantInteraction && !bTientObjet)
 	{
 		for (const TPair<EInteractionType, FText>& Entree : TextesInteractions)
@@ -140,10 +175,51 @@ void UWidgetInteraction::RafraichirPrompt()
 			const bool bAutorisee = Entree.Key == EInteractionType::Wipe
 				? PreuveVisee != nullptr
 				: ComposantInteraction->CanFocusPerform(Entree.Key);
-			if (!Entree.Value.IsEmpty() && bAutorisee)
+			if (Entree.Value.IsEmpty() || !bAutorisee)
 			{
-				Lignes.Add(Entree.Value);
+				continue;
 			}
+
+			// Wipe : même règle que l'appui sur E (UComposantNettoyage::EstOutilCompatible).
+			if (Entree.Key == EInteractionType::Wipe)
+			{
+				if (!UComposantNettoyage::EstOutilCompatible(PreuveVisee, DonneesEnMain))
+				{
+					// Mauvais outil ou mains vides : on dit ce qu'il faut, E ne fera rien.
+					Lignes.Add(FText::FormatNamed(TexteOutilRequis,
+						TEXT("Outils"), UComposantNettoyage::DecrireOutilsRequis(PreuveVisee)));
+				}
+				else if (DonneesEnMain)
+				{
+					// « E : Nettoyer (Éponge) » : l'outil qui va servir.
+					Lignes.Add(FText::Format(FormatAvecOutil, Entree.Value, DonneesEnMain->GetNomOutil()));
+				}
+				else
+				{
+					Lignes.Add(Entree.Value); // mains nues acceptées : comme avant T006
+				}
+				continue;
+			}
+
+			// Ramasser : nom de l'outil visé, ou le message de ceinture pleine.
+			if (Entree.Key == EInteractionType::Ramasser && OutilVise)
+			{
+				if (Inventaire && Inventaire->EstPleine())
+				{
+					Lignes.Add(Inventaire->TexteCeinturePleine);
+				}
+				else if (OutilVise->DonneesOutil)
+				{
+					Lignes.Add(FText::Format(FormatAvecOutil, Entree.Value, OutilVise->DonneesOutil->GetNomOutil()));
+				}
+				else
+				{
+					Lignes.Add(Entree.Value);
+				}
+				continue;
+			}
+
+			Lignes.Add(Entree.Value);
 		}
 	}
 

@@ -93,3 +93,11 @@
 ## D021 — Outils : ceinture à 4 emplacements, poids, mains libérées à la saisie — 2026-12-09
 **Décision (développeur) :** les outils sont des objets physiques ramassés (F) dans une **ceinture de 4 emplacements** (touches 1–4 ou molette hors lancer armé ; G lâche) ; le poids porté ralentit légèrement la marche (réglable, ~−30 % max) ; saisir ou tirer un objet **range automatiquement** l'outil en main. Une action de nettoyage n'est proposée qu'avec un outil compatible (liste `OutilsCompatibles` sur le type de preuve ; vide = mains nues). Un outil souillable utilisé sur du sang devient une preuve créée par le joueur.
 **Raison :** réponses du développeur (2026-12-09) ; vision D015 (« action proposée seulement avec l'outil adéquat », « outil souillé = preuve »).
+
+## D022 — T006 : choix d'implémentation des outils — 2026-12-09
+**Décision (orchestrateur, sur proposition de gameplay-cpp) :**
+- Les entrées des nouvelles mécaniques (F, G, 1–4, molette) sont liées **en C++** dans `APersonnageNettoyeur::SetupPlayerInputComponent` ; le graphe de `BP_FirstPersonCharacter` ne garde que les entrées déjà validées (D019). La molette passe par une seule fonction d'aiguillage `UtiliserMolette` (lancer armé → puissance, sinon → outil), donc le bloc Blueprint *IA_PuissanceLancer* est retiré.
+- Une preuve qui **est** un objet existant (outil souillé) reçoit son `UEvidenceComponent` à l'exécution au lieu de passer par `CreerPreuve` (qui fait apparaître un autre acteur). Nuance de D020 ; à factoriser plus tard en `UEvidenceSubsystem::AjouterPreuveA` si un 2e cas apparaît.
+- `DA_TypePreuve_OutilSouille` : famille Sang, gravité 3, Directe.
+- Ajouts hors liste acceptés : valeur `Ramasser` dans `EInteractionType` (`InteractionTypes.h`) ; ligne « F : Ramasser » dans `WBP_Interaction` ; `Slate`/`SlateCore` dans `Nettoyeur.Build.cs`.
+**Raison :** pas de doublon avec le système d'interaction, pas de graphe à remonter à la main, la preuve suit l'outil (ceinture, sol, van).

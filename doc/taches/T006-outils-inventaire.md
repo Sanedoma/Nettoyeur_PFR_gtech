@@ -1,6 +1,6 @@
 # T006 — Outils en main et inventaire (ceinture)
 
-**Statut :** En cours (gameplay-cpp)
+**Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-09) — éditeur fermé + Build.bat par l'orchestrateur, puis `editeur-contenu` (procédure ci-dessous), puis `qa`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T006-outils-inventaire`, depuis `tache/T005-types-preuve` (D011)
 **Étape du GDD :** §6 (outils), §4.6 ; `doc/design/deroulement-mission.md` (« une action n'est proposée qu'avec le bon outil en main ») ; `doc/feuille-de-route.md` (T006)
@@ -107,3 +107,133 @@ Les outils deviennent de vrais objets physiques qu'on ramasse, choisit, tient en
 - Pas de `set_editor_property` sur des composants ou acteurs en PIE.
 - PIE : lancer avec `editor_request_begin_play`, arrêter avec `editor_request_end_play`.
 - Entrées injectées sur des images consécutives.
+
+---
+
+## Réalisé par `gameplay-cpp` (2026-12-09) — code écrit, **non compilé**
+Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T006.
+
+**Fichiers**
+- Créés (`Source/Nettoyeur/Outils/`) : `ToolDataAsset.h` (`UToolDataAsset`), `Outil.h/.cpp` (`AOutil`, `EEtatOutil`), `InventaireComponent.h/.cpp` (`UInventaireComponent`, catégorie de log `LogOutils`, commandes `Nettoyeur.Inventaire` et `Nettoyeur.TestDonnerOutil`), `WidgetCeinture.h/.cpp` (`UWidgetCeinture`).
+- Modifiés : `Evidence/EvidenceTypeDataAsset.h` (`OutilsCompatibles`), `ComposantNettoyage.*` (`EstOutilCompatible`, `DecrireOutilsRequis`, nettoyage filtré, souillure), `PreuveNettoyable.*` (`EssuyerAvecProgression`), `PersonnageNettoyeur.*` (composant `Inventaire`, entrées F / G / 1–4 / molette liées en C++, `UtiliserMolette`, création de la barre), `WidgetInteraction.*` (lignes Wipe et Ramasser), `Nettoyeur.Build.cs` (+ `Slate`, `SlateCore`).
+- **Hors liste de la fiche, à valider par l'orchestrateur :** `InteractionTypes.h` — une valeur ajoutée à la fin de l'enum : `Ramasser` (le « nouveau type d'interaction » du point 3 vit dans ce fichier).
+- **Asset hors liste pour `editeur-contenu`, à valider :** `WBP_Interaction` (ajouter la ligne *Ramasser* à sa table de textes, étape F) ; sans elle, le prompt n'affiche pas « F : Ramasser ».
+- **Non modifiés :** `InteractionComponent.*` (Grab / Pull rangent l'outil par l'événement `OnHoldChanged` déjà diffusé), `EvidenceSubsystem.*`, `EvidenceComponent.*`, `Carry/*`.
+
+**Choix (justifiés dans le journal)**
+- Ramassage = **nouvelle valeur `Ramasser` de `EInteractionType`**, autorisée par le profil de `AOutil` : la visée unique et le prompt existants servent tels quels (pas de 2ᵉ trace, pas de 2ᵉ système de prompt).
+- Entrées F, G, 1–4, molette **liées en C++** (`SetupPlayerInputComponent`) : aucun nouveau graphe à monter ; seulement des réglages de Class Defaults et **la suppression du bloc molette** du graphe.
+- Souillure = **composant de preuve ajouté à l'outil lui-même** au premier essuyage de sang (pas `CreerPreuve`, qui ferait apparaître un autre acteur). Famille proposée pour `DA_TypePreuve_OutilSouille` : **Sang**.
+- Molette : `APersonnageNettoyeur::UtiliserMolette` — lancer armé → `AjusterPuissanceLancer` (inchangée) ; sinon cran vers le haut = outil précédent, vers le bas = suivant.
+- Vitesse : `VitesseBase` lue sur le Character Movement au BeginPlay, formule de la fiche, réglages par défaut −30 % max à 5 kg.
+- La barre est créée **par le C++** (`ClasseWidgetCeinture` dans les Class Defaults du personnage), pas par un graphe.
+
+**Compilation** : à faire **éditeur fermé** (nouvelles classes, `UPROPERTY`, `UFUNCTION`, enum modifié, `Build.cs` modifié : Live Coding ne suffit pas). Commande : `CLAUDE.md` §7. Attendu : `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+---
+
+## Procédure éditeur pour `editeur-contenu` (après compilation)
+
+> Ordre conseillé : A (données) → B (Blueprints d'outils) → C (types de preuve) → D (entrées) → E (personnage, dont le graphe) → F (prompt) → G (barre) → H (niveau). Enregistrer chaque asset (**Ctrl+S**) après modification.
+
+### A. Data Assets des outils
+1. **Content Browser** → `Content/Nettoyeur/` → clic droit dans le vide → **Nouveau dossier (New Folder)** → `Outils`. Double-clic pour l'ouvrir.
+2. Clic droit → **Divers (Miscellaneous)** → **Data Asset** → dans la liste, choisis **ToolDataAsset** → nomme `DA_Outil_Eponge`. Double-clic, puis dans **Détails** :
+   - **Outil** : *Nom Affiche* = `Éponge` ; *Icone* = vide (la case affichera le nom) ; *Poids* = **0,3**.
+   - **Outil | Nettoyage** : *Progression Par Essuyage* = **0,25**.
+   - **Outil | Souillure** : *Devient Souille* ✓ ; *Type Preuve Souillure* = `DA_TypePreuve_OutilSouille` (à créer en C.1, revenir ensuite) ; *Intensite Souillure Par Essuyage* = **0,25**.
+3. Même méthode : `DA_Outil_Serpillere` — *Nom Affiche* `Serpillière`, *Poids* **2**, *Progression Par Essuyage* **0,5**, *Devient Souille* ✓, *Type Preuve Souillure* `DA_TypePreuve_OutilSouille`, *Intensite Souillure Par Essuyage* **0,25**.
+4. `DA_Outil_Chiffon` — *Nom Affiche* `Chiffon`, *Poids* **0,2**, *Progression Par Essuyage* **0,25**, *Devient Souille* **décoché**.
+
+### B. Blueprints des outils (`Content/Nettoyeur/Outils/`)
+1. Clic droit → **Classe Blueprint (Blueprint Class)** → **Toutes les classes (All Classes)** → cherche `Outil` → **Sélectionner** → nomme `BP_Outil_Eponge`. Ouvre-le.
+2. Panneau **Composants** → sélectionne **MeshOutil** (racine héritée) → **Détails** :
+   - **Static Mesh** = `Cube` (moteur : `/Engine/BasicShapes/Cube`) ; **Transform → Échelle** = (0,12 ; 0,08 ; 0,05) → une éponge de 12 × 8 × 5 cm. Choisir un matériau simple (ex. `BasicShapeMaterial`) si tu veux.
+   - **Physique** : *Simulate Physics* ✓ (déjà coché par le C++) ; **Collision** : préréglage *PhysicsActor* (déjà réglé par le C++). Ne rien changer.
+3. Bouton **Class Defaults** → **Outil** → *Donnees Outil* = `DA_Outil_Eponge`. **Outil | En main** : *Decalage En Main* = (45, 25, −25), *Rotation En Main* = (0, 0, 0).
+4. **Compiler**, **Enregistrer**.
+5. `BP_Outil_Serpillere` (même méthode) : mesh `Cylinder`, échelle (0,04 ; 0,04 ; 1,0) → manche de 4 cm × 100 cm ; *Donnees Outil* = `DA_Outil_Serpillere` ; *Decalage En Main* = (70, 35, −45), *Rotation En Main* : Pitch (Y) = **−60** (manche penché vers l'avant, pour ne pas barrer l'écran). Ajuster à l'œil en PIE si besoin (valeurs de départ).
+6. `BP_Outil_Chiffon` : mesh `Cube`, échelle (0,2 ; 0,2 ; 0,02) → 20 × 20 × 2 cm ; *Donnees Outil* = `DA_Outil_Chiffon` ; décalage (45, 25, −25).
+7. Vérifier dans chaque BP : composant **ProfilInteractions** → *Allowed Interactions* contient **Ramasser** (ajouté par le C++, ne pas l'enlever).
+
+### C. Types de preuve (`Content/Nettoyeur/Preuves/Types/`)
+1. Clic droit → **Divers** → **Data Asset** → **EvidenceTypeDataAsset** → `DA_TypePreuve_OutilSouille` :
+   - *Famille* = **Sang** (choix gameplay-cpp : c'est du sang sur l'outil ; la lampe UV et le rinçage de T012/T013 testeront la famille Sang) ;
+   - *Nom Affiche* = `Outil souillé` ; *Description* = `Un outil de nettoyage taché de sang.` ;
+   - *Gravite Par Defaut* = **3** ; *Visibilite* = **Directe** ;
+   - *Classe A Apparaitre* = **vide** (cette preuve n'apparaît jamais seule : elle est ajoutée à l'outil) ;
+   - *Outils Compatibles* = **vide**.
+2. Revenir dans `DA_Outil_Eponge` et `DA_Outil_Serpillere` → *Type Preuve Souillure* = `DA_TypePreuve_OutilSouille`.
+3. Compatibilités — ouvrir chaque DA → catégorie **Type de preuve | Outils** → *Outils Compatibles* → **+** pour ajouter une case, puis choisir le DA :
+   | Type de preuve | Outils Compatibles |
+   |---|---|
+   | `DA_TypePreuve_Sang` | `DA_Outil_Eponge`, `DA_Outil_Serpillere` |
+   | `DA_TypePreuve_TracePas` | `DA_Outil_Serpillere`, `DA_Outil_Eponge` |
+   | `DA_TypePreuve_Empreinte` | `DA_Outil_Chiffon` |
+   L'ordre de la liste est l'ordre des noms dans le prompt (« Il faut : Éponge ou Serpillière »).
+
+### D. Entrées (dossier `Content/Input/Actions/`, comme `IA_PuissanceLancer`)
+1. Clic droit → **Entrée (Input)** → **Action d'entrée (Input Action)** → `IA_RamasserOutil`. Ouvrir : *Value Type* = **Digital (bool)** (valeur par défaut), **aucun** Trigger, aucun Modifier. Enregistrer.
+2. Même chose : `IA_LacherOutil`, `IA_Emplacement1`, `IA_Emplacement2`, `IA_Emplacement3`, `IA_Emplacement4` (tous *Digital (bool)*, sans Trigger).
+3. Ouvrir `Content/Input/IMC_Default` → **Mappings** → **+** pour chaque ligne ; choisir l'action dans la liste, puis cliquer l'icône clavier et appuyer sur la touche (ou choisir la touche dans la liste) :
+   | Action | Touche(s) |
+   |---|---|
+   | `IA_RamasserOutil` | **F** |
+   | `IA_LacherOutil` | **G** |
+   | `IA_Emplacement1` | **1** *et* **&** (`Ampersand`) |
+   | `IA_Emplacement2` | **2** *et* **é** (`E_AccentAigu`) |
+   | `IA_Emplacement3` | **3** *et* **"** (`Quote`) |
+   | `IA_Emplacement4` | **4** *et* **'** (`Apostrophe`) |
+   Deux lignes par emplacement : sur un clavier **AZERTY** (le projet utilise ZQSD), Unreal reçoit la touche du haut sans Maj comme le caractère imprimé (`&`, `é`, `"`, `'`) et non comme `1`…`4`. La ligne `1`…`4` sert au pavé du haut en QWERTY et avec Maj. **À vérifier en jeu** (voir test Q2). Vérifier d'abord que F et G ne sont pas déjà utilisées dans `IMC_Default`.
+4. `IA_PuissanceLancer` (molette) : **ne rien changer** dans l'IMC.
+
+### E. `BP_FirstPersonCharacter` (`Content/FirstPerson/Blueprints/`)
+1. Ouvrir le Blueprint → bouton **Class Defaults** → **Détails** :
+   - **Outils | Entrees** : *Action Ramasser Outil* = `IA_RamasserOutil` ; *Action Lacher Outil* = `IA_LacherOutil` ; *Actions Emplacements* → **+** quatre fois → cases 0 à 3 = `IA_Emplacement1`, `IA_Emplacement2`, `IA_Emplacement3`, `IA_Emplacement4` (dans cet ordre) ; *Action Molette* = `IA_PuissanceLancer`.
+   - **Outils | Interface** : *Classe Widget Ceinture* = `WBP_Ceinture` (après G ; revenir ici).
+2. Panneau **Composants** : un composant hérité **Inventaire** est apparu (créé par le C++). Réglages par défaut : *Nombre Emplacements* 4, *Reduction Vitesse Max* 0,3, *Poids De Reference* 5, *Distance Lacher* 70. Ne rien changer.
+3. **Graphe — une seule modification (supprimer le bloc molette).** La molette est maintenant liée en C++ à `Utiliser Molette`, qui fait l'aiguillage. Si l'ancien bloc restait, la puissance changerait de **deux** crans par cran de molette.
+   1. Onglet **Event Graph** → `Ctrl+F` → tape `IA_PuissanceLancer` → double-clic sur le résultat : la vue se centre sur le nœud rouge **EnhancedInputAction IA_PuissanceLancer**.
+   2. Clique ce nœud, puis `Ctrl`+clic sur le nœud **Ajuster Puissance Lancer** qui lui est relié (et sur son nœud **Get InteractionComponent** / variable *Interaction Component* s'il ne sert qu'à ce bloc — s'il est relié à d'autres nœuds, le laisser).
+   3. **Suppr**. Les fils partent avec les nœuds.
+   4. Ne toucher à **aucun** autre bloc (Grab, Lancer, Pull, Essuyer, déplacement, caméra).
+   5. **Compiler** (0 erreur, 0 avertissement), **Enregistrer**. Faire une capture de la zone pour `qa`.
+   - *Aucun nœud à ajouter* : F, G, 1–4 et la molette sont branchés par `APersonnageNettoyeur::SetupPlayerInputComponent` (sortie **Started** pour les touches, **Triggered** pour l'axe de la molette).
+
+### F. `WBP_Interaction` (`Content/Nettoyeur/`)
+1. Ouvrir → **Graphe** → bouton **Class Defaults** → **Interaction | Prompt** → *Textes Interactions* → **+** → clé **Ramasser**, valeur `F : Ramasser`. (La table du Blueprint remplace celle du C++ : la nouvelle ligne n'y arrive pas toute seule.)
+2. Vérifier la nouvelle propriété *Texte Outil Requis* = `Il faut : {Outils}` (valeur C++ ; `{Outils}` doit rester tel quel).
+3. **Compiler**, **Enregistrer**.
+
+### G. `WBP_Ceinture` (`Content/Nettoyeur/Outils/`)
+1. Clic droit → **Interface utilisateur (User Interface)** → **Widget Blueprint** → dans la fenêtre, **Toutes les classes** → choisis **WidgetCeinture** → nomme `WBP_Ceinture`. (Ou : créer un *User Widget* puis **Graphe → Paramètres de classe (Class Settings) → Classe parente** = `WidgetCeinture`.)
+2. **Concepteur** : depuis la **Palette**, glisse un **Canvas Panel** (racine). Sélectionne-le → *Visibility* = **Not Hit-Testable (Self & All Children)**.
+3. Glisse un **Horizontal Box** dans le Canvas → renomme-le **`BoiteCases`** (nom exact) → *Anchors* = **en bas au centre** ; *Position X* = 0, *Position Y* = −20 ; *Alignment* = (0,5 ; 1,0) ; *Size To Content* ✓. Le laisser **vide** : le C++ y crée une case par emplacement.
+4. Glisse un **Text** → renomme **`TextePoids`** → mêmes ancres, *Position Y* = −100, *Alignment* (0,5 ; 1,0), *Size To Content* ✓, taille de police 14.
+5. Glisse un **Text** → renomme **`TexteMessage`** → mêmes ancres, *Position Y* = −130, *Alignment* (0,5 ; 1,0), *Size To Content* ✓, couleur orange, police 16. (Il est caché par le C++ au démarrage.)
+6. Vérifier que les trois éléments ont **Is Variable** ✓ (case en haut des Détails).
+7. **Graphe → Class Defaults → Ceinture** : valeurs par défaut (*Taille Case* 64, *Ecart Cases* 6, *Taille Police* 10, *Format Poids* `Poids : {Poids} kg`, *Duree Message* 2,5). Ne rien changer.
+8. **Compiler** (le journal du compilateur ne doit pas dire « BindWidget »), **Enregistrer**. Puis retour en E.1 pour *Classe Widget Ceinture*.
+
+### H. `Lvl_FirstPerson`
+1. Glisser `BP_Outil_Eponge`, `BP_Outil_Serpillere` et `BP_Outil_Chiffon` du Content Browser dans le viewport, posés au sol à 2–3 m du **Player Start**, espacés de 50 cm, dans le champ de vision de départ.
+2. **Enregistrer** le niveau (**Ctrl+S**).
+
+---
+
+## Procédure de test pour `qa`
+
+Pré-requis : compilation OK, étapes A à H faites. Niveau réel : **2 taches (Sang, gravité 2) + cube Empreinte (7)** → total 11 au départ. `V0` = vitesse de marche de base (ligne `Vitesse ... base` de `Nettoyeur.Inventaire` ; 600 attendu si le réglage du template n'a pas changé).
+
+- **Q1 — Lancement** : Play. Log sans Warning/Error de `LogOutils`, `LogPreuves`, `LogTemp` du jeu. `Nettoyeur.Inventaire` → `0/4 emplacement(s) | En main = rien | Poids = 0.00 kg | Vitesse = V0 (reduction 0.0 %)`. La barre montre 4 cases vides numérotées 1–4 et `Poids : 0,0 kg`.
+- **Q2 — Ramasser (F)** : viser l'éponge → prompt `F : Ramasser (Éponge)` → F → l'éponge disparaît du sol ; log `Outil ramasse : ... dans l'emplacement 1.` ; case 1 = « Éponge ». Idem serpillière (case 2) et chiffon (case 3). `Nettoyeur.Inventaire` → `3/4`, `Poids = 2.50 kg`, `Vitesse = 0,85 × V0` (510,0 si V0 = 600 ; réduction 15,0 %).
+- **Q3 — Choisir** : touche 1 (ou `&`) → l'éponge apparaît devant la caméra, case 1 surlignée ; 2 → serpillière en main, éponge cachée ; 2 encore → mains vides (aucune case surlignée) ; 3 → chiffon. Molette vers le bas → emplacement suivant occupé (en boucle : 3 → 1), vers le haut → précédent. Emplacement 4 (vide) → mains vides.
+- **Q4 — Lâcher (G)** : chiffon en main → G → il tombe ~70 cm devant, avec sa physique ; case 3 vidée ; `Poids = 2.30 kg`, `Vitesse = V0 × (1 − 0,3 × 0,46)` = 517,2 si V0 = 600. Contre un mur : l'outil tombe devant le mur, pas derrière.
+- **Q5 — Ceinture pleine** : après Q4 (2/4), `Nettoyeur.TestDonnerOutil /Game/Nettoyeur/Outils/BP_Outil_Chiffon` deux fois → 4/4 ; viser le chiffon lâché en Q4 → prompt `Ceinture pleine : G pour lâcher l'outil en main` ; F → message orange au-dessus de la barre ~2,5 s, log `Ramassage refuse : ceinture pleine`, l'outil reste au sol.
+- **Q6 — Vitesse** : tout lâcher (G sur chaque outil) → `Poids = 0.00 kg`, `Vitesse = V0`.
+- **Q7 — Nettoyage filtré** : mains vides, viser une tache de sang → prompt `Il faut : Éponge ou Serpillière`, barre visible ; E → aucun changement (`Nettoyeur.Score` identique). Chiffon en main → même prompt, E sans effet. Éponge en main → `E : Nettoyer (Éponge)` ; E → la tache passe de 1 à 0,75. Serpillière sur l'autre tache → 1 → 0,5 → 0 (2 appuis). Cube Empreinte : éponge → `Il faut : Chiffon` ; chiffon → `E : Nettoyer (Chiffon)`, 4 appuis pour 0.
+- **Q8 — Outil souillé** (relancer Play : total 11, tout intact ; ramasser l'éponge) : éponge en main, essuyer une tache 1 fois → log `Outil souille : ... devient une preuve (type DA_TypePreuve_OutilSouille, origine Joueur, intensite 0.25)` ; `Nettoyeur.ListePreuves joueur` → 1 preuve, propriétaire = l'éponge, `Famille=Sang Gravite=3.00 Intensite=0.25 Origine=Joueur` ; score = 100 × (9 + 2×0,75 + 3×0,25) / 14 = **80,4 %**. 2ᵉ essuyage → 82,1 % ; 3ᵉ → 83,9 % ; 4ᵉ (tache neutralisée, éponge à 1,0) → 100 × 12 / 14 = **85,7 %**. `Nettoyeur.Inventaire` → `Souillure=1.00` sur l'éponge. Le **chiffon** sur le cube : aucune ligne `Outil souille`, `ListePreuves joueur` inchangée. Lâcher puis ramasser l'éponge souillée : la preuve la suit (même intensité).
+- **Q9 — Mains et objets** : éponge en main, maintenir clic droit sur une caisse → caisse portée, éponge rangée (case 1 plus surlignée, éponge invisible). Pendant le port : 1 / molette / F → sans effet. Relâcher → caisse lâchée, mains vides ; 1 → éponge reprise. Même chose avec R (Pull).
+- **Q10 — Non-régression D019 / T002b** : porter une caisse, clic gauche = armer → molette : `PuissanceLancer` 0,6 → 0,7 par cran (**un seul** pas : vérifie que le bloc molette du graphe a bien été supprimé) ; l'outil ne change pas ; relâcher = lancer. Pull, Grab, Essuyer à mains nues d'une preuve **sans type** (si présente, ou `TypePreuve` vidé sur une instance en éditeur) inchangés.
+- **Q11 — Commandes** : `Nettoyeur.TestDonnerOutil /Game/Nettoyeur/Outils/BP_Outil_Eponge` → un nouvel exemplaire ramassé ; avec un mauvais chemin → `Classe d'outil introuvable`. Accepte aussi le texte de « Copier la référence ».
+- **Q12 — Log** : aucun Warning/Error du jeu sur toute la session (en particulier pas `aucun DonneesOutil`, `actions d'outils ne sont pas renseignees`, `BindWidget`).

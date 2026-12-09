@@ -1,0 +1,554 @@
+#include "InventaireComponent.h"
+
+#include "Camera/CameraComponent.h"
+#include "CollisionQueryParams.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/PackageName.h"
+#include "Nettoyeur/Evidence/EvidenceComponent.h"
+#include "Nettoyeur/InteractionComponent.h"
+#include "Outil.h"
+#include "ToolDataAsset.h"
+
+DEFINE_LOG_CATEGORY(LogOutils);
+
+#define LOCTEXT_NAMESPACE "InventaireComponent"
+
+UInventaireComponent::UInventaireComponent()
+{
+	// Pas de Tick : la ceinture ne change que sur une touche ou un evenement.
+	PrimaryComponentTick.bCanEverTick = false;
+
+	TexteCeinturePleine = LOCTEXT("CeinturePleine", "Ceinture pleine : G pour lâcher l'outil en main");
+}
+
+void UInventaireComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Emplacements vides (nullptr), nombre reglable dans les Details.
+	Emplacements.Init(nullptr, FMath::Max(NombreEmplacements, 1));
+	IndexEnMain = INDEX_NONE;
+
+	AActor* Proprietaire = GetOwner();
+	ComposantInteraction = Proprietaire ? Proprietaire->FindComponentByClass<UInteractionComponent>() : nullptr;
+	if (ComposantInteraction)
+	{
+		// Une saisie reussie (Grab ou Pull) diffuse OnHoldChanged(true) : on y range
+		// l'outil en main. InteractionComponent n'a pas besoin de connaitre l'inventaire.
+		ComposantInteraction->OnHoldChanged.AddUniqueDynamic(this, &UInventaireComponent::GererChangementTenue);
+	}
+	else
+	{
+		UE_LOG(LogOutils, Warning, TEXT("InventaireComponent : aucun InteractionComponent sur %s, F (ramasser) est inactif."),
+			*GetNameSafe(Proprietaire));
+	}
+
+	// Les outils portes voyagent attaches a la camera (en main : visibles devant elle).
+	// Sans camera, on prend la racine de l'acteur : l'outil suit le joueur quand meme.
+	SupportOutils = Proprietaire ? Proprietaire->FindComponentByClass<UCameraComponent>() : nullptr;
+	if (!SupportOutils && Proprietaire)
+	{
+		SupportOutils = Proprietaire->GetRootComponent();
+	}
+
+	// Vitesse sans charge : celle reglee sur le Character Movement (Class Defaults du
+	// Blueprint du personnage), pour ne pas la recopier ici.
+	const ACharacter* Personnage = Cast<ACharacter>(Proprietaire);
+	const UCharacterMovementComponent* Mouvement = Personnage ? Personnage->GetCharacterMovement() : nullptr;
+	VitesseBase = Mouvement ? Mouvement->MaxWalkSpeed : 0.0f;
+
+	// La barre s'est peut-etre construite avant nous : elle se remet a jour ici.
+	NotifierChangement();
+}
+
+void UInventaireComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (ComposantInteraction)
+	{
+		ComposantInteraction->OnHoldChanged.RemoveDynamic(this, &UInventaireComponent::GererChangementTenue);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---------------------------------------------------------------------------
+// Ramasser / lacher
+// ---------------------------------------------------------------------------
+
+bool UInventaireComponent::RamasserOutilVise()
+{
+	// La visee unique du projet dit ce qu'on regarde ; le profil dit si on peut le ramasser.
+	if (!ComposantInteraction || !ComposantInteraction->CanFocusPerform(EInteractionType::Ramasser))
+	{
+		return false;
+	}
+
+	return Ramasser(Cast<AOutil>(ComposantInteraction->GetCurrentFocus()));
+}
+
+bool UInventaireComponent::Ramasser(AOutil* Outil)
+{
+	if (!IsValid(Outil) || Outil->GetEtat() != EEtatOutil::AuSol || Emplacements.Contains(Outil))
+	{
+		return false;
+	}
+
+	// D021 : les mains portent deja un objet, on ne ramasse pas en plus.
+	if (MainsOccupees())
+	{
+		return false;
+	}
+
+	OublierOutilsDetruits();
+
+	// Premier emplacement libre (Find rend INDEX_NONE s'il n'y en a pas).
+	const int32 Libre = Emplacements.Find(nullptr);
+	if (Libre == INDEX_NONE)
+	{
+		UE_LOG(LogOutils, Display, TEXT("Ramassage refuse : ceinture pleine (%s reste au sol)."), *Outil->GetActorNameOrLabel());
+		OnMessageInventaire.Broadcast(TexteCeinturePleine);
+		return false;
+	}
+
+	Emplacements[Libre] = Outil;
+	Outil->Ranger(SupportOutils);
+
+	UE_LOG(LogOutils, Display, TEXT("Outil ramasse : %s dans l'emplacement %d."), *Outil->GetActorNameOrLabel(), Libre + 1);
+	NotifierChangement();
+	return true;
+}
+
+void UInventaireComponent::LacherOutilEnMain()
+{
+	AOutil* Outil = GetOutilEnMain();
+	if (!Outil)
+	{
+		return;
+	}
+
+	AActor* Proprietaire = GetOwner();
+	if (!Proprietaire)
+	{
+		return;
+	}
+
+	// Point de depot : DistanceLacher devant les yeux. Si un mur est plus pres, on
+	// pose l'outil juste avant lui, pour qu'il ne reparte pas a travers.
+	FVector PositionYeux;
+	FRotator RotationYeux;
+	Proprietaire->GetActorEyesViewPoint(PositionYeux, RotationYeux);
+	const FVector Direction = RotationYeux.Vector();
+	FVector Depot = PositionYeux + Direction * DistanceLacher;
+
+	if (UWorld* Monde = GetWorld())
+	{
+		// Marge (cm) laissee entre l'outil et un mur touche.
+		constexpr float MargeMur = 15.0f;
+
+		FCollisionQueryParams Parametres(SCENE_QUERY_STAT(LacherOutil), false);
+		Parametres.AddIgnoredActor(Proprietaire);
+		Parametres.AddIgnoredActor(Outil);
+
+		FHitResult Impact;
+		if (Monde->LineTraceSingleByChannel(Impact, PositionYeux, Depot, ECC_Visibility, Parametres))
+		{
+			Depot = Impact.Location - Direction * MargeMur;
+		}
+	}
+
+	Emplacements[IndexEnMain] = nullptr;
+	IndexEnMain = INDEX_NONE;
+
+	// Seul le cap (Yaw) est garde : l'outil part a plat, oriente comme le joueur.
+	Outil->Poser(Depot, FRotator(0.0f, RotationYeux.Yaw, 0.0f));
+
+	UE_LOG(LogOutils, Display, TEXT("Outil lache : %s."), *Outil->GetActorNameOrLabel());
+	NotifierChangement();
+}
+
+// ---------------------------------------------------------------------------
+// Choix de l'outil en main
+// ---------------------------------------------------------------------------
+
+void UInventaireComponent::SelectionnerEmplacement(int32 Index)
+{
+	if (!Emplacements.IsValidIndex(Index) || MainsOccupees())
+	{
+		return;
+	}
+
+	OublierOutilsDetruits();
+
+	// Meme touche une deuxieme fois, ou emplacement vide : mains vides.
+	const bool bRanger = Index == IndexEnMain || !Emplacements[Index];
+	ChangerOutilEnMain(bRanger ? INDEX_NONE : Index);
+}
+
+void UInventaireComponent::SelectionSuivante()
+{
+	if (MainsOccupees())
+	{
+		return;
+	}
+
+	OublierOutilsDetruits();
+	const int32 Index = TrouverEmplacementOccupe(+1);
+	if (Index != INDEX_NONE)
+	{
+		ChangerOutilEnMain(Index);
+	}
+}
+
+void UInventaireComponent::SelectionPrecedente()
+{
+	if (MainsOccupees())
+	{
+		return;
+	}
+
+	OublierOutilsDetruits();
+	const int32 Index = TrouverEmplacementOccupe(-1);
+	if (Index != INDEX_NONE)
+	{
+		ChangerOutilEnMain(Index);
+	}
+}
+
+void UInventaireComponent::RangerOutilEnMain()
+{
+	if (IndexEnMain != INDEX_NONE)
+	{
+		ChangerOutilEnMain(INDEX_NONE);
+	}
+}
+
+void UInventaireComponent::ChangerOutilEnMain(int32 NouvelIndex)
+{
+	if (NouvelIndex == IndexEnMain)
+	{
+		return;
+	}
+
+	// L'ancien outil retourne dans sa case (cache) ; le nouveau apparait devant la camera.
+	if (AOutil* Ancien = GetOutilEnMain())
+	{
+		Ancien->Ranger(SupportOutils);
+	}
+
+	IndexEnMain = Emplacements.IsValidIndex(NouvelIndex) && Emplacements[NouvelIndex] ? NouvelIndex : INDEX_NONE;
+
+	if (AOutil* Nouveau = GetOutilEnMain())
+	{
+		Nouveau->PrendreEnMain(SupportOutils);
+	}
+
+	NotifierChangement();
+}
+
+int32 UInventaireComponent::TrouverEmplacementOccupe(int32 Pas) const
+{
+	const int32 Nombre = Emplacements.Num();
+	if (Nombre == 0)
+	{
+		return INDEX_NONE;
+	}
+
+	// Mains vides : on part « avant » le premier (ou « apres » le dernier) emplacement,
+	// pour que Suivante donne le premier outil et Precedente le dernier.
+	const int32 Depart = IndexEnMain != INDEX_NONE ? IndexEnMain : (Pas > 0 ? Nombre - 1 : 0);
+
+	// On fait le tour de la ceinture une fois. Le modulo (%) ramene l'index dans
+	// 0..Nombre-1 ; « + Nombre » evite un reste negatif quand Pas vaut -1.
+	for (int32 Decalage = 1; Decalage <= Nombre; ++Decalage)
+	{
+		const int32 Index = ((Depart + Pas * Decalage) % Nombre + Nombre) % Nombre;
+		if (Emplacements[Index] && Index != IndexEnMain)
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
+// ---------------------------------------------------------------------------
+// Lecture
+// ---------------------------------------------------------------------------
+
+AOutil* UInventaireComponent::GetOutilEnMain() const
+{
+	return GetOutilDansEmplacement(IndexEnMain);
+}
+
+AOutil* UInventaireComponent::GetOutilDansEmplacement(int32 Index) const
+{
+	if (!Emplacements.IsValidIndex(Index))
+	{
+		return nullptr;
+	}
+
+	AOutil* Outil = Emplacements[Index];
+	return IsValid(Outil) ? Outil : nullptr;
+}
+
+bool UInventaireComponent::EstPleine() const
+{
+	for (const TObjectPtr<AOutil>& Outil : Emplacements)
+	{
+		if (!IsValid(Outil))
+		{
+			return false;
+		}
+	}
+	return Emplacements.Num() > 0;
+}
+
+float UInventaireComponent::GetPoidsTotal() const
+{
+	float Total = 0.0f;
+	for (const TObjectPtr<AOutil>& Outil : Emplacements)
+	{
+		if (IsValid(Outil) && Outil->DonneesOutil)
+		{
+			Total += FMath::Max(Outil->DonneesOutil->Poids, 0.0f);
+		}
+	}
+	return Total;
+}
+
+// ---------------------------------------------------------------------------
+// Interne
+// ---------------------------------------------------------------------------
+
+void UInventaireComponent::GererChangementTenue(bool bTientObjet)
+{
+	// D021 : saisir (Grab) ou tirer (Pull) libere les mains. On reprend l'outil
+	// avec sa touche apres avoir lache l'objet (rien n'est remis en main tout seul).
+	if (bTientObjet)
+	{
+		RangerOutilEnMain();
+	}
+}
+
+bool UInventaireComponent::MainsOccupees() const
+{
+	return ComposantInteraction && ComposantInteraction->IsHoldingObject();
+}
+
+void UInventaireComponent::OublierOutilsDetruits()
+{
+	for (int32 Index = 0; Index < Emplacements.Num(); ++Index)
+	{
+		if (Emplacements[Index] && !IsValid(Emplacements[Index]))
+		{
+			Emplacements[Index] = nullptr;
+			if (Index == IndexEnMain)
+			{
+				IndexEnMain = INDEX_NONE;
+			}
+		}
+	}
+}
+
+void UInventaireComponent::MettreAJourVitesse()
+{
+	ACharacter* Personnage = Cast<ACharacter>(GetOwner());
+	UCharacterMovementComponent* Mouvement = Personnage ? Personnage->GetCharacterMovement() : nullptr;
+	if (!Mouvement || VitesseBase <= 0.0f)
+	{
+		return;
+	}
+
+	/*
+	 * Vitesse = VitesseBase x (1 - ReductionVitesseMax x Min(PoidsTotal / PoidsDeReference, 1))
+	 *
+	 * Exemple (reglages par defaut, base 600 cm/s, reference 5 kg, -30 % max) :
+	 *   eponge 0,3 kg + serpillere 2 kg = 2,3 kg -> charge 2,3/5 = 0,46
+	 *   -> 600 x (1 - 0,3 x 0,46) = 600 x 0,862 = 517,2 cm/s.
+	 *   10 kg -> charge plafonnee a 1 -> 600 x 0,7 = 420 cm/s (jamais moins).
+	 */
+	const float Charge = FMath::Min(GetPoidsTotal() / FMath::Max(PoidsDeReference, 0.1f), 1.0f);
+	Mouvement->MaxWalkSpeed = VitesseBase * (1.0f - ReductionVitesseMax * Charge);
+}
+
+void UInventaireComponent::NotifierChangement()
+{
+	MettreAJourVitesse();
+	OnInventaireChange.Broadcast();
+}
+
+void UInventaireComponent::LoguerEtat() const
+{
+	const ACharacter* Personnage = Cast<ACharacter>(GetOwner());
+	const UCharacterMovementComponent* Mouvement = Personnage ? Personnage->GetCharacterMovement() : nullptr;
+	const float Vitesse = Mouvement ? Mouvement->MaxWalkSpeed : 0.0f;
+
+	int32 NombreOccupes = 0;
+	for (const TObjectPtr<AOutil>& Outil : Emplacements)
+	{
+		NombreOccupes += IsValid(Outil) ? 1 : 0;
+	}
+
+	const AOutil* EnMain = GetOutilEnMain();
+	UE_LOG(LogOutils, Display,
+		TEXT("Inventaire : %d/%d emplacement(s) | En main = %s | Poids = %.2f kg (reference %.2f kg) | Vitesse = %.1f cm/s (base %.1f, reduction %.1f %%)"),
+		NombreOccupes,
+		Emplacements.Num(),
+		EnMain ? *FString::Printf(TEXT("[%d] %s"), IndexEnMain + 1, *EnMain->GetActorNameOrLabel()) : TEXT("rien"),
+		GetPoidsTotal(),
+		PoidsDeReference,
+		Vitesse,
+		VitesseBase,
+		VitesseBase > 0.0f ? 100.0f * (1.0f - Vitesse / VitesseBase) : 0.0f);
+
+	for (int32 Index = 0; Index < Emplacements.Num(); ++Index)
+	{
+		const AOutil* Outil = GetOutilDansEmplacement(Index);
+		if (!Outil)
+		{
+			UE_LOG(LogOutils, Display, TEXT("  [%d] (vide)"), Index + 1);
+			continue;
+		}
+
+		const UToolDataAsset* Donnees = Outil->DonneesOutil;
+		const UEvidenceComponent* Souillure = Outil->GetPreuveSouillure();
+		UE_LOG(LogOutils, Display, TEXT("  [%d] %s (%s) %.2f kg Souillure=%s%s"),
+			Index + 1,
+			*Outil->GetActorNameOrLabel(),
+			Donnees ? *Donnees->GetNomOutil().ToString() : TEXT("sans donnees"),
+			Donnees ? Donnees->Poids : 0.0f,
+			Souillure ? *FString::Printf(TEXT("%.2f"), Souillure->Intensite) : TEXT("non"),
+			Index == IndexEnMain ? TEXT("  <- en main") : TEXT(""));
+	}
+}
+
+#undef LOCTEXT_NAMESPACE
+
+// ---------------------------------------------------------------------------
+// Commandes console (tests en PIE, utilisees par QA via MCP)
+// ---------------------------------------------------------------------------
+
+#if !UE_BUILD_SHIPPING
+
+namespace
+{
+	/**
+	 * Inventaire du joueur dans le monde de jeu. Comme pour les commandes des preuves :
+	 * si la commande est tapee depuis le monde de l'editeur, on cherche le monde PIE / Game.
+	 */
+	UInventaireComponent* TrouverInventaireJoueur(UWorld* MondeDonne)
+	{
+		TArray<UWorld*> Mondes;
+		if (MondeDonne && MondeDonne->IsGameWorld())
+		{
+			Mondes.Add(MondeDonne);
+		}
+		if (GEngine)
+		{
+			for (const FWorldContext& Contexte : GEngine->GetWorldContexts())
+			{
+				UWorld* Monde = Contexte.World();
+				if (Monde && Monde->IsGameWorld())
+				{
+					Mondes.AddUnique(Monde);
+				}
+			}
+		}
+
+		for (UWorld* Monde : Mondes)
+		{
+			const APlayerController* Controleur = Monde->GetFirstPlayerController();
+			const APawn* Pion = Controleur ? Controleur->GetPawn() : nullptr;
+			if (UInventaireComponent* Inventaire = Pion ? Pion->FindComponentByClass<UInventaireComponent>() : nullptr)
+			{
+				return Inventaire;
+			}
+		}
+
+		UE_LOG(LogOutils, Warning, TEXT("Aucun joueur avec un inventaire : lancer Play (PIE) avant la commande."));
+		return nullptr;
+	}
+
+	void ExecuterInventaire(const TArray<FString>& Args, UWorld* Monde)
+	{
+		if (const UInventaireComponent* Inventaire = TrouverInventaireJoueur(Monde))
+		{
+			Inventaire->LoguerEtat();
+		}
+	}
+
+	void ExecuterTestDonnerOutil(const TArray<FString>& Args, UWorld* Monde)
+	{
+		if (Args.Num() < 1)
+		{
+			UE_LOG(LogOutils, Warning,
+				TEXT("Usage : Nettoyeur.TestDonnerOutil <chemin du BP outil> (ex. /Game/Nettoyeur/Outils/BP_Outil_Eponge)"));
+			return;
+		}
+
+		UInventaireComponent* Inventaire = TrouverInventaireJoueur(Monde);
+		AActor* Joueur = Inventaire ? Inventaire->GetOwner() : nullptr;
+		UWorld* MondeJoueur = Joueur ? Joueur->GetWorld() : nullptr;
+		if (!MondeJoueur)
+		{
+			return;
+		}
+
+		// Chemin d'un Blueprint -> chemin de sa CLASSE generee (suffixe _C) :
+		// /Game/.../BP_Outil_Eponge -> /Game/.../BP_Outil_Eponge.BP_Outil_Eponge_C.
+		// Accepte aussi le texte de « Copier la reference » (/Script/Engine.Blueprint'/Game/...').
+		FString Chemin = FPackageName::ExportTextPathToObjectPath(Args[0]);
+		if (!Chemin.Contains(TEXT(".")))
+		{
+			Chemin = Chemin + TEXT(".") + FPackageName::GetShortName(*Chemin);
+		}
+		if (!Chemin.EndsWith(TEXT("_C")))
+		{
+			Chemin += TEXT("_C");
+		}
+
+		// LoadClass<AOutil> rend nullptr si la classe n'existe pas OU n'herite pas d'AOutil.
+		UClass* Classe = LoadClass<AOutil>(nullptr, Chemin, {}, LOAD_NoWarn);
+		if (!Classe)
+		{
+			UE_LOG(LogOutils, Warning, TEXT("Classe d'outil introuvable : %s (Blueprint enfant d'Outil ?)."), *Chemin);
+			return;
+		}
+
+		// Apparition un metre devant les yeux du joueur, puis ramassage immediat.
+		FVector PositionYeux;
+		FRotator RotationYeux;
+		Joueur->GetActorEyesViewPoint(PositionYeux, RotationYeux);
+		const FTransform Transform(FRotator(0.0f, RotationYeux.Yaw, 0.0f), PositionYeux + RotationYeux.Vector() * 100.0f);
+
+		FActorSpawnParameters Parametres;
+		Parametres.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AOutil* Outil = MondeJoueur->SpawnActor<AOutil>(Classe, Transform, Parametres);
+		if (!Outil)
+		{
+			UE_LOG(LogOutils, Warning, TEXT("Nettoyeur.TestDonnerOutil : l'apparition de %s a echoue."), *Classe->GetName());
+			return;
+		}
+
+		// Ceinture pleine ou objet porte : Ramasser refuse et l'outil reste au sol devant le joueur.
+		Inventaire->Ramasser(Outil);
+		Inventaire->LoguerEtat();
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CommandeInventaire(
+		TEXT("Nettoyeur.Inventaire"),
+		TEXT("Ecrit la ceinture, l'outil en main, le poids porte et la vitesse de marche dans l'Output Log (LogOutils)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterInventaire));
+
+	FAutoConsoleCommandWithWorldAndArgs CommandeTestDonnerOutil(
+		TEXT("Nettoyeur.TestDonnerOutil"),
+		TEXT("Test : fait apparaitre un outil devant le joueur et le ramasse. Nettoyeur.TestDonnerOutil <chemin du BP outil>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterTestDonnerOutil));
+}
+
+#endif // !UE_BUILD_SHIPPING

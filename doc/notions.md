@@ -63,6 +63,11 @@
 - **`SpawnActor` et apparition différée (`SpawnActorDeferred` + `FinishSpawning`)** — faire apparaître un acteur, avec ou sans pause avant son `BeginPlay` ; composants Blueprint créés seulement au `FinishSpawning` → [explication](agents/gameplay-cpp.md#notion-spawnactor-differe)
 - **Ajouter un composant à l'exécution (`NewObject`, `AddInstanceComponent`, `RegisterComponent`)** — créer un composant en jeu (≈ *Add Component by Class*) ; `RegisterComponent` lance son `BeginPlay` si l'acteur joue déjà → [explication](agents/gameplay-cpp.md#notion-composant-execution)
 - **Chemin d'un asset et `LoadObject<T>`** — `/Game/Dossier/Nom.Nom`, *Copier la référence* ; charger un asset par son chemin (outils de test) → [explication](agents/gameplay-cpp.md#notion-loadobject)
+- **Classe générée d'un Blueprint (`_C`) et `LoadClass`** — un BP produit une classe `BP_X_C` ; c'est elle qu'on fait apparaître ; `LoadClass<T>` vérifie aussi l'héritage → [explication](agents/gameplay-cpp.md#notion-classe-blueprint-c)
+- **`FText::Format`, `FText::FormatNamed`, `FNumberFormattingOptions`** — texte traduisible avec `{0}` ou `{Nom}` ; nombre écrit selon la langue, nombre de décimales → [explication](agents/gameplay-cpp.md#notion-ftext-format)
+- **Chemins d'`#include` dans un sous-dossier du module** — recherche à côté du fichier puis dans `Source/` : `"Nettoyeur/Evidence/X.h"` depuis `Outils/` → [explication](agents/gameplay-cpp.md#notion-chemins-include)
+- **Dépendance de module : inclure ≠ lier** — UBT ne lie que les modules du `.Build.cs` (pas ceux des dépendances) ; sinon `LNK2019` → [explication](agents/gameplay-cpp.md#notion-dependance-liaison)
+- **Minuterie (`FTimerManager::SetTimer`, `FTimerHandle`, `ClearTimer`)** — appeler une fonction dans N secondes sans Tick ; même poignée = redémarrer → [explication](agents/gameplay-cpp.md#notion-timer)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -72,6 +77,8 @@
 - **Bind Event to + Custom Event** — s'abonner en Blueprint à un événement diffusé par le C++ → [explication](agents/editeur-contenu.md#notion-bind-event)
 - **Transformation absolue d'un composant (`SetUsingAbsoluteLocation/Rotation/Scale`)** — attaché mais ne suit pas son parent ; position lue comme position monde → [explication](agents/gameplay-cpp.md#notion-transform-absolue)
 - **Data Asset (`UDataAsset`, `UPrimaryDataAsset`)** — fichier de données du Content Browser défini par une classe C++ ; les acteurs y font référence (types de preuve) → [explication](agents/gameplay-cpp.md#notion-data-asset)
+- **Attacher un acteur (`AttachToComponent`, `FAttachmentTransformRules`, `DetachFromActor`, `SetActorHiddenInGame`, `SetActorEnableCollision`)** — suivre un composant (ex. caméra) à une position relative ; couper la physique avant ; cacher, couper les collisions → [explication](agents/gameplay-cpp.md#notion-attacher-acteur)
+- **Character Movement (`UCharacterMovementComponent`, `MaxWalkSpeed`)** — composant qui déplace un `ACharacter` ; vitesse de marche max en cm/s, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-character-movement)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)
@@ -97,11 +104,14 @@
 - **Sorties d'un nœud d'Input Action** — Started, Triggered, Ongoing, Completed, Canceled → [explication](agents/editeur-contenu.md#notion-evenements-input)
 - **Modifiers Swizzle, Negate, Dead Zone** — transformer la valeur d'une touche pour un axe 2D → [explication](agents/editeur-contenu.md#notion-modifiers)
 - **Input Action Axis1D sur la molette (*Mouse Wheel Axis*)** — valeur ±1 pendant une image par cran ; sortie Triggered + Action Value → [explication](agents/gameplay-cpp.md#notion-input-axis1d-molette)
+- **Lier des entrées en C++ (`SetupPlayerInputComponent`, `BindAction`, `ETriggerEvent`, charge utile, `FInputActionValue`)** — équivalent C++ des nœuds *EnhancedInputAction* ; Started / Triggered ; un paramètre en plus par liaison ; coexiste avec le graphe → [explication](agents/gameplay-cpp.md#notion-entrees-cpp)
 
 ## Interface (UMG)
 - **Widget Blueprint : Concepteur, Graphe, Create Widget, Add to Viewport** — créer et afficher une interface ; Is Variable ; visibilité → [explication](agents/editeur-contenu.md#notion-widget-blueprint)
 - **`meta = (BindWidget)` / `BindWidgetOptional`** — pointeur C++ rempli avec l'élément du Concepteur de même nom ; obligatoire ou facultatif → [explication](agents/gameplay-cpp.md#notion-bindwidget)
 - **`NativeConstruct` / `NativeDestruct`, `GetOwningPlayerPawn`, `AddUniqueDynamic`** — cycle de vie d'un widget en C++ (équivalent de BeginPlay / EndPlay) → [explication](agents/gameplay-cpp.md#notion-nativeconstruct)
+- **Construire des widgets en C++ (`WidgetTree->ConstructWidget`, slots, `FMargin`, `FSlateFontInfo`)** — ajouter des éléments au Concepteur en jeu ; réglages de placement portés par le slot → [explication](agents/gameplay-cpp.md#notion-widget-cpp)
+- **Créer et afficher un widget en C++ (`CreateWidget`, `AddToViewport`, `RemoveFromParent`, `IsLocalController`, `NotifyControllerChanged`)** — nœuds *Create Widget* / *Add to Viewport* en C++ ; attendre qu'un joueur local contrôle le pawn → [explication](agents/gameplay-cpp.md#notion-createwidget-cpp)
 
 ## Rendu (matériaux, decals, Niagara…)
 - **Material Instance Dynamic (MID) : `CreateDynamicMaterialInstance`, `SetScalarParameterValue`, slot de matériau** — copie d'un matériau propre à un mesh, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-mid)
