@@ -1,6 +1,6 @@
 # T002b — Lancer visé : trajectoire transparente et puissance à la molette
 
-**Statut :** En attente de validation humaine — Validé QA (contrôles D019, 2026-12-09) avec une réserve : **RD19-1**, six nœuds orphelins cachés sous des nœuds branchés dans `BP_FirstPersonCharacter`, sans effet en jeu, à supprimer (liste et gestes dans `doc/agents/qa.md`, « Contrôles D019 »). Observation **O1** à trancher par le développeur : un clic droit bref pendant un Pull lâche l'objet tiré. Historique : D018 renvoyé (graphe *Triggered*), puis remplacé par D019 ; validé QA après correction R1 (2026-12-08, `0b2fd89`).
+**Statut :** ✅ Validé par le développeur (2026-12-09), contrôles D019. Merge dans l'ordre D011/D016. Réserve RD19-1 (nœuds orphelins) et observation O1 (clic droit bref pendant un Pull lâche l'objet) laissées au développeur.
 **Agents :** `gameplay-cpp` (code), puis `editeur-contenu` (+ `rendu` pour le matériau si besoin), puis `qa`
 **Branche :** `tache/T002b-lancer-vise`, depuis `tache/T004-nettoyage-preuves` (D016)
 **Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3
