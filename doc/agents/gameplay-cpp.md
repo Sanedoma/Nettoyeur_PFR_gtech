@@ -9,7 +9,7 @@
 > **Ajout orchestrateur (2026-12-09) — teinte de l'outil souillé.** Le développeur a constaté que l'éponge se salit bien (log) mais que rien ne le montre. Ajout dans `AOutil` :
 > - Remarque QA D3 : la couleur de départ de `BasicShapeMaterial` est un gris à 0,9, pas un blanc pur.
 > - `CouleurSouillure` (rouge foncé par défaut) et `NomParametreCouleur` (« Color », le paramètre de `BasicShapeMaterial`), réglables dans le Blueprint de l'outil, catégorie *Outil | Souillure* ;
-> - `MettreAJourTeinte()`, appelée après chaque souillure : au premier appel, `CreateAndSetMaterialInstanceDynamic(0)` remplace le matériau partagé par une copie propre à l'outil ([MID](#notion-mid)) et lit la couleur d'origine avec `GetVectorParameterValue` (Warning unique si le paramètre manque) ; ensuite `SetVectorParameterValue` avec `FMath::Lerp(CouleurOrigine, CouleurSouillure, Intensite)` ([Lerp](#notion-lerp-clamp-sign)). La couleur passe donc du blanc au rouge foncé en 4 essuyages (éponge) ou 4 (serpillière, 0,25 par essuyage).
+> - `MettreAJourTeinte()`, appelée après chaque souillure : au premier appel, `CreateAndSetMaterialInstanceDynamic(0)` remplace le matériau partagé par une copie propre à l'outil ([MID](#notion-mid)) et lit la couleur d'origine avec `GetVectorParameterValue` (Warning unique si le paramètre manque) ; ensuite `SetVectorParameterValue` avec `FMath::Lerp(CouleurOrigine, CouleurSouillure, Intensite)` ([Lerp](#notion-lerp-clamp-sign)). La couleur passe donc de la couleur d'origine du matériau (gris clair à 0,9) au rouge foncé en 4 essuyages de sang (0,25 par essuyage, éponge comme serpillière).
 > - **Pourquoi une copie du matériau :** `BasicShapeMaterial` est partagé par beaucoup de formes ; le teinter directement rougirait tout le niveau.
 > - Apparence seulement (GDD §5.2) : la donnée reste l'intensité de la preuve.
 > - Équivalent manuel : dans un Blueprint, nœud *Create Dynamic Material Instance* (Element Index 0) puis *Set Vector Parameter Value* (Parameter Name `Color`) avec un *Lerp (LinearColor)*.
@@ -18,6 +18,16 @@
 > - `AOutil` (constructeur) : `MeshOutil->BodyInstance.bUseCCD = true`. **CCD** (*Continuous Collision Detection*, détection de collision continue) : au lieu de regarder seulement où est l'objet à chaque pas de physique, le moteur vérifie aussi le trajet entre deux pas ; un objet rapide ne peut plus « sauter » par-dessus un mur fin. Coût un peu plus élevé, négligeable pour quelques outils. Équivalent manuel : Blueprint de l'outil → composant *MeshOutil* → *Physics* → (options avancées) **Use CCD** ✓.
 > - `UInventaireComponent::LacherOutilEnMain` : l'outil est **posé sur le sol** au lieu d'être lâché à hauteur des yeux — un tracé de rayon vers le bas (500 cm) trouve le sol sous le point de dépôt, et l'outil est placé à `sol + demi-hauteur + 1 cm`. La demi-hauteur vient des dimensions du mesh (`GetStaticMesh()->GetBounds().BoxExtent` × échelle). Un outil plus haut que large (la serpillière) est **couché** (Pitch 90) : remarque QA C1.
 > - **Piège pour le fil pédagogique :** la physique ne voit le monde qu'image par image ; un objet petit et rapide peut passer « entre deux images » à travers un sol. Réponses classiques : CCD, sols plus épais, ou ne pas faire tomber de haut.
+
+> **Correction orchestrateur (2026-12-09) — QA T006, P2-bis : lâcher en regardant vers le bas.** Le point de dépôt suivait le regard ; vers le bas, il tombait contre la capsule du joueur (rayon 34 cm), la physique séparait violemment les deux corps et l'éponge était éjectée hors du niveau. `LacherOutilEnMain` est réécrite :
+> 1. **Seul le cap (Yaw) compte** : l'outil est posé *devant* le joueur, à plat, quel que soit le regard.
+> 2. **Distance minimale** = rayon de la capsule (`GetSimpleCollisionRadius`) + demi-longueur de l'outil vers l'avant + 10 cm ; la serpillière est couchée **en travers** (Pitch 90, Yaw + 90) pour que son grand côté ne pointe pas vers le joueur.
+> 3. Un mur plus proche fait reculer le point de dépôt devant lui ; un tracé vers le bas pose l'outil **sur** le sol (P2).
+> 4. **Vérification de place libre** : `OverlapBlockingTestByProfile` avec la boîte de l'outil (profil *PhysicsActor*, joueur **non** ignoré) à sa place finale. Si la place est prise (mur trop près, meuble, autre outil, joueur), **l'outil reste en main** et la barre affiche « Pas de place pour poser l'outil ici ».
+> - **Notion — test de chevauchement (*overlap test*)** : au lieu de tirer un rayon (une ligne), on demande au moteur « si je mettais cette forme (boîte, sphère, capsule) ici, toucherait-elle quelque chose de bloquant ? ». C'est la bonne question avant de faire apparaître ou poser un objet. Équivalent Blueprint : *Box Overlap Actors* ou *Box Trace* sur place.
+> - **Piège pour le fil pédagogique** : on avait testé le lâcher en regardant devant, pas vers le bas. Un bon test essaie aussi les cas extrêmes (regard aux pieds, au plafond, collé à un mur).
+> - Remarque QA D2 : la phrase « si la progression a changé » du §2.4 est juste — le test est fait dans `ComposantNettoyage.cpp` (`FMath::IsNearlyEqual(Progression, ProgressionAvant)` → `return` avant `Souiller()`).
+
 
 
 

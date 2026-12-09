@@ -5,6 +5,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -141,61 +142,86 @@ void UInventaireComponent::LacherOutilEnMain()
 		return;
 	}
 
-	// Point de depot : DistanceLacher devant les yeux. Si un mur est plus pres, on
-	// pose l'outil juste avant lui, pour qu'il ne reparte pas a travers.
+	UWorld* Monde = GetWorld();
+	if (!Monde)
+	{
+		return;
+	}
+
 	FVector PositionYeux;
 	FRotator RotationYeux;
 	Proprietaire->GetActorEyesViewPoint(PositionYeux, RotationYeux);
-	const FVector Direction = RotationYeux.Vector();
-	FVector Depot = PositionYeux + Direction * DistanceLacher;
 
-	if (UWorld* Monde = GetWorld())
-	{
-		// Marge (cm) laissee entre l'outil et un mur touche.
-		constexpr float MargeMur = 15.0f;
-
-		FCollisionQueryParams Parametres(SCENE_QUERY_STAT(LacherOutil), false);
-		Parametres.AddIgnoredActor(Proprietaire);
-		Parametres.AddIgnoredActor(Outil);
-
-		FHitResult Impact;
-		if (Monde->LineTraceSingleByChannel(Impact, PositionYeux, Depot, ECC_Visibility, Parametres))
-		{
-			Depot = Impact.Location - Direction * MargeMur;
-		}
-	}
-
-	// Seul le cap (Yaw) est garde : l'outil part a plat, oriente comme le joueur.
+	// On ne garde que le cap (Yaw) : on pose DEVANT le joueur, a plat, que l'on
+	// regarde ses pieds ou le plafond. Avec le regard vers le bas, l'ancien point de
+	// depot tombait contre la capsule du joueur, et la physique ejectait l'outil (QA T006, P2-bis).
+	const FVector Devant = FRotator(0.0f, RotationYeux.Yaw, 0.0f).Vector();
 	FRotator RotationDepot(0.0f, RotationYeux.Yaw, 0.0f);
 
-	// Taille de l'outil (demi-dimensions de son mesh, echelle comprise). Un outil
-	// plus haut que large (serpillere) est couche : Pitch 90, il repose sur le cote.
-	float DemiHauteur = 5.0f;
+	// Demi-dimensions de l'outil (mesh x echelle) dans SON repere : X = devant, Y = cote, Z = haut.
+	FVector Demi(5.0f);
 	if (Outil->MeshOutil && Outil->MeshOutil->GetStaticMesh())
 	{
-		const FVector Demi = Outil->MeshOutil->GetStaticMesh()->GetBounds().BoxExtent * Outil->GetActorScale3D();
-		DemiHauteur = Demi.Z;
-		if (Demi.Z > FMath::Max(Demi.X, Demi.Y))
-		{
-			RotationDepot.Pitch = 90.0f;
-			DemiHauteur = Demi.X; // couche, c'est l'ancienne longueur X qui devient la hauteur
-		}
+		Demi = Outil->MeshOutil->GetStaticMesh()->GetBounds().BoxExtent * Outil->GetActorScale3D();
 	}
 
-	// Poser l'outil SUR le sol au lieu de le laisser tomber : une chute d'un metre
-	// d'un petit objet peut traverser une dalle fine (QA T006, P2). On cherche le sol
-	// sous le point de depot et on place l'outil juste au-dessus.
-	if (UWorld* Monde = GetWorld())
+	// Taille vue depuis le monde une fois pose : demi-hauteur et demi-longueur vers l'avant.
+	float DemiHauteur = Demi.Z;
+	float DemiDevant = FMath::Max(Demi.X, Demi.Y);
+	if (Demi.Z > FMath::Max(Demi.X, Demi.Y))
 	{
-		FCollisionQueryParams Parametres(SCENE_QUERY_STAT(LacherOutilSol), false);
-		Parametres.AddIgnoredActor(Proprietaire);
-		Parametres.AddIgnoredActor(Outil);
+		// Outil plus haut que large (serpillere) : couche (Pitch 90) et EN TRAVERS
+		// (Yaw + 90), pour que son grand cote ne parte pas vers le joueur.
+		RotationDepot.Pitch = 90.0f;
+		RotationDepot.Yaw += 90.0f;
+		DemiHauteur = Demi.X;
+		DemiDevant = Demi.Y;
+	}
 
-		FHitResult Sol;
-		if (Monde->LineTraceSingleByChannel(Sol, Depot, Depot - FVector(0.0f, 0.0f, 500.0f), ECC_Visibility, Parametres))
-		{
-			Depot.Z = Sol.Location.Z + DemiHauteur + 1.0f; // 1 cm de marge
-		}
+	// Distance minimale entre le centre du joueur et le centre de l'outil :
+	// rayon de la capsule + demi-longueur de l'outil + marge.
+	constexpr float Marge = 10.0f;
+	const float RayonJoueur = Proprietaire->GetSimpleCollisionRadius();
+	const float DistanceMini = RayonJoueur + DemiDevant + Marge;
+	const FVector Centre = Proprietaire->GetActorLocation();
+	FVector Depot = Centre + Devant * FMath::Max(DistanceLacher, DistanceMini);
+	Depot.Z = PositionYeux.Z;
+
+	FCollisionQueryParams Parametres(SCENE_QUERY_STAT(LacherOutil), false);
+	Parametres.AddIgnoredActor(Proprietaire);
+	Parametres.AddIgnoredActor(Outil);
+
+	// Mur plus pres que le point de depot : on recule l'outil devant le mur.
+	FHitResult Impact;
+	const FVector DepartMur(Centre.X, Centre.Y, PositionYeux.Z);
+	if (Monde->LineTraceSingleByChannel(Impact, DepartMur, Depot + Devant * DemiDevant, ECC_Visibility, Parametres))
+	{
+		Depot = Impact.Location - Devant * (DemiDevant + Marge);
+		Depot.Z = PositionYeux.Z;
+	}
+
+	// Poser l'outil SUR le sol plutot que le laisser tomber (QA T006, P2).
+	FHitResult Sol;
+	if (Monde->LineTraceSingleByChannel(Sol, Depot, Depot - FVector(0.0f, 0.0f, 500.0f), ECC_Visibility, Parametres))
+	{
+		Depot.Z = Sol.Location.Z + DemiHauteur + 1.0f; // 1 cm de marge
+	}
+
+	// Derniere verification : la boite de l'outil, a sa place finale, ne doit rien
+	// toucher (mur, meuble, joueur). Le joueur n'est PAS ignore ici. Si la place est
+	// prise, l'outil reste en main et le joueur est prevenu.
+	FCollisionQueryParams ParametresPlace(SCENE_QUERY_STAT(LacherOutilPlace), false);
+	ParametresPlace.AddIgnoredActor(Outil);
+	const FCollisionShape Boite = FCollisionShape::MakeBox((Demi - FVector(1.0f)).ComponentMax(FVector(0.5f)));
+	const bool bPlacePrise = (FVector::Dist2D(Depot, Centre) < RayonJoueur + DemiDevant)
+		|| Monde->OverlapBlockingTestByProfile(Depot, RotationDepot.Quaternion(),
+			UCollisionProfile::PhysicsActor_ProfileName, Boite, ParametresPlace);
+	if (bPlacePrise)
+	{
+		UE_LOG(LogOutils, Display, TEXT("Lacher refuse : pas de place pour poser %s ici (il reste en main)."),
+			*Outil->GetActorNameOrLabel());
+		OnMessageInventaire.Broadcast(LOCTEXT("PasDePlace", "Pas de place pour poser l'outil ici"));
+		return;
 	}
 
 	Emplacements[IndexEnMain] = nullptr;
