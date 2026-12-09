@@ -6,6 +6,7 @@
 
 class UEvidenceComponent;
 class UInteractionProfileComponent;
+class UMaterialInstanceDynamic;
 class USceneComponent;
 class UStaticMeshComponent;
 class UToolDataAsset;
@@ -67,6 +68,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outil|En main")
 	FRotator RotationEnMain = FRotator::ZeroRotator;
 
+	/**
+	 * Couleur de l'outil quand il est completement souille (intensite 1).
+	 * Entre 0 et 1, la teinte passe progressivement de la couleur d'origine a celle-ci.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outil|Souillure")
+	FLinearColor CouleurSouillure = FLinearColor(0.35f, 0.0f, 0.0f);
+
+	/**
+	 * Nom du parametre de couleur (Vector) du materiau de l'outil. « Color » pour
+	 * BasicShapeMaterial ; a changer si l'art livre un materiau avec un autre nom.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outil|Souillure")
+	FName NomParametreCouleur = TEXT("Color");
+
 	/** Au sol, rangé ou en main. */
 	UFUNCTION(BlueprintPure, Category = "Outil")
 	EEtatOutil GetEtat() const { return Etat; }
@@ -104,6 +119,16 @@ private:
 	/** Preuve ajoutee a l'execution au premier essuyage de sang (voir Souiller). */
 	UPROPERTY(Transient)
 	TObjectPtr<UEvidenceComponent> PreuveSouillure;
+
+	/** Copie modifiable du materiau (creee au premier essuyage de sang) pour teinter l'outil. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> MateriauTeinte;
+
+	/** Couleur d'origine lue sur le materiau, point de depart de la teinte. */
+	FLinearColor CouleurOrigine = FLinearColor::White;
+
+	/** Applique la teinte de souillure selon l'intensite de PreuveSouillure (apparence seulement). */
+	void MettreAJourTeinte();
 
 	/** Coupe physique et collision, puis attache l'outil a Support au decalage « en main ». */
 	void AttacherA(USceneComponent* Support);

@@ -2,6 +2,7 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "InventaireComponent.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceTypeDataAsset.h"
@@ -138,6 +139,7 @@ void AOutil::Souiller()
 	if (PreuveSouillure)
 	{
 		PreuveSouillure->DefinirIntensite(PreuveSouillure->Intensite + Ajout);
+		MettreAJourTeinte();
 		UE_LOG(LogOutils, Display, TEXT("Outil souille : %s (intensite %.2f)"),
 			*GetActorNameOrLabel(), PreuveSouillure->Intensite);
 		return;
@@ -166,7 +168,42 @@ void AOutil::Souiller()
 	AddInstanceComponent(Preuve);
 	Preuve->RegisterComponent();
 	PreuveSouillure = Preuve;
+	MettreAJourTeinte();
 
 	UE_LOG(LogOutils, Display, TEXT("Outil souille : %s devient une preuve (type %s, origine Joueur, intensite %.2f)"),
 		*GetActorNameOrLabel(), *TypeSouillure->GetName(), Preuve->Intensite);
+}
+
+void AOutil::MettreAJourTeinte()
+{
+	// Apparence seulement (GDD 5.2) : la donnee est l'intensite de la preuve,
+	// la couleur ne fait que la montrer au joueur.
+	if (!MeshOutil || !PreuveSouillure)
+	{
+		return;
+	}
+
+	// Premiere fois : on remplace le materiau partage par une copie propre a cet
+	// outil (Material Instance Dynamic). Sinon, teinter l'eponge teinterait tous
+	// les objets qui utilisent le meme materiau.
+	if (!MateriauTeinte)
+	{
+		MateriauTeinte = MeshOutil->CreateAndSetMaterialInstanceDynamic(0);
+		if (!MateriauTeinte)
+		{
+			return;
+		}
+
+		// Couleur de depart = celle du materiau. Si le parametre n'existe pas,
+		// la teinte ne pourra pas s'appliquer : on le signale une fois.
+		if (!MateriauTeinte->GetVectorParameterValue(FHashedMaterialParameterInfo(NomParametreCouleur), CouleurOrigine))
+		{
+			UE_LOG(LogOutils, Warning, TEXT("Outil %s : le materiau n'a pas de parametre de couleur « %s », pas de teinte de souillure."),
+				*GetActorNameOrLabel(), *NomParametreCouleur.ToString());
+		}
+	}
+
+	// Lerp = melange lineaire : 0 -> couleur d'origine, 1 -> CouleurSouillure.
+	const float Alpha = FMath::Clamp(PreuveSouillure->Intensite, 0.0f, 1.0f);
+	MateriauTeinte->SetVectorParameterValue(NomParametreCouleur, FMath::Lerp(CouleurOrigine, CouleurSouillure, Alpha));
 }

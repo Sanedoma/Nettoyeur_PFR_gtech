@@ -6,6 +6,14 @@
 
 ## T006 — Outils en main et inventaire (ceinture) (code) — 2026-12-09
 
+> **Ajout orchestrateur (2026-12-09) — teinte de l'outil souillé.** Le développeur a constaté que l'éponge se salit bien (log) mais que rien ne le montre. Ajout dans `AOutil` :
+> - `CouleurSouillure` (rouge foncé par défaut) et `NomParametreCouleur` (« Color », le paramètre de `BasicShapeMaterial`), réglables dans le Blueprint de l'outil, catégorie *Outil | Souillure* ;
+> - `MettreAJourTeinte()`, appelée après chaque souillure : au premier appel, `CreateAndSetMaterialInstanceDynamic(0)` remplace le matériau partagé par une copie propre à l'outil ([MID](#notion-mid)) et lit la couleur d'origine avec `GetVectorParameterValue` (Warning unique si le paramètre manque) ; ensuite `SetVectorParameterValue` avec `FMath::Lerp(CouleurOrigine, CouleurSouillure, Intensite)` ([Lerp](#notion-lerp-clamp-sign)). La couleur passe donc du blanc au rouge foncé en 4 essuyages (éponge) ou 4 (serpillière, 0,25 par essuyage).
+> - **Pourquoi une copie du matériau :** `BasicShapeMaterial` est partagé par beaucoup de formes ; le teinter directement rougirait tout le niveau.
+> - Apparence seulement (GDD §5.2) : la donnée reste l'intensité de la preuve.
+> - Équivalent manuel : dans un Blueprint, nœud *Create Dynamic Material Instance* (Element Index 0) puis *Set Vector Parameter Value* (Parameter Name `Color`) avec un *Lerp (LinearColor)*.
+
+
 **Objectif :** les outils deviennent des objets physiques qu'on ramasse (F), qu'on choisit (1–4, molette), qu'on tient devant la caméra et qu'on lâche (G) ; une ceinture de 4 emplacements s'affiche en bas de l'écran ; le poids porté ralentit la marche ; **nettoyer exige l'outil compatible** avec le type de preuve ; un outil souillable qui essuie du sang devient lui-même une preuve créée par le joueur.
 **Étape du GDD :** §6 (outils), §4.6 ; `doc/design/deroulement-mission.md` (« une action n'est proposée qu'avec le bon outil en main ») ; D021.
 **Branche :** `tache/T006-outils-inventaire`

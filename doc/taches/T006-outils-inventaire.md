@@ -270,3 +270,5 @@ Gestes manuels faits : bloc molette retiré du graphe de `BP_FirstPersonCharacte
 - ✅ Nettoyage refusé avec le mauvais outil.
 - ✅ Éponge : nettoie bien. **Souillure confirmée par le log** (`Saved/Logs/Nettoyeur.log`, 14:40–14:41 : éponge 0,25 → 1,00, serpillière 0,25 → 0,50, type `DA_TypePreuve_OutilSouille`, origine Joueur), mais **aucun retour visuel** sur l'outil : le joueur ne peut pas savoir qu'il est sale.
 - ✅ Grab, lancer (D019) et Pull inchangés.
+
+**Correction demandée par le développeur (2026-12-09) :** teinte de souillure sur l'outil (`AOutil::MettreAJourTeinte`, voir le journal gameplay-cpp). Critère ajouté : l'éponge passe progressivement du blanc au rouge foncé à chaque essuyage de sang ; le chiffon reste blanc ; les autres objets en `BasicShapeMaterial` ne changent pas de couleur.
