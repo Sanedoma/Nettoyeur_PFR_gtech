@@ -4,6 +4,106 @@
 
 ---
 
+## QA T005 — Types de preuve en données — 2026-12-09
+**Verdict :** ✅ **Validé QA, avec trois remarques non bloquantes (R1 à R3) — en attente de validation humaine.**
+
+### Conditions
+- Branche `tache/T005-types-preuve`, commits `1885270` (C++) et `4298d21` (assets). Je n'ai fait aucun commit, aucun changement de branche et aucune correction.
+- Éditeur ouvert, MCP Unreal. Le PIE est lancé et arrêté par `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()`. Il y a eu 3 sessions de PIE. La fenêtre était en arrière-plan, donc le jeu tournait à environ 3 images/s (`max tick rate 3`). Pour chaque mesure, j'ai relevé le numéro d'image (`get_frame_count`).
+- **Pendant le PIE**, je n'ai utilisé que : les commandes console `Nettoyeur.*`, des appels de fonctions de jeu (`CreerPreuve`, `GetPreuvesDecouvertes`, `GetPreuvesCreeesParJoueur`, `GetPreuvesParEmplacement`, `GetScoreDetection`), `set_control_rotation`, la téléportation du pawn, et l'injection d'entrées dans le vrai graphe (`inject_input_vector_for_action` : *IA_Essuyer*, *IA_Grab*, *IA_Lancer*, *IA_Pull*). Aucun delegate Python, aucun `set_editor_property` en PIE.
+- **Hors PIE**, j'ai fait deux modifications temporaires, sans rien sauvegarder :
+  - `DA_TypePreuve_Sang` : Gravite Par Defaut passée de 2 à 4, puis remise à 2.
+  - Deux acteurs du niveau, modifiés dans des transactions de l'éditeur (surcharge du cube, tache sans type), puis annulés trois fois (`TRANSACTION UNDO`, l'équivalent de Ctrl+Z). Après l'annulation, la liste des maps modifiées est vide.
+- **État final** : `get_dirty_map_packages` = [] ; `get_dirty_content_packages` = [`DA_TypePreuve_Sang`]. Sa valeur est revenue à **2,0**, la même que sur le disque. Le rechargement sans sauvegarde a été **refusé** par l'éditeur (« les ressources modifiées ne peuvent être rechargées »), car le paquet est marqué modifié. **À signaler** : à la fermeture de l'éditeur, répondre « Ne pas enregistrer » pour ce DA (l'enregistrer n'aurait de toute façon aucun effet, sa valeur est identique). `git status` est propre.
+
+### Compilation
+Le C++ a été compilé par l'orchestrateur avec Build.bat, résultat Succeeded, 0 erreur et 0 avertissement (`1885270`). L'éditeur charge bien la nouvelle classe : les 3 DA sont de classe `EvidenceTypeDataAsset`. Le C++ n'a pas changé depuis.
+
+### Valeurs attendues (niveau réel : 2 taches + le cube, total 11)
+Score = 100 × Σ(Gravite × Intensite des preuves Active) / Σ(Gravite de toutes les preuves non Invalide). Les preuves neutralisées restent dans le total (règle T003/T004).
+- Départ : (2 + 2 + 7) / 11 = **100 %**.
+- Tache 1, quatre essuyages : (1,5+2+7)/11 = **95,5** ; 10/11 = **90,9** ; 9,5/11 = **86,4** ; 9/11 = **81,8 %**.
+- Tache 2, quatre essuyages : 8,5/11 = **77,3** ; 8/11 = **72,7** ; 7,5/11 = **68,2** ; 7/11 = **63,6 %**.
+- Cube (7), quatre essuyages : 5,25/11 = **47,7** ; 3,5/11 = **31,8** ; 1,75/11 = **15,9** ; **0 %**.
+- Ensuite, création d'une TracePas (3) : 3/14 = **21,4 %**. Puis ses essuyages : 2,25/14 = **16,1** ; 1,5/14 = **10,7** ; 0,75/14 = **5,4** ; **0 %**.
+
+### Critères d'acceptation
+- [x] **Compilation sans erreur ni avertissement** : Build.bat Succeeded, 0/0 (orchestrateur, `1885270`).
+- [x] **Score à 100 % au lancement, mêmes scores qu'en T004.** `Nettoyeur.ListePreuves` → `100.0 % (3 preuve(s)) | Total maximal = 11.00`. Les deux taches affichent `TypePreuve=DA_TypePreuve_Sang Gravite=2.00`, le cube `TypePreuve=DA_TypePreuve_Empreinte Gravite=7.00 Visibilite=UVSeulement`, et toutes les preuves `Origine=Crime Decouverte=non Emplacement=Scene`. J'ai fait les 12 essuyages par *IA_Essuyer*. Valeurs obtenues : 95,5 → 90,9 → 86,4 → 81,8 → 77,3 → 72,7 → 68,2 → 63,6 → 47,7 → 31,8 → 15,9 → **0,0 %**. C'est **exactement** le calcul ci-dessus. Chaque preuve passe à `Intensite=0.00 Etat=Neutralisee` et est cachée (`hidden=True`).
+- [x] **Gravité, nom et visibilité viennent du DA ; changer `GraviteParDefaut` agit au lancement suivant.** Le cube s'appelle désormais « Empreinte digitale » (nom du DA), Famille Empreinte, visibilité UVSeulement. J'ai mis `DA_TypePreuve_Sang` à 4 hors PIE, puis relancé Play : les deux taches passent à `Gravite=4.00` et le total à **15.00**. Pendant ce temps, les acteurs du niveau gardaient `Gravite=2.0` stocké, sans avoir été touchés. J'ai remis le DA à 2.
+- [x] **Surcharge par acteur, et preuve sans type.** Réglages faits hors PIE dans une transaction : sur le cube, Surcharger Gravite coché et Gravite = 5 ; sur la tache 1, Type Preuve vidé et Gravite = 1,5. Au Play : `[0] … TypePreuve=aucun Famille=Sang Gravite=1.50`, `[2] … TypePreuve=DA_TypePreuve_Empreinte … Gravite=5.00 (surchargee)`, total **8.50** (1,5 + 2 + 5). Décocher la surcharge dans l'éditeur remet bien la Gravite à **7.0** (par `PostEditChangeProperty`). Tout a été annulé ensuite.
+- [x] **`TestCreerPreuve`.** `Nettoyeur.TestCreerPreuve /Game/Nettoyeur/Preuves/Types/DA_TypePreuve_TracePas` donne `Preuve creee : BP_PreuveNettoyable_C_0 (type DA_TypePreuve_TracePas, origine Joueur)`, `21.4 % (4 preuve(s)) | Total maximal = 14.00`, `[3] … (Trace de pas) Famille=Empreinte Gravite=3.00 … Origine=Joueur`. L'acteur est posé au sol (z = 211, sol à 210) et garde l'échelle du Blueprint (0,8 / 0,8 / 0,02, donc `MultiplyWithRoot` marche). Je l'ai essuyé 4 fois : 16,1 → 10,7 → 5,4 → **0 %**, `Neutralisee`, caché. Cas d'erreur, tous sans crash et sans rien créer :
+  - `…/DA_TypePreuve_Empreinte` → `Warning: CreerPreuve : le type DA_TypePreuve_Empreinte n'a pas de ClasseAApparaitre, rien n'est cree.`
+  - `…/DA_Inexistant` → `Warning: Type de preuve introuvable : …/DA_Inexistant.DA_Inexistant`.
+  - Sans argument → message d'usage.
+  - Chemin d'un Blueprint qui n'est pas un DA (`…/BP_TacheSang`) → « introuvable ».
+  - Le texte de **Copier la référence** (`/Script/Nettoyeur.EvidenceTypeDataAsset'/Game/…/DA_TypePreuve_TracePas.DA_TypePreuve_TracePas'`) fonctionne bien et crée la preuve.
+  - En plus, par appel direct : `CreerPreuve(None, …)` → `Warning: … aucun type de preuve fourni` et retour `None`. `CreerPreuve(DA_TypePreuve_Sang, T, Support = BP_ObjetGrab_SansLancer, bCreeParJoueur = False)` → un `BP_TacheSang_C` est créé avec origine Crime et Gravite 2, il est attaché au support (`get_attach_parent_actor` = BP_ObjetGrab_SansLancer), et le score donne 5/19 = 26,3 % comme attendu.
+- [x] **`TestDecouvrir` : une seule diffusion par preuve.**
+  - `TestDecouvrir 0` → une seule ligne `Preuve decouverte : BP_TacheSang_1`, puis « 1 nouvelle(s) ».
+  - `TestDecouvrir 0` une deuxième fois → « 0 nouvelle(s) », **aucune** nouvelle ligne `Preuve decouverte`.
+  - `TestDecouvrir all` → exactement 5 lignes, une par preuve pas encore découverte, puis « 5 nouvelle(s) ».
+  - `all` une deuxième fois → 0.
+  - La ligne `Preuve decouverte` est écrite dans `NotifierPreuveDecouverte`, juste avant `OnPreuveDecouverte.Broadcast`, avec la même condition. Le nombre de lignes est donc égal au nombre de diffusions (vérifié sans aucun delegate Python).
+  - `ListePreuves` montre `Decouverte=oui`. Le score reste à 26,3 %. `TestDecouvrir 99` → « Preuve introuvable ».
+- [x] **Requêtes découvertes / joueur / emplacement.** Après `TestEmplacement 1 Contenant` et `TestEmplacement 3 Van` :
+  - `ListePreuves Contenant` → seulement [1] ; `Van` → seulement [3] ; `Scene` → [0], [2], [4], [5] ; `Enterree` → 0.
+  - `joueur` → [3] et [4], les deux TracePas créées ; `decouvertes` → les 6.
+  - Les mêmes résultats sont obtenus par appel direct des fonctions `get_preuves_par_emplacement`, `get_preuves_creees_par_joueur` et `get_preuves_decouvertes`.
+  - Un emplacement inconnu ou un filtre inconnu → message d'usage. Le score ne change pas.
+- [x] **Grab, Pull, Lancer (D019), Essuyer inchangés ; log propre.** Voir Non-régression. Côté jeu, le log ne contient que les `Warning` voulus des cas d'erreur (LogPreuves). Les seules autres erreurs viennent de mes propres scripts Python (fautes d'attribut, `LogUtils: The Editor is currently in a play mode`, et la pile d'appels de la boîte de dialogue « rechargement refusé » en mode script).
+- [x] **Journaux et notions conformes**, avec deux petites remarques de doc (R3).
+
+### Non-régression
+- **Essuyer** : 16 essuyages par *IA_Essuyer*, sur les 3 preuves du niveau et sur la preuve créée, avec les bons paliers 0,75 / 0,5 / 0,25 / 0 → `Neutralisee` + caché. Un essuyage sans cible valable (visée sur le sol `SM_Cylinder`, ou sur une preuve déjà cachée) ne change rien.
+- **Pull** : *IA_Pull* maintenu en reculant → `BP_ObjetPull_Test` suit (x −20 → −511). Le relâcher le lâche. Comme le jeu tournait à 3 images/s et que je reculais de 200 cm par image, le cube est tombé hors de la plateforme : c'est un effet de mon test, limité au PIE.
+- **Grab / Lancer D019** :
+  - Clic droit maintenu (*IA_Grab* injecté) → `IsHoldingObject = True`.
+  - *IA_Lancer* sur une image → `IsModeLancer = True`.
+  - Relâcher le clic droit en mode armé → la caisse part vers l'avant (vitesse x = +465).
+  - Second essai sans armer : relâcher → simple lâcher, la caisse n'est pas propulsée vers l'avant.
+  - Aucun fichier de `Carry/`, `InteractionComponent`, `PreuveNettoyable` ou `WidgetInteraction` n'est modifié (`git diff 8d3c4f5..HEAD -- Source` ne touche que `Evidence/`).
+
+### Cas limites testés
+Type absent, type sans classe, chemin faux, chemin qui n'est pas un DA, sans argument, format « Copier la référence », double découverte, `all` deux fois, numéro de preuve inconnu, emplacement inconnu, filtre inconnu, essuyage sans cible, essuyage d'une preuve neutralisée, preuve créée attachée à un support, preuve créée avec origine Crime.
+
+### Relecture code
+- Conforme à la fiche et à D020 :
+  - Le type est recopié au `BeginPlay`, **avant** `EnregistrerPreuve`.
+  - La surcharge réutilise `Gravite`.
+  - Sans type, la recopie est sautée.
+  - `OnEvidenceChanged` est réutilisé pour la découverte et l'emplacement, et `OnPreuveDecouverte` est diffusé par le registre.
+  - Le calcul du score n'a pas été modifié.
+- Aucun Tick ni DrawDebug ajouté. `GetRegistre()` remplace trois copies du même code. `LireValeurEnum` reprend la boucle de `TestEtat` sans en changer le comportement. Toutes les commandes sont dans `#if !UE_BUILD_SHIPPING`.
+- Pointeurs vérifiés : `Type`, `Classe`, `Monde`, `Acteur` après `SpawnActorDeferred` et après `FinishSpawning` (`IsValid`), `Support` (`IsValid` et différent de l'acteur), `Proprietaire` dans les logs. `ClasseAApparaitre.Get()` est testé, et une classe abstraite est refusée avant `SpawnActor`.
+- `CreerPreuve` : le composant créé en C++ est réglé **avant** son `BeginPlay`, ce qui donne une seule inscription au registre, déjà avec les bonnes valeurs (observé : pas de valeur intermédiaire dans le log). Le cas d'un composant ajouté dans un Blueprint, ou sans composant, est traité (`AddInstanceComponent` + `RegisterComponent`) mais **non testé**, car aucun asset ne correspond à ce cas. C'est documenté comme limite connue.
+- **R1 (remarque, non bloquante)** : `PostEditChangeProperty` recopie le type **dans l'éditeur**. Combinée à la propagation des valeurs par défaut d'un Blueprint, cette recopie a réécrit les anciennes valeurs propres du cube (Empreinte / 7 / « Empreinte (test) ») quand `BP_PreuveNettoyable` a reçu le type Sang. editeur-contenu l'a constaté (§4.4 de son journal). En jeu, il n'y a aucun effet : le `BeginPlay` fait foi. En revanche, si l'on vide ensuite Type Preuve, l'acteur garde les valeurs du type et non plus ses valeurs d'origine. Cela nuance la phrase de D020 « sans réécrire en silence les acteurs du niveau ». À garder en tête quand on posera beaucoup d'instances. Rien à corriger dans T005.
+- **R2 (remarque, non bloquante)** : `TestCreerPreuve` vise un point à 150 cm devant le joueur. Mais le pivot de `BP_PreuveNettoyable` est **dans un coin** du plateau de 80 × 80 cm, donc la preuve apparaît décalée d'environ +40 cm en X et en Y locaux par rapport à ce point. Cela vient du pivot de l'asset, pas du code. C'est sans importance pour un test, mais à revoir en T011 (decals : pivot au centre).
+
+### Relecture documentation
+- `gameplay-cpp.md` (T005) : toutes les sections sont présentes. Le pourquoi est bien expliqué : recopie au BeginPlay plutôt qu'en OnRegister, `UPrimaryDataAsset`, choix des événements. 8 notions nouvelles, chacune avec son bloc et son entrée dans `notions.md` : Data Asset, `TSubclassOf`, `PostEditChangeProperty`, `EditCondition`, `FilterByPredicate`, apparition différée, composant ajouté à l'exécution, `LoadObject`. La procédure éditeur pour editeur-contenu est écrite comme un humain la ferait.
+- `editeur-contenu.md` (T005) : les étapes A à E sont écrites comme des gestes, avec le tableau « appel MCP → geste manuel », la notion « propagation d'un défaut » ajoutée à `notions.md`, et la note sur le total 11.
+- **R3 (doc, mineur)** :
+  1. L'entrée T005 de `gameplay-cpp.md` dit encore « non compilé / non testé » (§5, §7). Il manque l'encart « Mise à jour orchestrateur » utilisé en T002b (compilé `1885270`, 0/0).
+  2. La fiche indiquait « editeur-contenu … non commité », alors que c'est commité en `4298d21`. J'ai mis le statut à jour.
+  3. La procédure QA de la fiche suppose un total de 9 ; la note d'editeur-contenu corrige à 11. La procédure développeur ci-dessous utilise 11.
+- Non vérifié visuellement : la ligne de debug **à l'écran** (`Nettoyeur.AfficherScore 1`), parce que la capture du viewport n'inclut pas les messages à l'écran. Le code montre que l'écran et `Nettoyeur.Score` utilisent la même fonction `DecrirePreuve`, qui se termine par `Visibilite=… Origine=… Decouverte=…`. À regarder par le développeur (étape 8 ci-dessous).
+
+### Procédure de validation pour le développeur
+Play dans `Lvl_FirstPerson`, console (`²`), Output Log filtré sur **LogPreuves**.
+1. `Nettoyeur.ListePreuves` → `100.0 % (3 preuve(s)) | Total maximal = 11.00` ; taches `TypePreuve=DA_TypePreuve_Sang Gravite=2.00`, cube « Empreinte digitale » `Gravite=7.00 Visibilite=UVSeulement`.
+2. Essuie une tache 4 fois (E) puis `Nettoyeur.Score` → **81,8 %** (paliers 95,5 / 90,9 / 86,4 / 81,8). Fais pareil pour l'autre tache → **63,6 %**, puis le cube → **0 %**.
+3. `Nettoyeur.TestCreerPreuve /Game/Nettoyeur/Preuves/Types/DA_TypePreuve_TracePas` → un plateau apparaît devant toi, posé au sol, avec le log `origine Joueur` et un score de **21,4 %** (total 14). Essuie-le 4 fois → 0 %.
+4. `Nettoyeur.TestCreerPreuve /Game/Nettoyeur/Preuves/Types/DA_TypePreuve_Empreinte` → Warning « n'a pas de ClasseAApparaitre », rien n'apparaît.
+5. `Nettoyeur.TestDecouvrir 0` → une ligne `Preuve decouverte`, « 1 nouvelle(s) ». Retape la même commande → « 0 nouvelle(s) ». Puis `Nettoyeur.TestDecouvrir all`.
+6. `Nettoyeur.TestEmplacement 1 Contenant` puis `Nettoyeur.ListePreuves Contenant` → seulement la preuve [1]. `Nettoyeur.ListePreuves joueur` → seulement la TracePas.
+7. Hors Play : `DA_TypePreuve_Sang` → Gravite Par Defaut = 4 → Play → `Nettoyeur.ListePreuves` → taches à 4.00, total **15**. Remets 2 et enregistre (ou n'enregistre pas).
+8. `Nettoyeur.AfficherScore 1` → chaque ligne à l'écran se termine par `Visibilite=… Origine=… Decouverte=…`.
+9. Vérifie que Grab (clic droit maintenu), le lancer (clic gauche pour armer, puis relâcher le clic droit) et Pull (R) marchent comme avant.
+10. À la fermeture de l'éditeur, si `DA_TypePreuve_Sang` est proposé à l'enregistrement : « Ne pas enregistrer » (reste de mon test, valeur identique à celle du disque).
+
+---
+
 ## QA T002b — Lancer visé : trajectoire transparente et puissance à la molette — 2026-12-08 (mis à jour le 2026-12-09)
 **Verdict en vigueur (contrôles D019, 2026-12-09) :** ✅ **Validé QA, avec une réserve — en attente de validation humaine.** E1 à E8 passent avec le vrai graphe et les vraies entrées. Réserve **RD19-1** : six nœuds orphelins restent dans le graphe. Ils n'ont aucun effet, mais la procédure demandait de les supprimer (étape 4). Détail dans « Contrôles D019 » ci-dessous. *(Le verdict D018 est remplacé, car D019 remplace D018.)*
 

@@ -1,6 +1,6 @@
 # T005 — Types de preuve en données
 
-**Statut :** Prêt pour QA (gameplay-cpp terminé, compilé au commit `1885270` ; `editeur-contenu` terminé le 2026-12-09, non commité ; prochaine étape : `qa`)
+**Statut :** Validé QA — en attente du développeur (2026-12-09 ; C++ `1885270`, assets `4298d21` ; remarques non bloquantes R1–R3 dans `doc/agents/qa.md`)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T005-types-preuve`, depuis `tache/T002b-lancer-vise` (D011)
 **Étape du GDD :** §5.2 (état / apparence), §5.5 (visibilité), §5.6 (réactions en chaîne), §9.4 (traces du joueur dans le résultat) ; `doc/design/catalogue-preuves.md` §3 ; `doc/feuille-de-route.md` (T005)
@@ -70,15 +70,17 @@ Le score ne change pas dans cette tâche. Les règles qui utiliseront ces inform
 - Découverte en jeu par la vue ou la lampe UV (T008, T013).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Au lancement, le score vaut toujours 100 %. Le nettoyage d'une tache et d'un cube donne exactement les mêmes scores qu'en T004 (100 → 94,4 → … → 0 %).
-- [ ] La gravité, le nom et la visibilité d'une preuve viennent de son Data Asset. Changer `GraviteParDefaut` dans le DA change le score au lancement suivant, sans toucher aux acteurs.
-- [ ] La surcharge de gravité par acteur marche, et une preuve sans type garde ses valeurs propres.
-- [ ] `Nettoyeur.TestCreerPreuve` fait apparaître une preuve enregistrée (`bCreeParJoueur` = vrai) qui fait baisser le score (le total augmente) et qu'on peut nettoyer. Un type sans classe donne un log clair, sans crash.
-- [ ] `Nettoyeur.TestDecouvrir` passe `bDecouverte` à vrai, une seule diffusion par preuve, et `Nettoyeur.ListePreuves` le montre.
-- [ ] Les requêtes « découvertes », « créées par le joueur » et « par emplacement » renvoient les bonnes listes (vérifiées par la console ou par MCP).
-- [ ] Grab, Pull, Lancer (D019) et Essuyer sont inchangés. Le log ne contient aucun Warning ni Error du jeu.
-- [ ] Journaux et notions conformes à `doc/CONVENTION.md`.
+- [x] Compilation sans erreur ni avertissement.
+- [x] Au lancement, le score vaut toujours 100 %. Le nettoyage d'une tache et d'un cube donne exactement les mêmes scores qu'en T004 (100 → 94,4 → … → 0 %).
+- [x] La gravité, le nom et la visibilité d'une preuve viennent de son Data Asset. Changer `GraviteParDefaut` dans le DA change le score au lancement suivant, sans toucher aux acteurs.
+- [x] La surcharge de gravité par acteur marche, et une preuve sans type garde ses valeurs propres.
+- [x] `Nettoyeur.TestCreerPreuve` fait apparaître une preuve enregistrée (`bCreeParJoueur` = vrai) qui fait baisser le score (le total augmente) et qu'on peut nettoyer. Un type sans classe donne un log clair, sans crash.
+- [x] `Nettoyeur.TestDecouvrir` passe `bDecouverte` à vrai, une seule diffusion par preuve, et `Nettoyeur.ListePreuves` le montre.
+- [x] Les requêtes « découvertes », « créées par le joueur » et « par emplacement » renvoient les bonnes listes (vérifiées par la console ou par MCP).
+- [x] Grab, Pull, Lancer (D019) et Essuyer sont inchangés. Le log ne contient aucun Warning ni Error du jeu.
+- [x] Journaux et notions conformes à `doc/CONVENTION.md`.
+
+**QA (2026-12-09)** : tous les critères vérifiés par MCP (niveau réel : 2 taches + cube, total 11 ; scores 100 → 95,5 → … → 81,8 → … → 63,6 → … → 0 %, identiques au calcul T004). Détail et preuves : `doc/agents/qa.md`, entrée QA T005.
 
 ## Consignes QA (rappel)
 Pas de fonction Python branchée sur des delegates de jeu, pas de `set_editor_property` sur des composants ou acteurs en PIE (crash de l'éditeur en T004). Pendant le PIE, on utilise les commandes console et les appels de fonctions.
@@ -175,3 +177,6 @@ Détail dans `doc/agents/editeur-contenu.md`, entrée T005 (procédure A à E su
 - Le niveau a **deux** taches + le cube : total de départ **11** (et non 9). Adapter : étape 3 → la première tache essuyée donne 100 × 10,5 / 11 = 95,5 % (pas 94,4 %) ; il faut **deux** taches + le cube pour arriver à 0 % ; étape 4 (Sang à 4) → total 15 ; étape 5 (cube à 5) → total 9 ; étape 7 → total 11 → 14 (25 % devient 3 / 14 = 21,4 % si tout le reste est nettoyé). Ou passer une tache `Invalide` par `Nettoyeur.TestEtat` pour retrouver les chiffres de T004.
 - Dans les Détails : les trois DA ; `BP_TacheSang` sans flèche jaune sur Type Preuve ; le cube avec Type Preuve = Empreinte.
 - `BP_TacheSang` et les deux taches du niveau ont été réenregistrés sans changement de réglage (propagation du défaut du parent) : diff binaire seulement.
+
+
+> **Note orchestrateur (2026-12-09)** : la procédure de test ci-dessus suppose un total de 9 ; le niveau réel en a 11 (deux taches + le cube). Les valeurs qui font foi sont celles du rapport QA (`doc/agents/qa.md`, « QA T005 »). Remarque R2 (pivot de `BP_PreuveNettoyable` dans un coin, apparition décalée d'environ 40 cm) reportée à T011.

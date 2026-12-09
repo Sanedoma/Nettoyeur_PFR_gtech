@@ -6,6 +6,9 @@
 
 ## T005 — Types de preuve en données (code) — 2026-12-09
 
+> **Mise à jour orchestrateur (2026-12-09)** : compilé par Build.bat éditeur fermé (Succeeded, 0 erreur / 0 avertissement, commit `1885270`) ; Data Assets créés par `editeur-contenu` (`4298d21`) ; validé QA (voir `doc/agents/qa.md`, « QA T005 »). Les mentions « non compilé / non testé » ci-dessous sont périmées.
+
+
 **Objectif :** décrire chaque famille de preuve par un **Data Asset** réglé dans l'éditeur (nom, gravité, visibilité, classe à faire apparaître) au lieu de valeurs tapées acteur par acteur ; donner à chaque preuve les informations dont les tâches suivantes auront besoin (visibilité, origine crime/joueur, découverte, emplacement) ; offrir **une seule fonction** pour créer une preuve en jeu. Le score ne change pas.
 **Étape du GDD :** §5.2 (état / apparence), §5.5 (visibilité), §5.6 (réactions en chaîne), §9.4 (traces du joueur) ; `doc/design/catalogue-preuves.md` §1 et §3.
 **Branche :** `tache/T005-types-preuve`
