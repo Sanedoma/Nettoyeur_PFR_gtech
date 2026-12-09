@@ -1,6 +1,6 @@
 # T007 — Mission MVP, menus et écran de résultat
 
-**Statut :** Code écrit, à compiler (gameplay-cpp terminé ; compilation éditeur fermé par l'orchestrateur, puis `editeur-contenu`, geste du développeur K, `qa`)
+**Statut :** Prêt pour QA **après les gestes du développeur** (G1 à G4 : Concepteurs des quatre WBP ; K : retrait du faux « Mission terminée » ; G5 : contrôle rapide). C++ compilé (`f3c2ad3`) ; `editeur-contenu` a fait A à J (sauf Concepteurs), non commité.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T007-mission-menus`, depuis `tache/T006-outils-inventaire` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -169,7 +169,72 @@ Compiler, enregistrer. **Ne pas toucher au graphe** (le bloc « Mission terminé
 
 ---
 
-## Geste du développeur : retirer le faux « Mission terminée » (K)
+## Réalisé par `editeur-contenu` (2026-12-09) — A à J faits, sauf les Concepteurs
+Détail, valeurs et correspondance MCP → gestes : `doc/agents/editeur-contenu.md`, entrée T007.
+- **Créés** dans `Content/Nettoyeur/Mission/` : `WBP_HudMission`, `WBP_Tableau`, `WBP_Resultat`, `WBP_MenuPrincipal` (bonnes classes parentes, **Concepteurs vides**, *Niveau Mission* du menu = `Lvl_FirstPerson`), `BP_ControleurMenu` (*Classe Widget Menu* = `WBP_MenuPrincipal`), `BP_GameModeMenu` (*Player Controller Class* = `BP_ControleurMenu`, *Default Pawn Class* = Aucun), `BP_TableauObjectifs` (*Ecran → Widget Class* = `WBP_Tableau`), `BP_BoutonEchapper` (disque 30 × 10 cm, `BasicShapeMaterial`, prompt « E : S'échapper », [Utiliser]), `DA_Mission_Maison` (« Mission 1 — La maison », briefing, 4 objectifs, 480 s, 25 %, *Niveau Menu* = `L_MenuPrincipal`).
+- **Niveau** `Content/Nettoyeur/Maps/L_MenuPrincipal` (vide, *GameMode Override* = `BP_GameModeMenu`).
+- **Project Settings** : *Game Default Map* = `L_MenuPrincipal` (`DefaultEngine.ini`) ; *Editor Startup Map* inchangée.
+- **`BP_FirstPersonCharacter`** (Class Defaults seulement) : *Action Utiliser* = `IA_Essuyer`, *Classe Widget Hud Mission* = `WBP_HudMission`, *Classe Widget Resultat* = `WBP_Resultat`.
+- **`WBP_Interaction`** : ligne *Utiliser* → « E : Utiliser » (déjà présente par défaut, enregistrée dans l'asset).
+- **`Lvl_FirstPerson`** : `ConfigMission` (−100 ; 0 ; 260 ; *Mission* = `DA_Mission_Maison`), `BP_TableauObjectifs` (320 ; 0 ; 360, lacet 180 : droit devant au spawn, derrière les outils), `SM_SocleBouton` (cube 40 × 40 × 95 cm en 200 ; −180 ; 252,5 — ajout de l'agent pour que le bouton ne flotte pas), `BP_BoutonEchapper` (200 ; −180 ; 305, posé sur le socle).
+- **Contrôle (PIE)** : `Lvl_FirstPerson` → `Mission demarree : DA_Mission_Maison (Mission 1 — La maison), chrono 480 s, seuil 25.0 %`, `Total = 11.00` ; `Nettoyeur.Mission.Duree 20` → fin du chrono → `ECHEC | Raison = RondeTerminee | Score final = 36.4 % | Vues = 2 | Restantes = 1 | Traitees = 0 | Traces du joueur = 0` ; `L_MenuPrincipal` → `BP_GameModeMenu_C`, `BP_ControleurMenu_C`, curseur visible, aucun pion, `WBP_MenuPrincipal_C` créé. **Aucun Warning ni Error du jeu.** Affichages non vérifiables (Concepteurs vides).
+
+---
+
+## Gestes du développeur (G1 à G5, puis K)
+Ces gestes ne se scriptent pas proprement (arbre du Concepteur, nœuds d'un graphe). Ordre : G1 → G4, puis K, puis G5.
+
+**Rappels pour G1 à G4** (éditeur en français, anglais entre parenthèses) :
+- Ouvrir le WBP (double-clic dans `Content/Nettoyeur/Mission/`) → onglet **Concepteur (Designer)** en haut à droite.
+- Ajouter un élément : panneau **Palette** (à gauche) → taper son nom dans la recherche → **glisser** l'élément sur son parent dans le panneau **Hiérarchie (Hierarchy)**. Le premier élément (*Canvas Panel*) se glisse sur la ligne du haut `[WBP_…]`.
+- Renommer : sélectionner l'élément dans la Hiérarchie → **F2** → nom **exact** (majuscules comprises) → Entrée. C'est ce nom qui relie l'élément au C++ (`BindWidget`).
+- Les réglages de placement sont dans **Détails → Emplacement (Slot)** ; police : **Détails → Apparence (Appearance) → Police (Font) → Taille (Size)** ; texte : **Détails → Contenu (Content) → Texte (Text)**.
+- Fin de chaque WBP : **Compiler** → le *Journal de compilation* (en bas) ne doit plus afficher « Une association de widget requise … n'a pas été trouvée » → **Enregistrer**.
+- Type « Text » de la Palette = *Text Block* ; « Button » = *Button*. Un nom correct sur un mauvais type = message d'erreur à la compilation.
+
+**G1 — `WBP_HudMission`** (le chrono en haut de l'écran)
+1. Palette → **Canvas Panel** → glisser sur `[WBP_HudMission]`.
+2. Palette → **Text** → glisser sur *Canvas Panel* → F2 → **`TexteChrono`**.
+3. *TexteChrono* → Détails → Emplacement : **Ancres (Anchors)** → choisir **haut-centre** (2ᵉ case de la 1ʳᵉ ligne) ; **Position X** = 0, **Position Y** = 30 ; **Alignement (Alignment)** X = 0,5, Y = 0 ; **Taille selon le contenu (Size To Content)** ✓.
+4. Apparence → Police → **Taille** = 40 ; **Justification** = centrée (icône du milieu). Contenu → Texte = `08:00` (aperçu seulement : le C++ le réécrit).
+5. Compiler (aucun message) → Enregistrer.
+
+**G2 — `WBP_Tableau`** (le contenu de l'écran du tableau, 1000 × 700 pixels)
+1. En haut à droite du Concepteur, liste **Remplir l'écran (Fill Screen)** → **Personnalisé (Custom)** → largeur **1000**, hauteur **700** (taille d'aperçu = *Draw Size* de l'écran du tableau).
+2. Palette → **Canvas Panel** → sur `[WBP_Tableau]`.
+3. Palette → **Border** → sur *Canvas Panel*. Détails → Emplacement → **Ancres** → **plein écran** (dernière case, en bas à droite) ; **Décalage gauche / haut / droite / bas (Offset Left/Top/Right/Bottom)** = 0 / 0 / 0 / 0. Apparence → **Couleur du pinceau (Brush Color)** → R = G = B = 0,03, A = 1 (gris très foncé, opaque). Contenu → **Remplissage (Padding)** = 40 (marge intérieure).
+4. Palette → **Vertical Box** → sur *Border*.
+5. Dans la *Vertical Box*, dans cet ordre, glisser quatre **Text** et les renommer :
+   | Ordre | Nom (F2) | Taille de police | Autres réglages |
+   |---|---|---|---|
+   | 1 | **`TexteNomMission`** | 48 | Emplacement → Remplissage → Bas = 20 |
+   | 2 | **`TexteBriefing`** | 24 | **Retour à la ligne automatique (Auto Wrap Text)** ✓ ; Remplissage bas = 20 |
+   | 3 | **`TexteObjectifs`** | 28 | Remplissage bas = 20 |
+   | 4 | **`TexteChrono`** | 36 | — |
+6. Compiler (aucun message) → Enregistrer.
+
+**G3 — `WBP_Resultat`** (l'écran de fin)
+1. Palette → **Canvas Panel** → sur `[WBP_Resultat]`.
+2. Palette → **Border** → sur *Canvas Panel* : Ancres **plein écran**, décalages 0 / 0 / 0 / 0 ; **Couleur du pinceau** = noir (R = G = B = 0), **A = 0,85** ; Contenu → **Alignement horizontal (Horizontal Alignment)** = **centre**, **Alignement vertical (Vertical Alignment)** = **centre** (icônes « centrer »).
+3. Palette → **Vertical Box** → sur *Border*.
+4. Dans la *Vertical Box*, dans l'ordre :
+   - **Text** → **`TexteTitre`** : police 56, Justification centrée ; Emplacement → **Alignement horizontal** = centre ; Remplissage bas = 20 ; texte d'aperçu « MISSION ÉCHOUÉE ».
+   - **Text** → **`TexteDetails`** : police 26 ; Remplissage bas = 30 ; texte d'aperçu sur quelques lignes (Maj+Entrée pour aller à la ligne).
+   - **Button** → **`BoutonRetourMenu`** : Emplacement → **Alignement horizontal** = centre.
+   - **Text** glissé **sur `BoutonRetourMenu`** (il devient son enfant) : texte `Retour au menu`, police 32, **couleur** (Apparence → Couleur et opacité) noire pour être lisible sur le bouton clair. Nom sans importance (non lié).
+5. Compiler (aucun message) → Enregistrer.
+
+**G4 — `WBP_MenuPrincipal`** (le menu)
+1. Palette → **Canvas Panel** → sur `[WBP_MenuPrincipal]`.
+2. Palette → **Vertical Box** → sur *Canvas Panel* : Ancres **centre** (case du milieu) ; Position X = 0, Y = 0 ; **Alignement** X = 0,5, Y = 0,5 ; **Taille selon le contenu** ✓.
+3. Dans la *Vertical Box*, dans l'ordre :
+   - **Text** : texte `NETTOYEUR`, police 72, Justification centrée, Remplissage bas = 40 (nom libre, non lié).
+   - **Button** → **`BoutonJouer`** : Emplacement → Remplissage = 10 (tous les côtés) ; Alignement horizontal = **remplir (Fill)**. Puis un **Text** glissé **sur** `BoutonJouer` : `Jouer`, police 32, couleur noire, Justification centrée.
+   - **Button** → **`BoutonQuitter`** : mêmes réglages ; **Text** enfant `Quitter`, police 32, couleur noire.
+4. Compiler (aucun message) → Enregistrer.
+5. **Class Defaults** (barre d'outils) → catégorie *Menu* → vérifier **Niveau Mission** = `Lvl_FirstPerson` (déjà réglé par l'agent ; il doit avoir survécu à la compilation).
+
+### Geste du développeur : retirer le faux « Mission terminée » (K)
 À faire **à la main** dans `BP_FirstPersonCharacter` (graphe non scriptable de façon fiable). Le graphe est décrit dans `doc/agents/editeur-contenu.md` (T001, point 4.d) ; s'il diffère, garder le principe : l'événement ne doit plus que mettre la barre à jour.
 1. Ouvrir `BP_FirstPersonCharacter` → onglet **Event Graph**. **Ctrl+F** → taper `RecevoirProgressionNettoyage` → double-clic sur le résultat : le graphe se centre sur l'événement rouge **RecevoirProgressionNettoyage** (sortie *Progression*).
 2. Repérer, à sa droite, les nœuds de la « mission terminée » : **>=** (B = 1.0), **Branch** n° 1, **Get MissionTerminee**, **NOT Boolean**, **Branch** n° 2, **Set MissionTerminee**, **Afficher Mission Terminee**. Le nœud **Mettre A Jour Progression** (cible = le widget, entrée *Progression*) est à **garder**.
@@ -179,6 +244,12 @@ Compiler, enregistrer. **Ne pas toucher au graphe** (le bloc « Mission terminé
 6. **Compiler** (aucune erreur, aucun avertissement) → **Enregistrer**.
 7. Contrôle : **Ctrl+Maj+F** (*Find in Blueprints*) → `MissionTerminee` → seuls peuvent rester des résultats dans `WBP_Interaction` (fonction `AfficherMissionTerminee`). Nettoyage facultatif (développeur ou `editeur-contenu`) : dans `WBP_Interaction`, supprimer la fonction **AfficherMissionTerminee** puis le texte **TexteObjectifMission** du Concepteur (« Mission 1 — Première maison », remplacé par le tableau et le HUD) ; compiler, enregistrer.
 8. En jeu : nettoyer complètement une tache → la barre se remplit, **aucun** « MISSION TERMINÉE ! » ne s'affiche.
+
+**G5 — Contrôle rapide après G1 à G4 et K** (le reste est fait par la QA)
+1. **Jouer** (PIE) sur `Lvl_FirstPerson` : en haut de l'écran, `08:00` puis `07:59`… ; droit devant, le tableau affiche « Mission 1 — La maison », le briefing, 4 lignes « - … » et `Temps restant : 07:5x`.
+2. Viser le bouton sur le socle (à droite) → prompt `E : S'échapper` → **E** → écran « MISSION ÉCHOUÉE » sur fond noir transparent, bilan, bouton « Retour au menu » ; curseur visible.
+3. Clic **Retour au menu** → menu « NETTOYEUR » avec **Jouer** et **Quitter** → **Jouer** → retour dans la mission, chrono à `08:00`.
+4. Si un texte manque : vérifier son nom exact (F2) et que **Compiler** ne signale plus rien. Prévenir l'orchestrateur, qui passe la tâche à la QA.
 
 ---
 
