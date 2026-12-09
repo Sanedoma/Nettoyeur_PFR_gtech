@@ -1,6 +1,6 @@
 # T006 — Outils en main et inventaire (ceinture)
 
-**Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-09) — éditeur fermé + Build.bat par l'orchestrateur, puis `editeur-contenu` (procédure ci-dessous), puis `qa`
+**Statut :** Prêt pour QA (editeur-contenu, 2026-12-09) — **après deux gestes manuels du développeur** : retirer le bloc molette du graphe de `BP_FirstPersonCharacter` (procédure E.3) et placer les 3 éléments du Concepteur de `WBP_Ceinture` (procédure G.2–G.6). Détail : `doc/agents/editeur-contenu.md`, entrée T006, §4.5 b et §4.7 b.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T006-outils-inventaire`, depuis `tache/T005-types-preuve` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024) ; les outils sont posés à la zone de départ.
@@ -130,6 +130,25 @@ Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T006.
 - La barre est créée **par le C++** (`ClasseWidgetCeinture` dans les Class Defaults du personnage), pas par un graphe.
 
 **Compilation** : à faire **éditeur fermé** (nouvelles classes, `UPROPERTY`, `UFUNCTION`, enum modifié, `Build.cs` modifié : Live Coding ne suffit pas). Commande : `CLAUDE.md` §7. Attendu : `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+---
+
+## Réalisé par `editeur-contenu` (2026-12-09) — MCP Unreal, éditeur ouvert, aucun commit
+Détail pas à pas : `doc/agents/editeur-contenu.md`, entrée T006.
+
+- [x] **A** — `DA_Outil_Eponge` (Éponge, 0,3 kg, 0,25, souillable), `DA_Outil_Serpillere` (Serpillière, 2 kg, 0,5, souillable), `DA_Outil_Chiffon` (Chiffon, 0,2 kg, 0,25, non souillable) ; souillure 0,25 / essuyage ; `Content/Nettoyeur/Outils/`.
+- [x] **B** — `BP_Outil_Eponge` (Cube 12×8×5 cm), `BP_Outil_Serpillere` (Cylinder Ø4×100 cm, en main (70, 35, −45), Pitch −60), `BP_Outil_Chiffon` (Cube 20×20×2 cm) ; `BasicShapeMaterial` ; *Allowed Interactions* = [Ramasser] vérifié.
+- [x] **C** — `DA_TypePreuve_OutilSouille` (Sang, gravité 3, Directe, classe vide, outils vides) ; compatibilités Sang = Éponge, Serpillière ; TracePas = Serpillière, Éponge ; Empreinte = Chiffon.
+- [x] **D** — `IA_RamasserOutil`, `IA_LacherOutil`, `IA_Emplacement1..4` (Digital, sans trigger) ; `IMC_Default` : F, G, `One`/`Ampersand`, `Two`/`E_AccentAigu`, `Three`/`Quote`, `Four`/`Apostrophe` (10 lignes). Ligne molette inchangée.
+- [x] **E.1–E.2** — Class Defaults de `BP_FirstPersonCharacter` (4 entrées d'outils, *Action Molette* = `IA_PuissanceLancer`, *Classe Widget Ceinture* = `WBP_Ceinture`) ; Inventaire aux valeurs C++.
+- [ ] **E.3 — À FAIRE PAR LE DÉVELOPPEUR** : supprimer le bloc *IA_PuissanceLancer → Ajuster Puissance Lancer* du graphe (non scriptable proprement). Sans ça : double pas de puissance par cran en lancer armé (Q10 échoue).
+- [x] **F** — `WBP_Interaction` : ligne Ramasser = `F : Ramasser` écrite dans l'asset (elle était déjà héritée du C++) ; *Texte Outil Requis* inchangé.
+- [x] **G.1** — `WBP_Ceinture` créé, parent `WidgetCeinture`, compilé, enregistré.
+- [ ] **G.2–G.6 — À FAIRE PAR LE DÉVELOPPEUR** : Canvas Panel + `BoiteCases` (Horizontal Box) + `TextePoids` + `TexteMessage` dans le Concepteur (arbre de widgets non scriptable). Sans ça : barre invisible, aucun message d'erreur.
+- [x] **H** — 3 outils dans `Lvl_FirstPerson` à 2,5 m devant le Player Start : éponge (250, −50, 213), serpillière couchée (250, 0, 212,5, Pitch 90), chiffon (250, 50, 211,5). Niveau enregistré.
+- [x] **Contrôle PIE** : `Nettoyeur.Inventaire` → 0/4, 0 kg, 600 cm/s ; `Nettoyeur.TestDonnerOutil /Game/Nettoyeur/Outils/BP_Outil_Eponge` → ramassée dans l'emplacement 1 ; `Nettoyeur.Inventaire` → 1/4, 0,30 kg, 589,2 cm/s (−1,8 %, conforme à la formule). Outils posés au sol avec le bon DA. Log : aucun Warning ni Error.
+
+**À vérifier par la QA (en plus de Q1–Q12)** : touches AZERTY `&é"'` ; position en main de la serpillière ; le bloc molette retiré (Q10, un seul pas) ; la barre visible (Q1).
 
 ---
 

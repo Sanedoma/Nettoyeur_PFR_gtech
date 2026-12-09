@@ -105,9 +105,11 @@
 - **Modifiers Swizzle, Negate, Dead Zone** — transformer la valeur d'une touche pour un axe 2D → [explication](agents/editeur-contenu.md#notion-modifiers)
 - **Input Action Axis1D sur la molette (*Mouse Wheel Axis*)** — valeur ±1 pendant une image par cran ; sortie Triggered + Action Value → [explication](agents/gameplay-cpp.md#notion-input-axis1d-molette)
 - **Lier des entrées en C++ (`SetupPlayerInputComponent`, `BindAction`, `ETriggerEvent`, charge utile, `FInputActionValue`)** — équivalent C++ des nœuds *EnhancedInputAction* ; Started / Triggered ; un paramètre en plus par liaison ; coexiste avec le graphe → [explication](agents/gameplay-cpp.md#notion-entrees-cpp)
+- **Plusieurs touches pour une même action ; touches AZERTY (`Ampersand`, `E_AccentAigu`, `Quote`, `Apostrophe`)** — une ligne d'IMC par touche ; sur AZERTY la rangée du haut porte le nom du caractère, pas `One`…`Four` → [explication](agents/editeur-contenu.md#notion-touches-azerty)
 
 ## Interface (UMG)
 - **Widget Blueprint : Concepteur, Graphe, Create Widget, Add to Viewport** — créer et afficher une interface ; Is Variable ; visibilité → [explication](agents/editeur-contenu.md#notion-widget-blueprint)
+- **Widget Blueprint enfant d'une classe C++ (liaison par le nom)** — classe parente `UUserWidget` C++ ; le Concepteur fournit les éléments nommés comme les `BindWidget` ; facultatif = ignoré sans erreur → [explication](agents/editeur-contenu.md#notion-widget-parent-cpp)
 - **`meta = (BindWidget)` / `BindWidgetOptional`** — pointeur C++ rempli avec l'élément du Concepteur de même nom ; obligatoire ou facultatif → [explication](agents/gameplay-cpp.md#notion-bindwidget)
 - **`NativeConstruct` / `NativeDestruct`, `GetOwningPlayerPawn`, `AddUniqueDynamic`** — cycle de vie d'un widget en C++ (équivalent de BeginPlay / EndPlay) → [explication](agents/gameplay-cpp.md#notion-nativeconstruct)
 - **Construire des widgets en C++ (`WidgetTree->ConstructWidget`, slots, `FMargin`, `FSlateFontInfo`)** — ajouter des éléments au Concepteur en jeu ; réglages de placement portés par le slot → [explication](agents/gameplay-cpp.md#notion-widget-cpp)
