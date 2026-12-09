@@ -1,6 +1,6 @@
 # T006 — Outils en main et inventaire (ceinture)
 
-**Statut :** **Validé QA — en attente de validation humaine** (3e re-vérification QA, 2026-12-09, HEAD `b4981b6` + Live Coding `patch_1` réussi à 17:09).
+**Statut :** ✅ Validé par le développeur (2026-12-09), après QA (3 re-vérifications : molette double, outil qui traverse le sol, lâcher vers le bas, outils projetés par le joueur). Merge dans l'ordre D011.
 - **P3 corrigé** : outils au sol avec canal Pawn = Ignore, *Can Character Step Up On* = No, amortissement 0,5 / 2,0 (lus en jeu au départ et après un lâcher). Pile de 3 outils écroulée sous le joueur, pile traversée en marchant, joueur arrêté sur la serpillière et sur l'éponge : vitesse d'outil max 47 cm/s, joueur jamais déplacé, tout s'immobilise (~15 s pour la pile), outils re-ramassés par F.
 - **P2-bis et non-régression** conformes (lâcher −89/0/+60, mur collé → refus, Grab/lancer/molette/Pull, ceinture, nettoyage filtré, souillure + teinte, score 80,4 %, log propre).
 - **D5 corrigé** (notion + ancre). Remarques mineures non bloquantes : C7 (valeurs d'amortissement en dur), D6 (2e notion qui recoupe les lignes 25 et 98 de `notions.md`, sans ancre), O1/O2 (micro-dérive du chiffon, pile qui roule ~15 s).
@@ -284,7 +284,12 @@ Pré-requis : compilation OK, étapes A à H faites. Niveau réel : **2 taches (
 
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** des outils posés près du départ (éponge, serpillière, chiffon). On les ramasse avec F, ils vont dans une ceinture de 4 cases en bas de l'écran ; 1 à 4 ou la molette choisissent l'outil en main, G le pose. Plus on porte lourd, plus on marche lentement. Une tache de sang ne se nettoie qu'avec le bon outil, et l'éponge rougit en se salissant : elle devient elle-même une preuve.
+- **L'idée en mots simples :** c'est comme une trousse d'école. Chaque outil est une vraie chose qu'on prend et qu'on pose ; la ceinture est la trousse (4 places) ; chaque type de tache a sa liste d'outils qui marchent, comme une gomme pour le crayon mais pas pour le stylo. Une éponge pleine de sang, si tu l'oublies, c'est un indice contre toi.
+- **Ce qu'on apprend :** Data Asset pour décrire un objet sans code ; acteur physique qu'on attache à la caméra puis qu'on repose ; composant d'inventaire et événement pour mettre à jour l'interface ; widget C++ + Widget Blueprint liés par le nom (`BindWidget`) ; entrées Enhanced Input liées en C++, plusieurs touches pour une action (AZERTY) ; matériau dynamique (MID) et `Lerp` pour une couleur qui change ; physique : CCD, test de chevauchement, réponse de collision par canal, amortissement. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) `UToolDataAsset` + DA d'outils ; 2) `AOutil` (mesh physique + profil Ramasser) ; 3) `UInventaireComponent` (emplacements, ramasser, choisir, lâcher, vitesse) ; 4) compatibilité sur le type de preuve et filtre dans le nettoyage ; 5) souillure = preuve ajoutée à l'outil + teinte ; 6) widget ceinture ; 7) entrées. Détail : journaux `gameplay-cpp.md` et `editeur-contenu.md`, entrée T006.
+- **Pièges rencontrés :** un ancien bloc Blueprint encore branché faisait compter la molette deux fois (et un nœud supprimé reste visible en mémoire tant que l'historique d'annulation le garde : c'est le fichier enregistré qui fait foi) ; un petit objet lâché de haut traversait le sol (physique image par image → CCD et poser au lieu de lâcher) ; lâcher en regardant ses pieds mettait l'outil dans le joueur, qui l'éjectait ; un objet léger coincé sous le personnage était projeté à 80 m/s (→ le joueur ignore les outils, amortissement). Leçon : tester aussi les cas extrêmes.
+- **Pour aller plus loin :** ajoute un 4ᵉ outil (une brosse) qui nettoie les traces de pas deux fois plus vite mais pèse 3 kg ; ou fais clignoter la case de la ceinture quand l'outil en main est sale.
 
 ## Test du développeur (2026-12-09)
 Gestes manuels : Concepteur de `WBP_Ceinture` rempli. **Correction (QA T006, P1) :** le bloc molette n'a **pas** été retiré du graphe de `BP_FirstPersonCharacter` (le message du commit `403d75b` le dit à tort) — refait par le développeur (`c644485`), vérifié par la re-QA ; restent 2 nœuds orphelins (R1) à supprimer.

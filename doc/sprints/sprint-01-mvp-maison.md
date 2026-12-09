@@ -41,8 +41,8 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 
 | # | Tâche | Contenu | Agents | Dépend de | Statut |
 |---|---|---|---|---|---|
-| T006 | Outils et ceinture | Outils ramassables, ceinture de 4 emplacements, poids → vitesse, nettoyage filtré par l'outil, outil souillé = preuve. Les outils sont posés **au spawn** | gameplay-cpp, editeur-contenu | T005 ✅ | En cours (compilé) |
-| T007 | Mission MVP et menus | `UMissionDataAsset` + `UMissionSubsystem` (phases : Nettoyage avec chrono → Ronde → Résultat) ; menu principal (niveau + widget) ; tableau des objectifs ; bouton S'échapper ; écran de résultat (succès / échec) ; retour au menu ; retrait du faux « Mission terminée » Blueprint | gameplay-cpp, editeur-contenu | T006 | À faire |
+| T006 | Outils et ceinture | Outils ramassables, ceinture de 4 emplacements, poids → vitesse, nettoyage filtré par l'outil, outil souillé = preuve (+ teinte). Les outils sont posés **au spawn** | gameplay-cpp, editeur-contenu | T005 ✅ | ✅ Validé (2026-12-09) |
+| T007 | Mission MVP et menus | `UMissionDataAsset` + `UMissionSubsystem` (phases : Nettoyage avec chrono → Ronde → Résultat) ; menu principal (niveau + widget) ; tableau des objectifs ; bouton S'échapper ; écran de résultat (succès / échec) ; retour au menu ; retrait du faux « Mission terminée » Blueprint | gameplay-cpp, editeur-contenu | T006 | En cours |
 | T008 | Évacuer dehors | Volume « Dehors » derrière les portes et fenêtres : une preuve portable qui y entre devient **traitée** (emplacement HorsZone, ne compte plus) puis disparaît. Règle par type : le corps et ses parties sont refusés hors housse. Comptage pour le résultat | gameplay-cpp, editeur-contenu | T007 | À faire |
 | T009 | Corps et housse | Corps proxy lourd (traîné avec R) ; états du corps en données (poignardé, décapité, démembré, cloué…) ; parties éparpillées saisissables (= preuves) ; sang qui coule sans housse (`CreerPreuve`, origine Joueur) ; housse unique : y mettre le corps et les parties, la fermer, la traîner dehors ; décrocher un corps cloué avec le pied-de-biche | gameplay-cpp, editeur-contenu | T008 | À faire |
 | T010 | Ronde de police | Policiers (pion simple) qui suivent un chemin de points entre les pièces ; regard par rayons (cône) ; preuve visible vue = **vue par la police** (compte dans le résultat) ; joueur vu = échec ; démarrage à la fin du chrono ; fin de ronde = fin de mission ; ronde simulée si le joueur s'échappe | gameplay-cpp, editeur-contenu | T007, T009 | À faire |
@@ -54,9 +54,14 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 ## Suivi
 | Date | Événement |
 |---|---|
+| 2026-12-09 | T006 validée (après 3 re-vérifications QA). T007 démarrée. |
 | 2026-12-09 | Sprint ouvert : passage au MVP « maison » (D023, D024). T002b et T005 validées. T006 compilée (`c1cb991`) ; reste à créer les assets, QA, validation. |
 
 ## Journal du sprint
+### 2026-12-09 (suite)
+- T006 : 3 renvois QA (molette comptée deux fois — bloc Blueprint resté branché ; outil qui traverse le sol ; lâcher vers le bas dans la capsule ; outils projetés par le joueur), tous corrigés ; teinte de souillure ajoutée à la demande du développeur. **Validée.** Fil pédagogique rempli.
+- T007 démarrée.
+
 ### 2026-12-09
 - Le développeur réduit le premier rendu à l'intérieur de la maison et demande une organisation en sprints, chacun finissant par un exécutable jouable.
 - Règles du MVP fixées (D024) d'après ses réponses :
