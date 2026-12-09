@@ -68,6 +68,9 @@
 - **Chemins d'`#include` dans un sous-dossier du module** — recherche à côté du fichier puis dans `Source/` : `"Nettoyeur/Evidence/X.h"` depuis `Outils/` → [explication](agents/gameplay-cpp.md#notion-chemins-include)
 - **Dépendance de module : inclure ≠ lier** — UBT ne lie que les modules du `.Build.cs` (pas ceux des dépendances) ; sinon `LNK2019` → [explication](agents/gameplay-cpp.md#notion-dependance-liaison)
 - **Minuterie (`FTimerManager::SetTimer`, `FTimerHandle`, `ClearTimer`)** — appeler une fonction dans N secondes sans Tick ; même poignée = redémarrer → [explication](agents/gameplay-cpp.md#notion-timer)
+- **Temps de jeu (`UWorld::GetTimeSeconds`) et minuterie qui se répète (`bLoop`, `GetTimerRemaining`)** — secondes de jeu (s'arrêtent en pause) ; mesurer une durée ; temps avant le prochain appel → [explication](agents/gameplay-cpp.md#notion-temps-de-jeu)
+- **`USTRUCT(BlueprintType)`** — structure de données (`F…`) exposée : se copie, passe dans un événement, *Break* en Blueprint → [explication](agents/gameplay-cpp.md#notion-ustruct)
+- **Machine à états (enum de phase + transitions gardées)** — une seule variable d'étape, chaque transition vérifie la phase, une seule fonction change la phase et prévient → [explication](agents/gameplay-cpp.md#notion-machine-etats)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -79,6 +82,8 @@
 - **Data Asset (`UDataAsset`, `UPrimaryDataAsset`)** — fichier de données du Content Browser défini par une classe C++ ; les acteurs y font référence (types de preuve) → [explication](agents/gameplay-cpp.md#notion-data-asset)
 - **Attacher un acteur (`AttachToComponent`, `FAttachmentTransformRules`, `DetachFromActor`, `SetActorHiddenInGame`, `SetActorEnableCollision`)** — suivre un composant (ex. caméra) à une position relative ; couper la physique avant ; cacher, couper les collisions → [explication](agents/gameplay-cpp.md#notion-attacher-acteur)
 - **Character Movement (`UCharacterMovementComponent`, `MaxWalkSpeed`)** — composant qui déplace un `ACharacter` ; vitesse de marche max en cm/s, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-character-movement)
+- **Changer de niveau : `OpenLevel`, `OpenLevelBySoftObjectPtr`, `TSoftObjectPtr<UWorld>`** — tout le monde est détruit et recréé (mission relancée = à zéro) ; référence « molle » vers un niveau → [explication](agents/gameplay-cpp.md#notion-openlevel)
+- **PlayerController en C++ (`APlayerController`, `QuitGame`)** — le joueur sans corps : affiche le menu ; Blueprint enfant désigné par le Game Mode ; quitter le jeu → [explication](agents/gameplay-cpp.md#notion-playercontroller-cpp)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)
@@ -114,6 +119,9 @@
 - **`NativeConstruct` / `NativeDestruct`, `GetOwningPlayerPawn`, `AddUniqueDynamic`** — cycle de vie d'un widget en C++ (équivalent de BeginPlay / EndPlay) → [explication](agents/gameplay-cpp.md#notion-nativeconstruct)
 - **Construire des widgets en C++ (`WidgetTree->ConstructWidget`, slots, `FMargin`, `FSlateFontInfo`)** — ajouter des éléments au Concepteur en jeu ; réglages de placement portés par le slot → [explication](agents/gameplay-cpp.md#notion-widget-cpp)
 - **Créer et afficher un widget en C++ (`CreateWidget`, `AddToViewport`, `RemoveFromParent`, `IsLocalController`, `NotifyControllerChanged`)** — nœuds *Create Widget* / *Add to Viewport* en C++ ; attendre qu'un joueur local contrôle le pawn → [explication](agents/gameplay-cpp.md#notion-createwidget-cpp)
+- **`UWidgetComponent`** — widget UMG dessiné dans le monde (Widget Class, Space World, Draw Size) ; pas forcément de joueur propriétaire → [explication](agents/gameplay-cpp.md#notion-widgetcomponent)
+- **Clic d'un bouton en C++ (`UButton::OnClicked`, `SetIsEnabled`)** — s'abonner au clic au `NativeConstruct` ; griser après un clic → [explication](agents/gameplay-cpp.md#notion-bouton-onclicked)
+- **Pause (`SetGamePaused`) et modes d'entrée (`FInputModeGameOnly` / `UIOnly`, curseur, `SetIsFocusable`)** — le monde s'arrête, l'UI répond ; qui reçoit clavier et souris ; le mode survit au changement de niveau → [explication](agents/gameplay-cpp.md#notion-pause-modes-entree)
 
 ## Rendu (matériaux, decals, Niagara…)
 - **Material Instance Dynamic (MID) : `CreateDynamicMaterialInstance`, `SetScalarParameterValue`, slot de matériau** — copie d'un matériau propre à un mesh, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-mid)

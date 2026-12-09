@@ -37,7 +37,7 @@ namespace
 		// Debut de ligne identique a T003/T004 ; T005 ajoute visibilite, origine et decouverte a la fin.
 		const AActor* Proprietaire = Preuve->GetOwner();
 		return FString::Printf(
-			TEXT("[%d] %s (%s) Type=%s Gravite=%.2f Intensite=%.2f Etat=%s Contribution=%.2f/%.2f Visibilite=%s Origine=%s Decouverte=%s"),
+			TEXT("[%d] %s (%s) Type=%s Gravite=%.2f Intensite=%.2f Etat=%s Contribution=%.2f/%.2f Visibilite=%s Origine=%s Decouverte=%s VuePolice=%s"),
 			Index,
 			Proprietaire ? *Proprietaire->GetActorNameOrLabel() : TEXT("?"),
 			*Preuve->NomAffiche.ToString(),
@@ -49,7 +49,8 @@ namespace
 			Preuve->GetContributionMaximale(),
 			*NomValeurEnum(Preuve->Visibilite),
 			NomOrigine(Preuve),
-			Preuve->bDecouverte ? TEXT("oui") : TEXT("non"));
+			Preuve->bDecouverte ? TEXT("oui") : TEXT("non"),
+			Preuve->bVueParPolice ? TEXT("oui") : TEXT("non"));
 	}
 
 	/** Tous les champs d'une preuve, pour Nettoyeur.ListePreuves (une seule ligne par preuve). */
@@ -62,7 +63,7 @@ namespace
 		const bool bGraviteSurchargee = TypePreuve && Preuve->bSurchargerGravite;
 
 		return FString::Printf(
-			TEXT("[%d] %s (%s) TypePreuve=%s Famille=%s Gravite=%.2f%s Intensite=%.2f Etat=%s Visibilite=%s Origine=%s Decouverte=%s Emplacement=%s Contribution=%.2f/%.2f"),
+			TEXT("[%d] %s (%s) TypePreuve=%s Famille=%s Gravite=%.2f%s Intensite=%.2f Etat=%s Visibilite=%s Origine=%s Decouverte=%s Emplacement=%s Contribution=%.2f/%.2f VuePolice=%s"),
 			Index,
 			Proprietaire ? *Proprietaire->GetActorNameOrLabel() : TEXT("?"),
 			*Preuve->NomAffiche.ToString(),
@@ -77,7 +78,9 @@ namespace
 			Preuve->bDecouverte ? TEXT("oui") : TEXT("non"),
 			*NomValeurEnum(Preuve->Emplacement),
 			Preuve->GetContributionScore(),
-			Preuve->GetContributionMaximale());
+			Preuve->GetContributionMaximale(),
+			// T007 : vue par la police, avec l'intensite figee au moment ou elle a ete vue.
+			Preuve->bVueParPolice ? *FString::Printf(TEXT("oui (%.2f)"), Preuve->IntensiteVueParPolice) : TEXT("non"));
 	}
 }
 
@@ -394,6 +397,46 @@ void UEvidenceSubsystem::RecalculerScore()
 	{
 		OnScoreChanged.Broadcast(ScoreDetection);
 	}
+}
+
+float UEvidenceSubsystem::GetTotalMaximal() const
+{
+	// Meme somme que dans RecalculerScore, refaite ici pour ne jamais lire une valeur
+	// en retard (une fonction const ne peut pas mettre TotalMaximal a jour).
+	float SommeMaximale = GraviteRetiree;
+	for (const TWeakObjectPtr<UEvidenceComponent>& PreuveFaible : Preuves)
+	{
+		if (const UEvidenceComponent* Preuve = PreuveFaible.Get())
+		{
+			SommeMaximale += Preuve->GetContributionMaximale();
+		}
+	}
+	return SommeMaximale;
+}
+
+float UEvidenceSubsystem::GetScoreVuParPolice() const
+{
+	/*
+	 * Score final (D025) : seules les preuves VUES comptent au numerateur, avec
+	 * l'intensite qu'elles avaient quand la police les a vues ; le denominateur
+	 * est le meme que celui du score de detection.
+	 *
+	 * Exemple (niveau de test) : 2 taches de sang (gravite 2, intensite 1, vues)
+	 * + empreinte (gravite 7, UV seulement, pas vue) -> 100 x (2 + 2) / 11 = 36,4 %.
+	 */
+	float SommeVues = 0.0f;
+	for (const TWeakObjectPtr<UEvidenceComponent>& PreuveFaible : Preuves)
+	{
+		if (const UEvidenceComponent* Preuve = PreuveFaible.Get())
+		{
+			SommeVues += Preuve->GetContributionVueParPolice();
+		}
+	}
+
+	const float SommeMaximale = GetTotalMaximal();
+	return SommeMaximale > UE_KINDA_SMALL_NUMBER
+		? FMath::Clamp(100.0f * SommeVues / SommeMaximale, 0.0f, 100.0f)
+		: 0.0f;
 }
 
 // ---------------------------------------------------------------------------

@@ -113,3 +113,12 @@
 ## D025 — Mission MVP : phases, score final et réussite — 2026-12-09
 **Décision (orchestrateur, dans le cadre de D024) :** la mission a trois phases, `Nettoyage` (chrono, 8 min par défaut) → `Ronde` → `Resultat`. Le **score final** ne compte que les preuves **vues par la police** (gravité × intensité au moment où elles sont vues) rapportées au total habituel ; le score de détection actuel (toutes les preuves actives) reste l'indicateur de risque en cours de partie. **Succès** si score final ≤ `SeuilReussite` (25 % par défaut) et joueur non arrêté. Tant que T010 n'existe pas, la ronde est **simulée** : toute preuve Active de visibilité Directe est vue. Le bouton « S'échapper » utilise une nouvelle interaction **Utiliser** (touche E, décidée par la cible visée).
 **Raison :** règles du MVP (D024) ; la visibilité (T005) prend enfin un sens de jeu (les preuves UV échappent à la ronde) ; valeurs réglables dans `DA_Mission_*`.
+
+## D026 — T007 : choix d'implémentation de la mission — 2026-12-09
+**Décision (orchestrateur, sur proposition de gameplay-cpp) :**
+- La mission démarre par un acteur **`AConfigMission`** posé dans le niveau (référence au `DA_Mission_*`) ; phase `Aucune` pour un niveau sans mission (menu). Le GameMode du modèle n'est pas reparenté.
+- **E** : `IA_Essuyer` est liée une seconde fois en C++ vers l'interaction **Utiliser** ; la cible visée décide (preuve → nettoyer, bouton → s'échapper).
+- **`bVueParPolice`** est distinct de `bDecouverte` (découverte par le joueur) ; l'intensité est figée au moment où la police voit la preuve ; règle « visible par la police » portée par la preuve (`PeutEtreVueParPolice`).
+- HUD de mission et écran de résultat sont créés par le personnage (comme la ceinture) ; le menu par un PlayerController C++ `AControleurMenu`.
+- **Le joueur qui s'échappe emporte ce qu'il porte** (outils de la ceinture, objet en main) : ces preuves ne sont pas vues par la ronde. *(Réponse à la question de gameplay-cpp ; cohérent avec « évacuer dehors » de D024.)*
+**Raison :** pas de reparentage risqué de Blueprints du modèle ; pas de seconde visée ; règles simples réutilisées par T010.

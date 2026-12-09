@@ -27,6 +27,9 @@ class UTextBlock;
  * T006 : la ligne Wipe dépend aussi de l'outil en main (« E : Nettoyer (Éponge) »
  * ou « Il faut : Éponge ou Serpillière »), la ligne Ramasser montre le nom de
  * l'outil visé ou « ceinture pleine » ; le prompt suit aussi OnInventaireChange.
+ * T007 : la ligne Utiliser prend le texte de la cible (« E : S'échapper » du
+ * bouton, ABoutonEchapper::TextePrompt) ; elle s'affiche même si la table du
+ * Widget Blueprint n'a pas encore de ligne Utiliser.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget

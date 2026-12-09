@@ -4,6 +4,209 @@
 
 ---
 
+## T007 — Mission MVP, menus et écran de résultat (code) — 2026-12-09
+
+> **Ajout orchestrateur (2026-12-09, D026)** : dans `UMissionSubsystem::SimulerRonde`, si la raison de fin est `Echappe`, les preuves dont l'acteur est **attaché au joueur** (`GetAttachParentActor() == Pawn` : outils rangés ou en main) sont ignorées — le joueur les a emportées. Réponse à la « question de règle » ci-dessous.
+
+
+**Objectif :** le jeu a un début et une fin. Menu principal (Jouer / Quitter) → mission avec un chrono → fin par le chrono, le bouton « S'échapper » ou une arrestation → ronde de police (simulée) → écran de résultat (succès / échec) → retour au menu. Le faux « Mission terminée » Blueprint disparaît (dette n° 14).
+**Étape du GDD :** §4.6, §9 (résultat), §10.5 ; `doc/sprints/sprint-01-mvp-maison.md` ; D024, D025.
+**Branche :** `tache/T007-mission-menus`
+
+### 1. Fichiers créés / modifiés
+Nouveau dossier `Source/Nettoyeur/Mission/` :
+- `MissionTypes.h` — **créé** — enums `EPhaseMission` (Aucune, Nettoyage, Ronde, Resultat), `ERaisonFinMission` (Aucune, RondeTerminee, Echappe, Arrete) et la structure `FResultatMission` (le bilan).
+- `MissionDataAsset.h` — **créé** — `UMissionDataAsset` : `NomMission`, `Briefing`, `Objectifs`, `DureeNettoyage` (480 s), `SeuilReussite` (25 %), `NiveauMenu`.
+- `MissionSubsystem.h/.cpp` — **créés** — `UMissionSubsystem` (`UWorldSubsystem`) : machine à états, chrono par minuteries, fin de mission, ronde simulée, bilan ; catégorie de log `LogMission` ; 5 commandes console `Nettoyeur.Mission.*`.
+- `ConfigMission.h/.cpp` — **créés** — `AConfigMission`, acteur posé dans le niveau de mission qui démarre la mission à son `BeginPlay`.
+- `BoutonEchapper.h/.cpp` — **créés** — `ABoutonEchapper` : mesh + profil [Utiliser] + `TextePrompt` (« E : S'échapper ») + `Utiliser()` → `Echapper()`.
+- `TableauObjectifs.h/.cpp` — **créés** — `ATableauObjectifs` : racine, planche (cube aplati), `UWidgetComponent` « Ecran ».
+- `WidgetTableauObjectifs.h/.cpp` — **créés** — `UWidgetTableauObjectifs`, parent de `WBP_Tableau` (nom, briefing, objectifs, chrono).
+- `WidgetHudMission.h/.cpp` — **créés** — `UWidgetHudMission`, parent de `WBP_HudMission` (chrono en haut de l'écran).
+- `WidgetResultat.h/.cpp` — **créés** — `UWidgetResultat`, parent de `WBP_Resultat` (titre, bilan, bouton « Retour au menu »).
+- `WidgetMenuPrincipal.h/.cpp` — **créés** — `UWidgetMenuPrincipal`, parent de `WBP_MenuPrincipal` (Jouer, Quitter, `NiveauMission`).
+- `ControleurMenu.h/.cpp` — **créés** — `AControleurMenu` (`APlayerController` du menu : affiche le menu, curseur, entrées UI seulement).
+
+Fichiers existants :
+- `Evidence/EvidenceComponent.h/.cpp` — **modifiés** — indicateur `bVueParPolice` + `IntensiteVueParPolice`, règle `PeutEtreVueParPolice()`, `MarquerVueParPolice()`, `GetContributionVueParPolice()`.
+- `Evidence/EvidenceSubsystem.h/.cpp` — **modifiés** — `GetScoreVuParPolice()` (score final) et `GetTotalMaximal()` ; `VuePolice=oui/non` ajouté **à la fin** des lignes de `Nettoyeur.Score` / `Nettoyeur.ListePreuves`. Le score de détection et son calcul ne changent pas.
+- `InteractionTypes.h` — **modifié** — valeur `Utiliser` ajoutée **à la fin** de `EInteractionType` (les valeurs déjà enregistrées dans les assets ne bougent pas).
+- `WidgetInteraction.h/.cpp` — **modifiés** — ligne Utiliser : texte de la cible (« E : S'échapper »), entrée par défaut « E : Utiliser ».
+- `PersonnageNettoyeur.h/.cpp` — **modifiés** — `ActionUtiliser` (E), `ClasseWidgetHudMission`, `ClasseWidgetResultat` ; création du chrono ; écran de résultat + pause à la fin ; remise en mode d'entrée « jeu ».
+- **Non modifiés :** `Nettoyeur.Build.cs` (UMG, Slate, SlateCore y sont déjà), `InteractionComponent.*`, `ComposantNettoyage.*`, `Outils/*`, aucun asset, aucun `.ini`.
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+L_MenuPrincipal ── BP_GameModeMenu ── BP_ControleurMenu (AControleurMenu) ── WBP_MenuPrincipal
+                                                                  Jouer ──OpenLevel──┐
+Lvl_FirstPerson                                                                      v
+  AConfigMission (DA_Mission_Maison) ──BeginPlay──> UMissionSubsystem::DemarrerMission
+                                                    phase Nettoyage + 2 minuteries
+  APersonnageNettoyeur ── crée WBP_HudMission <── OnChronoChange (chaque seconde) ──┤
+  ATableauObjectifs ── Ecran (WBP_Tableau)    <── OnPhaseChange / OnChronoChange ───┤
+  ABoutonEchapper ── E ──> Echapper() ─┐                                            │
+  fin du chrono ──> TerminerNettoyage()┴─> LancerRonde() ─> SimulerRonde() ─> TerminerRonde()
+                                                       ─> Terminer() ─> CalculerResultat()
+                                                       ─> phase Resultat + OnMissionTerminee
+  APersonnageNettoyeur::GererFinMission ─> WBP_Resultat + pause + curseur ─ Retour au menu ─> OpenLevel(NiveauMenu)
+```
+
+#### 2.2 La machine à états (`EPhaseMission`, `UMissionSubsystem`)
+<a id="notion-machine-etats"></a>
+> **Notion nouvelle — Machine à états (une variable « phase » + des transitions gardées)**
+> Une mission passe par des étapes qui ne se mélangent pas : Nettoyage, puis Ronde, puis Résultat. On range l'étape actuelle dans **une seule variable** (`Phase`, de type enum) et chaque fonction qui fait avancer la mission **vérifie d'abord la phase** : `TerminerNettoyage()` ne fait rien si on n'est pas en Nettoyage, `TerminerRonde()` rien hors Ronde, etc. Grâce à ces « gardes », un appel en double (fin du chrono **et** bouton pressé à la même seconde, commande tapée deux fois) ne peut pas terminer la mission deux fois. Le changement de phase passe par **une seule fonction** (`DefinirPhase`) qui prévient les abonnés (`OnPhaseChange`). C'est comme les feux d'un carrefour : un seul état allumé à la fois, et des règles précises pour passer de l'un à l'autre. (Ajoutée à `doc/notions.md`.)
+
+`Aucune` est une phase en plus de celles de la fiche : c'est l'état d'un monde **sans mission** (menu principal, niveau de test sans `AConfigMission`) ou d'une mission pas encore démarrée. Les widgets s'en servent pour se cacher.
+
+Transitions (toutes dans `MissionSubsystem.cpp`) :
+| Appel | Phase requise | Effet |
+|---|---|---|
+| `DemarrerMission(DA)` | Aucune | Nettoyage, chrono lancé |
+| `TerminerNettoyage()` (minuterie, `FinChrono`) | Nettoyage | raison = RondeTerminee, chrono figé, `LancerRonde()` |
+| `Echapper()` (bouton, commande) | Nettoyage | raison = Echappe, chrono figé, `LancerRonde()` |
+| `Echapper()` | Ronde (T010) | raison = Echappe, `SimulerRonde()` puis `TerminerRonde()` |
+| `TerminerRonde()` | Ronde | `Terminer(raison retenue)` |
+| `SignalerArrestation()` | Nettoyage ou Ronde | `Terminer(Arrete)` **sans** ronde |
+
+**Point d'accroche de T010 :** `LancerRonde()` contient deux lignes, `SimulerRonde(); TerminerRonde();`, encadrées d'un commentaire. T010 les remplacera par le départ des policiers ; les policiers appelleront `MarquerVueParPolice()` sur ce qu'ils voient, `SignalerArrestation()` s'ils voient le joueur, et `TerminerRonde()` au bout de leur chemin. Rien d'autre à changer.
+
+#### 2.3 Démarrage : un acteur `AConfigMission` dans le niveau (et pas le GameMode)
+Choix : **le niveau porte sa mission**. On pose un `AConfigMission` dans `Lvl_FirstPerson` (puis `L_Maison`), on lui donne `DA_Mission_Maison` ; à son `BeginPlay` il appelle `DemarrerMission`. Pourquoi pas le GameMode :
+- le GameMode actuel est le **Blueprint du modèle** (`BP_FirstPersonGameMode`), sans classe C++ à nous : il faudrait le **reparenter**, geste risqué (cf. `CLAUDE.md` §8) ;
+- un même GameMode pourra servir à plusieurs niveaux de mission (sprints suivants) : c'est au niveau de dire *quelle* mission il contient ;
+- le menu n'a pas de `AConfigMission` : il reste en phase Aucune sans aucun code spécial.
+Deux `AConfigMission` dans un niveau → le second est refusé avec un Warning (pas deux chronos).
+
+#### 2.4 Le chrono : deux minuteries, pas de Tick
+Voir [Minuterie](#notion-timer). `LancerChrono(Secondes)` pose :
+- `MinuterieChrono` : **une fois**, dans `Secondes` → `TerminerNettoyage()` ;
+- `MinuterieSeconde` : **toutes les secondes** (dernier paramètre `true` = répéter) → `DiffuserChrono()`, qui diffuse `OnChronoChange(TempsRestant)`.
+`GetTempsRestant()` lit `GetTimerRemaining(MinuterieChrono)` pendant le Nettoyage (le moteur rend −1 pour une minuterie inconnue et 0 pendant son propre appel : on borne à 0), puis une valeur **figée** par `ArreterChrono()` ensuite. Le HUD et le tableau n'ont donc aucun Tick : ils réécrivent leur texte une fois par seconde, quand on les prévient.
+
+<a id="notion-temps-de-jeu"></a>
+> **Notion nouvelle — Temps de jeu (`UWorld::GetTimeSeconds`) et minuterie qui se répète (`GetTimerRemaining`)**
+> `GetWorld()->GetTimeSeconds()` donne le nombre de secondes **de jeu** écoulées depuis le début du niveau. Ce temps **s'arrête pendant la pause** (et suit le ralenti s'il y en a un), contrairement à l'horloge de l'ordinateur. Pour mesurer une durée de jeu, on note l'heure au début et à la fin et on soustrait : c'est ce que fait le bilan (`TempsUtilise = HeureFinNettoyage − HeureDebutNettoyage`), juste même si la commande `Duree` a changé le chrono en route. Une minuterie posée avec `bLoop = true` est rappelée à intervalle régulier jusqu'à `ClearTimer` ; `GetTimerRemaining(Poignee)` dit combien de secondes il reste avant son prochain appel. Équivalent Blueprint : *Get Game Time in Seconds*, *Set Timer by Function Name* (case *Looping*), *Get Timer Remaining Time by Handle*. (Ajoutée à `doc/notions.md`.)
+
+Affichage : `FormaterTemps(Secondes)` (statique, `BlueprintPure`) écrit « mm:ss » en arrondissant **au-dessus** (479,4 s → « 08:00 », comme un compte à rebours qui n'affiche 00:00 qu'à la fin). Petite marge de 0,05 s avant l'arrondi : la minuterie de chaque seconde tombe sur des valeurs comme 479,00002, qu'on veut voir « 07:59 », pas « 08:00 ».
+
+#### 2.5 « Vue par la police » : un indicateur **distinct** de `bDecouverte`
+`bDecouverte` (T005) veut dire « le **joueur** a repéré cette preuve » (tableau du van). « Vue par la **police** » est une autre information, sur une autre personne : la mélanger casserait T008 (tableau) le jour où le joueur repère une preuve que la police ne voit pas. D'où, dans `UEvidenceComponent` :
+- `bVueParPolice` et `IntensiteVueParPolice` : `VisibleInstanceOnly` (lisibles dans les Détails pendant le jeu, pas réglables), `Transient` (jamais enregistrés dans le niveau : c'est l'état d'une partie) — voir [VisibleInstanceOnly](#notion-visibleinstanceonly-units), [Transient](#notion-transient) ;
+- `PeutEtreVueParPolice()` : **la règle unique** — Active, visibilité **Directe**, pas déjà vue. Les preuves « UV seulement » et Invisibles échappent donc à la police (D024). T010 relira la même règle ;
+- `MarquerVueParPolice()` : applique la règle, **fige l'intensité du moment**, diffuse `OnEvidenceChanged` ;
+- `GetContributionVueParPolice()` = `Gravite × IntensiteVueParPolice` si vue, sinon 0.
+
+#### 2.6 Le score final et le bilan
+`UEvidenceSubsystem::GetScoreVuParPolice()` (le registre reste la **source unique** des scores, voir [source unique](#notion-source-unique-evenement)) :
+
+  score final = 100 × Σ (gravité × intensité **au moment où la police l'a vue**) / total
+
+Le total est **le même** que celui du score de détection (`GetTotalMaximal()` : gravités des preuves enregistrées sauf Invalides + gravité retirée D014). Exemple du niveau de test : 2 taches (gravité 2, intactes, vues) + empreinte (gravité 7, UV, pas vue) → 100 × 4 / 11 = **36,4 %**.
+
+`CalculerResultat()` parcourt une fois le registre :
+- **vues** : `bVueParPolice` ;
+- **restantes** : Active, pas vue, pas évacuée (UV seulement, ou ronde interrompue par une arrestation) ;
+- **traitées** : Neutralisée **ou** emplacement `HorsZone` (préparé pour T008) ;
+- **traces du joueur** : `bCreeParJoueur` (outils souillés) ;
+- **temps utilisé** : durée de jeu du Nettoyage (2.4) ;
+- **succès** = raison ≠ Arrete **et** score ≤ seuil (+ une marge de 0,0001 pour qu'un 25,000001 % issu du calcul en `float` ne rate pas un seuil de 25 %).
+`Terminer()` calcule, passe en Resultat, écrit le bilan dans le log, **puis** diffuse `OnMissionTerminee` : l'écran reçoit un bilan complet.
+
+<a id="notion-ustruct"></a>
+> **Notion nouvelle — `USTRUCT(BlueprintType)` : une structure de données exposée**
+> Une **structure** (`struct`, préfixe `F`) regroupe plusieurs valeurs sous un seul nom, sans comportement : `FResultatMission` contient la raison, le succès, le score, les compteurs, le temps. Avec `USTRUCT(BlueprintType)` + `GENERATED_BODY()` et des champs `UPROPERTY`, Unreal la connaît : on peut la passer dans un événement (`OnMissionTerminee`), la lire en Blueprint (nœud *Break ResultatMission*) et l'afficher dans le débogueur. Différence avec une classe `U…` : une structure se **copie** (passer `Resultat` à une fonction donne une copie, ou une référence `const FResultatMission&` pour éviter la copie) ; elle n'est pas gérée par le ramasse-miettes et n'a pas besoin de `NewObject`. Équivalent éditeur : *Structure* (clic droit → Blueprint → Structure) — ici définie en C++. (Ajoutée à `doc/notions.md`.)
+
+#### 2.7 La touche E : Nettoyer **ou** Utiliser, la cible décide
+Aujourd'hui, E (`IA_Essuyer`) est branchée **dans le graphe** de `BP_FirstPersonCharacter` → `TenterNettoyage`. Choix : **lier la même Input Action une deuxième fois, en C++**, à `EntreeUtiliser()` (propriété `ActionUtiliser` = `IA_Essuyer`, sortie *Started*). Les deux liaisons se déclenchent à chaque appui ([coexistence C++ / graphe](#notion-entrees-cpp)) ; chacune ne fait quelque chose que si **la cible visée** l'autorise :
+- sur une preuve : `TenterNettoyage` nettoie ; `EntreeUtiliser` ne fait rien (pas d'`Utiliser` dans le profil d'une preuve) ;
+- sur le bouton : `EntreeUtiliser` appelle `ABoutonEchapper::Utiliser` ; `TenterNettoyage` ne fait rien (le bouton n'a pas `Wipe`, ce n'est pas une `APreuveNettoyable`).
+Pourquoi ce choix : **aucune seconde visée** (on lit `GetCurrentFocus()` / `CanFocusPerform(Utiliser)` de l'unique `UInteractionComponent`), **rien à retoucher** dans le bloc Essuyer validé du graphe, **pas de nouvel asset** d'entrée (pas de 2ᵉ action sur la même touche dans `IMC_Default`). Écarté : une fonction C++ « E » qui aiguillerait vers Nettoyer ou Utiliser — plus propre à terme, mais elle exigeait de débrancher le bloc Essuyer du graphe (geste du développeur, risque de double nettoyage si oublié, cf. piège de la molette en T006).
+`EntreeUtiliser` suit la règle du prompt : rien si un objet est tenu. Le `Cast<ABoutonEchapper>` est volontaire : un seul objet utilisable existe ; une **interface** commune viendra avec le deuxième (porte, interrupteur), pas avant.
+
+Prompt : `UWidgetInteraction` affiche pour `Utiliser` le texte **de la cible** (`ABoutonEchapper::TextePrompt` = « E : S'échapper »), sinon celui de la table. La table de `WBP_Interaction` est surchargée dans le Blueprint ([valeur surchargée](editeur-contenu.md#notion-valeur-surchargee)) : la nouvelle entrée C++ « E : Utiliser » n'y arrive pas. Pour ne pas dépendre de ce réglage, si la table n'a pas de ligne Utiliser, la ligne de la cible est **ajoutée à la fin** quand même.
+
+#### 2.8 Le tableau dans le monde (`ATableauObjectifs`, `UWidgetComponent`)
+Racine vide + `Panneau` (cube du moteur à l'échelle 0,05 × 2,1 × 1,5 → planche de 5 × 210 × 150 cm) + `Ecran`. La racine est vide pour que l'échelle de la planche ne déforme pas l'écran. Écran : 1000 × 700 px, échelle 0,2 → 200 × 140 cm, 3,5 cm devant la planche, sans collision (la planche bloque déjà joueur et visée). La face avant est l'**axe X** de l'acteur (flèche rouge).
+
+<a id="notion-widgetcomponent"></a>
+> **Notion nouvelle — `UWidgetComponent` : un widget UMG affiché dans le monde**
+> Un widget est d'habitude collé à l'écran (*Add to Viewport*). Le composant **Widget** (`UWidgetComponent`, module UMG) le dessine à la place **sur un rectangle placé dans le niveau**, comme une affiche ou un écran de télévision : on le voit de loin, en perspective, caché par les murs. Réglages (Détails → *User Interface*) : **Widget Class** (le Widget Blueprint à afficher), **Space** = *World* (dans le monde ; *Screen* le collerait à l'écran au-dessus d'un point), **Draw Size** (taille en pixels du widget ; 1 pixel = 1 cm avant l'échelle du composant). Le widget est créé par le composant au début de la partie : son `NativeConstruct` s'exécute comme pour un widget d'écran, mais il n'a pas forcément de joueur propriétaire, d'où `GetWorld()` plutôt que `GetOwningPlayerPawn()`. Équivalent Blueprint : *Add Component* → *Widget*. (Ajoutée à `doc/notions.md`.)
+
+`UWidgetTableauObjectifs` : 4 textes `BindWidget` ([BindWidget](#notion-bindwidget)). Au `NativeConstruct` ([cycle de vie](#notion-nativeconstruct)) il s'abonne à `OnPhaseChange` et `OnChronoChange` puis lit l'état actuel : l'ordre des `BeginPlay` entre le tableau et `AConfigMission` n'est pas garanti, donc il doit marcher dans les deux ordres. Textes réglables : `FormatObjectif` (« - {0} »), `FormatChrono` (« Temps restant : {Temps} »), `TexteSansMission`.
+
+#### 2.9 HUD : créé par le personnage (pas par le PlayerController)
+Même raison que la ceinture (T006) : le PlayerController du niveau de mission est le **Blueprint du modèle**, sans classe C++ à nous (le reparenter est risqué) ; le personnage sait déjà créer ses widgets au bon moment (`BeginPlay` / `NotifyControllerChanged`, [notion](#notion-createwidget-cpp)). Dans le menu il n'y a pas de personnage, donc pas de HUD. `PreparerInterfaceJoueur()` regroupe : ceinture, chrono, mode d'entrée « jeu » (2.11). `UWidgetHudMission` se montre (`HitTestInvisible` : visible mais ne capte pas la souris) en phase Nettoyage seulement, `Collapsed` sinon.
+
+#### 2.10 Écran de résultat, pause, retour au menu
+`APersonnageNettoyeur::GererFinMission` (abonnée à `OnMissionTerminee` au `BeginPlay`, désabonnée à l'`EndPlay`) :
+1. coupe le mode lancer **puis** `ReleaseGrab()` — dans cet ordre, sinon `ReleaseGrab` **lancerait** l'objet tenu (D019) ; cas « fin du chrono en portant une caisse » ;
+2. crée `WBP_Resultat`, `AfficherResultat(Resultat)`, `AddToViewport(100)` (au-dessus de tout), retire le HUD ;
+3. entrées **UI seulement**, focus sur l'écran, curseur visible ;
+4. `UGameplayStatics::SetGamePaused(true)`.
+`UWidgetResultat` : textes réglables (titres, 3 raisons, `FormatDetails` avec `{Raison} {Score} {Seuil} {Vues} {Restantes} {Traitees} {Traces} {Temps}`), une décimale pour les % ([FText::Format](#notion-ftext-format)). Le bouton désactive son clic (un seul compte), lève la pause, puis `OpenLevelBySoftObjectPtr(NiveauMenu)`. Si `NiveauMenu` est vide : Warning et **relance du niveau** plutôt que de laisser le joueur bloqué en pause.
+
+<a id="notion-pause-modes-entree"></a>
+> **Notion nouvelle — Pause (`SetGamePaused`) et modes d'entrée (`FInputModeGameOnly` / `FInputModeUIOnly`, curseur)**
+> `UGameplayStatics::SetGamePaused(this, true)` **arrête le monde** : physique, minuteries, Tick des acteurs. L'interface (UMG) continue, elle, de répondre à la souris : c'est ce qui permet de cliquer « Retour au menu » pendant la pause. Le **mode d'entrée** dit qui reçoit clavier et souris : `FInputModeGameOnly` = tout va au jeu (souris captée pour tourner la caméra, curseur caché) ; `FInputModeUIOnly` = tout va à l'interface (les touches de jeu ne font plus rien ; `SetWidgetToFocus(Widget->TakeWidget())` donne le focus clavier au widget, `SetLockMouseToViewportBehavior(DoNotLock)` laisse la souris sortir de la fenêtre) ; `FInputModeGameAndUI` mélange les deux. On l'applique avec `PlayerController->SetInputMode(...)` et on montre le curseur avec `SetShowMouseCursor(true)`. **Piège :** ces réglages sont rangés dans la **fenêtre du jeu** (le viewport), qui **survit** au changement de niveau ; venant du menu (UI seulement), le niveau de mission recevrait encore ses touches comme un menu. Il faut donc remettre `FInputModeGameOnly` au début de la mission (c'est fait dans `PreparerInterfaceJoueur`). Pour qu'un widget puisse recevoir le focus, il doit être *focusable* : `SetIsFocusable(true)` **dans son constructeur** (le réglage n'est plus lu ensuite). Équivalent Blueprint : *Set Game Paused*, *Set Input Mode Game Only* / *UI Only*, *Set Show Mouse Cursor*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-openlevel"></a>
+> **Notion nouvelle — Changer de niveau : `OpenLevel`, `TSoftObjectPtr<UWorld>`**
+> `UGameplayStatics::OpenLevel(this, NomDuNiveau)` (ou `OpenLevelBySoftObjectPtr(this, Niveau)`) **décharge** le niveau actuel et en charge un autre à l'image suivante. Tout le monde actuel est détruit : acteurs, personnage, PlayerController, Game Mode **et sous-systèmes de monde** (le registre des preuves, la mission). Le nouveau niveau recrée tout à neuf : c'est pour ça qu'une mission relancée repart **de zéro** (chrono, preuves, ceinture) sans aucun code de « remise à zéro ». Pour désigner un niveau dans une propriété, on utilise `TSoftObjectPtr<UWorld>` : une **référence « molle »** qui garde le chemin de l'asset sans le charger en mémoire (un niveau est gros ; on ne le charge qu'au moment de l'ouvrir). Dans les Détails, elle s'affiche comme un sélecteur de niveau. `IsNull()` dit si elle est vide. Équivalent Blueprint : *Open Level (by Object Reference)* / *Open Level (by Name)*. (Ajoutée à `doc/notions.md`.)
+
+#### 2.11 Menu principal : `AControleurMenu` + `UWidgetMenuPrincipal`
+Un niveau `L_MenuPrincipal` vide, dont le Game Mode (`BP_GameModeMenu`, simple Blueprint de *Game Mode Base*, [Game Mode](editeur-contenu.md#notion-game-mode)) a **Default Pawn Class = None** (pas de personnage, donc pas de HUD ni de touches de jeu) et **Player Controller Class = `BP_ControleurMenu`**. Pas de GameMode C++ : il n'apporterait que deux réglages par défaut, faisables dans le Blueprint.
+
+<a id="notion-playercontroller-cpp"></a>
+> **Notion nouvelle — Un PlayerController en C++ (`APlayerController`, `BeginPlay`, `UKismetSystemLibrary::QuitGame`)**
+> Le **PlayerController** représente le joueur humain (ses entrées, sa caméra, son écran) ; le personnage (pawn) n'est que le corps qu'il contrôle. Un menu n'a pas de corps : c'est donc le PlayerController qui affiche le widget du menu. On écrit une classe enfant d'`APlayerController` ; dans son `BeginPlay`, `IsLocalController()` vérifie qu'il s'agit du joueur de cette machine, puis `CreateWidget<…>(this, Classe)` (le contrôleur est lui-même le « joueur propriétaire »), `AddToViewport()`, mode d'entrée UI seulement et curseur. On en fait un Blueprint enfant pour choisir le widget dans les Class Defaults, et le Game Mode du niveau le désigne. Pour fermer le jeu : `UKismetSystemLibrary::QuitGame(this, Controleur, EQuitPreference::Quit, false)` (en *Play In Editor*, cela arrête seulement la partie). Équivalent Blueprint : *Quit Game*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-bouton-onclicked"></a>
+> **Notion nouvelle — Réagir au clic d'un bouton UMG en C++ (`UButton::OnClicked`, `SetIsEnabled`)**
+> Un *Button* du Concepteur diffuse l'événement `OnClicked` quand on clique dessus (le nœud vert *On Clicked (BoutonJouer)* du Graphe). En C++, on récupère le bouton par `BindWidget` ([notion](#notion-bindwidget)), puis au `NativeConstruct` : `BoutonJouer->OnClicked.AddUniqueDynamic(this, &UMaClasse::GererClicJouer);` — la fonction abonnée est une `UFUNCTION()` sans paramètre ([AddDynamic](#notion-adddynamic-endplay)) ; on se désabonne au `NativeDestruct`. Le texte « Jouer » est un *Text* **enfant** du bouton dans la Hiérarchie. `SetIsEnabled(false)` grise le bouton et ignore les clics suivants (utile quand l'action, comme un changement de niveau, n'a lieu qu'à l'image suivante). (Ajoutée à `doc/notions.md`.)
+
+#### 2.12 Commandes console (hors Shipping)
+Dans `MissionSubsystem.cpp`, sur le modèle de T003/T005 ([commande console](#notion-commande-console), [namespace anonyme](#notion-namespace-anonyme) ; noms vérifiés uniques dans `Source/` pour l'*unity build*, d'où `NomEnumMission` et non `NomValeurEnum`, déjà pris par `EvidenceSubsystem.cpp`) :
+- `Nettoyeur.Mission.Etat` → `LoguerEtat()` : mission, phase, chrono (« 07:42 » et secondes), seuil, score de détection (risque), score vu par la police, total ; en phase Résultat, la ligne du bilan ;
+- `Nettoyeur.Mission.FinChrono` → `TerminerNettoyage()` (Warning hors Nettoyage) ;
+- `Nettoyeur.Mission.Echapper` → `Echapper()` ;
+- `Nettoyeur.Mission.Arreter` → `SignalerArrestation()` ;
+- `Nettoyeur.Mission.Duree <secondes>` → `DefinirTempsRestant()` : relance la minuterie avec ce temps (≥ 1 s), pendant le Nettoyage seulement.
+
+### 3. Configuration
+- `Nettoyeur.Build.cs` : **inchangé** (UMG en public depuis T001, Slate / SlateCore en privé depuis T006 : `UWidgetComponent`, `UButton`, `FInputModeUIOnly` sont couverts).
+- Aucun `.ini` modifié par moi. À faire par `editeur-contenu` : *Game Default Map* = `L_MenuPrincipal` (`Config/DefaultEngine.ini`, clé `GameDefaultMap`) ; *Editor Startup Map* inchangée.
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi (éditeur ouvert, assets hors périmètre). Procédures pas à pas dans la fiche `doc/taches/T007-mission-menus.md` : « Procédure éditeur pour `editeur-contenu` » (A à J) et « Geste du développeur : retirer le faux « Mission terminée » » (nœud par nœud).
+
+### 5. Compilation et tests
+- **Compilation : non faite** (consigne : éditeur ouvert, l'orchestrateur compile éditeur fermé). Nouvelles classes, `UPROPERTY`, `UFUNCTION`, valeur d'enum : **Live Coding ne suffit pas**. Relecture faite : `.generated.h` en dernier include de chaque `.h` ; chemins d'include depuis `Mission/` en `"Nettoyeur/Evidence/…"` ([chemins d'include](#notion-chemins-include)) ; signatures vérifiées dans les en-têtes UE 5.7 (`OpenLevelBySoftObjectPtr`, `SetGamePaused`, `GetCurrentLevelName`, `QuitGame`, `FInputModeUIOnly::SetWidgetToFocus` / `SetLockMouseToViewportBehavior`, `UWidgetComponent::SetWidgetSpace` / `SetDrawSize`, `UUserWidget::SetIsFocusable`, `UWorld::GetTimeSeconds` (double), `UWorld::GetTimerManager() const`, `FTimerManager::GetTimerRemaining`) ; aucune fonction `UFUNCTION` qui rend une référence (`GetResultat` rend une copie).
+- **Risques de compilation relevés** : (1) délégué dynamique avec une structure en paramètre `const FResultatMission&` (forme standard, mais première fois dans le projet) ; (2) `PersonnageNettoyeur.h` inclut maintenant `Mission/MissionTypes.h` (nécessaire au paramètre de `GererFinMission`) ; (3) `TSoftObjectPtr<UWorld>` avec `UWorld` seulement annoncé dans les `.h` ; (4) constantes `FVector` / `FVector2D` globales dans un namespace anonyme (`TableauObjectifs.cpp`).
+- **Tests : non faits** (code non compilé, assets à créer). Procédure M1–M15 avec valeurs attendues dans la fiche.
+
+### 6. Git
+- Aucun commit (consigne de l'orchestrateur). Message proposé : `T007: ajouter la mission (phases, chrono, ronde simulée, résultat), le bouton S'échapper, le tableau, le HUD et le menu (code, avant compilation)`.
+
+### 7. Résultat et points ouverts
+- Code des points 1 à 9 écrit, **non compilé, non testé**.
+- **Pour T010** : remplacer le contenu de `UMissionSubsystem::LancerRonde()` (2 lignes) ; la règle `PeutEtreVueParPolice()` et `MarquerVueParPolice()` sont prêtes ; `Echapper()` pendant la Ronde est déjà prévu.
+- **Pour T008** : une preuve évacuée qui est **détruite** quitte le registre ; elle ne sera plus comptée dans « traitées » (seulement dans le total, D014). T008 devra soit la passer `HorsZone` avant de la détruire **et** compter les preuves détruites évacuées, soit ne pas la détruire.
+- **Question de règle pour l'orchestrateur** : la ronde simulée suit la fiche à la lettre (toute preuve Active + Directe est vue). Un **outil souillé rangé dans la ceinture** du joueur est donc « vu » même quand le joueur s'échappe avec. Faut-il exclure les preuves portées par le joueur quand il s'échappe ? (Pas implémenté.)
+- `TexteObjectifMission` (« Mission 1 — Première maison ») et la fonction `AfficherMissionTerminee` de `WBP_Interaction` deviennent inutiles après le geste du développeur : à supprimer par `editeur-contenu` / le développeur (fiche, section K, étape 7).
+- Propositions pour `decisions.md` : (a) démarrage par `AConfigMission` posé dans le niveau ; (b) E lié deux fois (graphe : Essuyer ; C++ : Utiliser), la cible décide ; (c) indicateur `bVueParPolice` distinct de `bDecouverte` ; (d) HUD et écran de résultat créés par le personnage, menu par `AControleurMenu` ; (e) phase `Aucune` en plus des trois phases de D025.
+
+### Pièges / gestes clés (pour le Fil pédagogique)
+- **Le mode d'entrée survit au changement de niveau.** Le menu passe la fenêtre en « UI seulement » ; sans `SetInputMode(FInputModeGameOnly)` au début de la mission, le joueur arriverait dans le niveau avec le curseur et des touches mortes. Geste clé : chaque écran remet le mode d'entrée **qu'il veut**, il ne compte pas sur le précédent.
+- **Relâcher n'est pas lâcher en mode lancer.** À la fin du chrono, appeler seulement `ReleaseGrab()` aurait **lancé** la caisse tenue (D019) : il faut couper le mode lancer d'abord. Leçon : avant de réutiliser une fonction existante, relire ce qu'elle fait dans **tous** ses états.
+- **Une touche, deux liaisons, la cible décide.** Plutôt que de débrancher le bloc Essuyer validé, on lie la même action en C++ et on laisse le profil de la cible choisir. À l'inverse de la molette de T006 (deux liaisons qui faisaient la **même** chose = double effet), ici les deux liaisons font des choses **exclusives**.
+- **Rien à remettre à zéro.** Relancer la mission = `OpenLevel` : le monde, ses acteurs et ses sous-systèmes sont recréés. Pas besoin d'écrire une fonction « Reset » (qui oublierait toujours quelque chose).
+- **Un widget qui écoute doit d'abord lire.** Les événements ne partent qu'aux **changements** : le tableau et le HUD lisent l'état actuel à leur construction, puis écoutent ; sinon ils rateraient la mission démarrée avant eux (l'ordre des `BeginPlay` n'est pas garanti).
+- **Deux sens pour « découvert ».** « Le joueur l'a vue » et « la police l'a vue » sont deux informations : deux variables. Réutiliser `bDecouverte` aurait été plus court et faux.
+
+---
+
 ## T006 — Outils en main et inventaire (ceinture) (code) — 2026-12-09
 
 > **Ajout orchestrateur (2026-12-09) — teinte de l'outil souillé.** Le développeur a constaté que l'éponge se salit bien (log) mais que rien ne le montre. Ajout dans `AOutil` :

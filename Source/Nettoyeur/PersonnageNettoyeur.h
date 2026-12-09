@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Mission/MissionTypes.h"
 #include "PersonnageNettoyeur.generated.h"
 
 // Déclarations anticipées (dette n° 15) : le .h ne manipule que des pointeurs,
@@ -13,6 +14,8 @@ class UInventaireComponent;
 class UPhysicsHandleComponent;
 class UTrajectoireLancerComponent;
 class UWidgetCeinture;
+class UWidgetHudMission;
+class UWidgetResultat;
 struct FInputActionValue;
 
 UCLASS()
@@ -64,6 +67,29 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outils|Entrees")
 	TObjectPtr<UInputAction> ActionMolette;
 
+	/**
+	 * T007 : touche E pour l'interaction Utiliser (bouton « S'echapper »). Regler sur
+	 * IA_Essuyer : la meme touche sert a Nettoyer et a Utiliser, la cible visee decide
+	 * (une preuve n'autorise pas Utiliser, le bouton n'autorise pas Wipe). Liee en C++,
+	 * sortie Started, A COTE du bloc Essuyer du graphe, qui ne change pas.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Entrees")
+	TObjectPtr<UInputAction> ActionUtiliser;
+
+	/**
+	 * Chrono en haut de l'ecran (WBP_HudMission, enfant de UWidgetHudMission), cree
+	 * par le C++ quand le joueur prend le controle, comme la ceinture. Vide = pas de chrono.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Interface")
+	TSubclassOf<UWidgetHudMission> ClasseWidgetHudMission;
+
+	/**
+	 * Ecran de fin (WBP_Resultat, enfant de UWidgetResultat), affiche a la fin de la
+	 * mission (jeu en pause, curseur visible). Vide = pas d'ecran (Warning a la fin).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Interface")
+	TSubclassOf<UWidgetResultat> ClasseWidgetResultat;
+
 	APersonnageNettoyeur();
 
 	/**
@@ -96,9 +122,36 @@ private:
 	/** Crée WidgetCeinture et l'ajoute à l'écran, une seule fois, pour un joueur local. */
 	void CreerWidgetCeinture();
 
+	/** Chrono à l'écran (nullptr tant qu'il n'est pas créé). */
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetHudMission> WidgetHudMission;
+
+	/** Écran de résultat (nullptr tant que la mission n'est pas finie). */
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetResultat> WidgetResultat;
+
+	/**
+	 * Interface du joueur local (T007) : ceinture, chrono, et entrées « jeu seulement »
+	 * (curseur caché). Appelée au BeginPlay et à la prise de contrôle.
+	 */
+	void PreparerInterfaceJoueur();
+
+	/** Crée WidgetHudMission et l'ajoute à l'écran, une seule fois, pour un joueur local. */
+	void CreerWidgetHudMission();
+
+	/**
+	 * Abonnée à UMissionSubsystem::OnMissionTerminee : lâche l'objet tenu, affiche
+	 * l'écran de résultat, met le jeu en pause, montre le curseur, entrées UI seulement.
+	 */
+	UFUNCTION()
+	void GererFinMission(const FResultatMission& Resultat);
+
 	// Fonctions appelées par les touches (voir SetupPlayerInputComponent).
 	void EntreeRamasserOutil();
 	void EntreeLacherOutil();
 	void EntreeEmplacement(int32 Index);
 	void EntreeMolette(const FInputActionValue& Valeur);
+
+	/** Touche E (T007) : Utiliser la cible visée si son profil l'autorise (bouton S'échapper). */
+	void EntreeUtiliser();
 };

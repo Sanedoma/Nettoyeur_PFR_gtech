@@ -17,5 +17,7 @@ enum class EInteractionType : uint8
     Close    UMETA(DisplayName = "Fermer"),
     Hide     UMETA(DisplayName = "Cacher"),
     /** T006 : ramasser un outil dans la ceinture (touche F). */
-    Ramasser UMETA(DisplayName = "Ramasser")
+    Ramasser UMETA(DisplayName = "Ramasser"),
+    /** T007 : utiliser un objet du decor (bouton « S'echapper »), touche E. */
+    Utiliser UMETA(DisplayName = "Utiliser")
 };

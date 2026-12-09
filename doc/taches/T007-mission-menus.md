@@ -1,6 +1,6 @@
 # T007 — Mission MVP, menus et écran de résultat
 
-**Statut :** En cours (gameplay-cpp)
+**Statut :** Code écrit, à compiler (gameplay-cpp terminé ; compilation éditeur fermé par l'orchestrateur, puis `editeur-contenu`, geste du développeur K, `qa`)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T007-mission-menus`, depuis `tache/T006-outils-inventaire` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -99,6 +99,107 @@ Donner au jeu **un début et une fin** : on part du menu principal, on lance la 
 - Pas de `set_editor_property` sur des composants ou acteurs en PIE.
 - Le fichier enregistré fait foi pour les graphes.
 - Tester aussi les cas extrêmes : s'échapper à la 1re seconde, fin du chrono pendant qu'on porte un objet, retour au menu pendant le résultat.
+
+---
+
+## Réalisé par `gameplay-cpp` (2026-12-09) — code écrit, **non compilé**
+Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T007.
+
+**Fichiers**
+- Créés (`Source/Nettoyeur/Mission/`) : `MissionTypes.h` (`EPhaseMission`, `ERaisonFinMission`, `FResultatMission`), `MissionDataAsset.h`, `MissionSubsystem.h/.cpp` (+ `LogMission`, commandes `Nettoyeur.Mission.*`), `ConfigMission.h/.cpp`, `BoutonEchapper.h/.cpp`, `TableauObjectifs.h/.cpp`, `WidgetTableauObjectifs.h/.cpp`, `WidgetHudMission.h/.cpp`, `WidgetResultat.h/.cpp`, `WidgetMenuPrincipal.h/.cpp`, `ControleurMenu.h/.cpp`.
+- Modifiés : `Evidence/EvidenceComponent.*` (`bVueParPolice`, `IntensiteVueParPolice`, `PeutEtreVueParPolice`, `MarquerVueParPolice`, `GetContributionVueParPolice`), `Evidence/EvidenceSubsystem.*` (`GetScoreVuParPolice`, `GetTotalMaximal`, `VuePolice=` en fin de ligne des logs), `InteractionTypes.h` (`Utiliser` à la fin), `WidgetInteraction.*` (ligne Utiliser), `PersonnageNettoyeur.*` (E → Utiliser, HUD, écran de résultat, pause, mode d'entrée).
+- **Non modifiés :** `Nettoyeur.Build.cs` (UMG, Slate, SlateCore déjà présents), `InteractionComponent.*`, `ComposantNettoyage.*`, `Outils/*`.
+
+**Choix (justifiés dans le journal)**
+- **Démarrage** : un acteur `AConfigMission` posé dans le niveau (propriété `Mission` = le Data Asset) démarre la mission à son `BeginPlay`. Pas de GameMode C++ (le GameMode actuel est le Blueprint du modèle : le reparenter est risqué ; c'est au niveau de dire quelle mission il contient). Phase `Aucune` ajoutée pour un monde sans mission (menu).
+- **Ronde** : `LancerRonde()` = `SimulerRonde(); TerminerRonde();` — T010 remplace ces deux lignes. Règle « la police peut voir » dans la preuve (`PeutEtreVueParPolice` : Active + Directe + pas déjà vue).
+- **Indicateur** : `bVueParPolice` **distinct** de `bDecouverte` (repéré par le joueur ≠ vu par la police) ; l'intensité est figée au moment où la preuve est vue.
+- **Touche E** : la même Input Action (`IA_Essuyer`) est liée une 2ᵉ fois en C++ (`ActionUtiliser` → `EntreeUtiliser`) ; le bloc Essuyer du graphe ne change pas. La cible décide : une preuve n'a pas `Utiliser`, le bouton n'a pas `Wipe`. Une seule visée (`UInteractionComponent`). Prompt : texte de la cible (« E : S'échapper »).
+- **HUD et écran de résultat** : créés par le personnage (comme la ceinture) — le PlayerController de mission est le Blueprint du modèle. **Menu** : `AControleurMenu` (PlayerController C++ du niveau menu).
+- **Fin** : objet tenu lâché (mode lancer coupé avant), écran de résultat, entrées UI seulement, curseur, pause. « Retour au menu » → `OpenLevel(NiveauMenu)` (si vide : Warning et relance du niveau). Relancer = nouveau monde = tout à zéro.
+- **Chrono** : deux minuteries (fin + battement d'une seconde qui diffuse `OnChronoChange`) ; aucun Tick dans les widgets.
+
+**Compilation** : à faire **éditeur fermé** (nouvelles classes, `UPROPERTY`, `UFUNCTION`, valeur d'enum). Commande : `CLAUDE.md` §7. Attendu : `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+---
+
+## Procédure éditeur pour `editeur-contenu` (après compilation)
+Ordre conseillé : A → J. Noms d'interface : éditeur en français, anglais entre parenthèses.
+
+**A. Dossier** — *Content Browser* → `Content/Nettoyeur/` → clic droit → **Nouveau dossier** → `Mission`.
+
+**B. Widgets** (dans `Content/Nettoyeur/Mission/`). Pour chacun : clic droit → **Interface utilisateur (User Interface)** → **Widget Blueprint** → dans la fenêtre *Choisir la classe parente*, **Toutes les classes** → chercher la classe C++ → **Sélectionner**. Dans le **Concepteur**, chaque élément nommé ci-dessous doit avoir **exactement** ce nom (renommer dans la *Hiérarchie*, F2) : c'est la liaison `BindWidget` ; un nom manquant = erreur de compilation du widget.
+1. `WBP_HudMission` (parent **WidgetHudMission**) : *Canvas Panel* → *Text* **`TexteChrono`** ; ancre **haut-centre**, *Position* (0, 30), *Alignment* (0,5 ; 0), *Size To Content* ✓ ; police 40, *Justification* centrée, texte de prévisualisation « 08:00 ».
+2. `WBP_Tableau` (parent **WidgetTableauObjectifs**) : en haut à droite du Concepteur, taille d'aperçu **Custom 1000 × 700** (c'est le *Draw Size* de l'écran). *Canvas Panel* → *Border* (ancre plein écran, *Offsets* 0, *Brush Color* gris foncé opaque) → *Vertical Box* (marges 40) contenant, dans l'ordre : *Text* **`TexteNomMission`** (police 48), *Text* **`TexteBriefing`** (police 24, *Auto Wrap Text* ✓), *Text* **`TexteObjectifs`** (police 28), *Text* **`TexteChrono`** (police 36). Espacer avec le *Padding* des slots (bas 20).
+3. `WBP_Resultat` (parent **WidgetResultat**) : *Canvas Panel* → *Border* (ancre plein écran, *Offsets* 0, *Brush Color* noir, alpha 0,85) → *Vertical Box* centrée (slot du Border : *Horizontal/Vertical Alignment* = centre) contenant : *Text* **`TexteTitre`** (police 56, centré), *Text* **`TexteDetails`** (police 26), *Button* **`BoutonRetourMenu`** avec un *Text* enfant « Retour au menu ».
+4. `WBP_MenuPrincipal` (parent **WidgetMenuPrincipal**) : *Canvas Panel* → *Vertical Box* (ancre centre, *Alignment* 0,5/0,5, *Size To Content* ✓) contenant : *Text* « NETTOYEUR » (police 72, non lié), *Button* **`BoutonJouer`** + *Text* enfant « Jouer », *Button* **`BoutonQuitter`** + *Text* enfant « Quitter » (police 32, *Padding* 10). **Class Defaults** → catégorie *Menu* → **Niveau Mission** = `Lvl_FirstPerson`.
+Pour chacun : **Compiler** (aucune erreur `BindWidget`) puis **Enregistrer**.
+
+**C. Menu : PlayerController et Game Mode** (dans `Content/Nettoyeur/Mission/`)
+1. Clic droit → **Classe Blueprint** → *Toutes les classes* → `ControleurMenu` → nommer `BP_ControleurMenu`. Ouvrir → **Class Defaults** → *Menu* → **Classe Widget Menu** = `WBP_MenuPrincipal`. Compiler, enregistrer.
+2. Clic droit → **Classe Blueprint** → **Game Mode Base** → `BP_GameModeMenu`. Class Defaults → *Classes* : **Player Controller Class** = `BP_ControleurMenu` ; **Default Pawn Class** = **Aucun (None)** ; *HUD Class* = `HUD` (défaut). Compiler, enregistrer.
+
+**D. Niveau du menu** — **Fichier → Nouveau niveau (New Level)** → **Niveau vide (Empty Level)** ; **Fichier → Enregistrer le niveau sous** → `Content/Nettoyeur/Maps/L_MenuPrincipal`. Fenêtre **Paramètres du monde (World Settings)** → *Game Mode* → **GameMode Override** = `BP_GameModeMenu`. Enregistrer. (Pas de lumière nécessaire : seul le widget est visible.) Revenir ensuite sur `Lvl_FirstPerson`.
+
+**E. Data Asset de mission** — `Content/Nettoyeur/Mission/` → clic droit → **Divers (Miscellaneous)** → **Data Asset** → classe `MissionDataAsset` → `DA_Mission_Maison` :
+- *Nom Mission* = « Mission 1 — La maison » ;
+- *Briefing* = « Un appel anonyme. Une maison, une victime, et pas beaucoup de temps avant que la police ne fasse sa ronde. Fais disparaître les traces. » ;
+- *Objectifs* (4 éléments, bouton +) : « Nettoyer le sang », « Effacer les empreintes », « Ne rien laisser derrière soi », « Partir avant la police » ;
+- *Regles* : **Duree Nettoyage** = 480, **Seuil Reussite** = 25 ;
+- *Niveaux* : **Niveau Menu** = `L_MenuPrincipal`. Enregistrer.
+
+**F. Project Settings** — **Modifier → Paramètres du projet → Cartes et modes (Maps & Modes)** → **Game Default Map** = `L_MenuPrincipal`. **Editor Startup Map : ne pas toucher** (reste `Lvl_FirstPerson`). Vérifier dans `Config/DefaultEngine.ini` : `GameDefaultMap=/Game/Nettoyeur/Maps/L_MenuPrincipal.L_MenuPrincipal`.
+
+**G. Blueprints du tableau et du bouton** (dans `Content/Nettoyeur/Mission/`)
+1. Classe Blueprint → *Toutes les classes* → `TableauObjectifs` → `BP_TableauObjectifs`. Panneau **Composants** → sélectionner **Ecran** → Détails → *Interface utilisateur (User Interface)* → **Widget Class** = `WBP_Tableau` (vérifier *Space* = World, *Draw Size* = 1000 × 700). Compiler, enregistrer.
+2. Classe Blueprint → `BoutonEchapper` → `BP_BoutonEchapper`. Composant **MeshBouton** → *Transform* → *Scale* = (0,3 ; 0,3 ; 0,1) (bouton de 30 cm, 10 cm d'épaisseur) ; matériau au choix (ex. `BasicShapeMaterial` tel quel). Class Defaults → *Bouton* → **Texte Prompt** = « E : S'échapper » (valeur par défaut, vérifier). Vérifier *Profil Interactions* → *Allowed Interactions* = [Utiliser]. Compiler, enregistrer.
+
+**H. `BP_FirstPersonCharacter`** → **Class Defaults** :
+- *Mission | Entrees* → **Action Utiliser** = `IA_Essuyer` (la touche E ; **ne pas** créer d'autre Input Action) ;
+- *Mission | Interface* → **Classe Widget Hud Mission** = `WBP_HudMission`, **Classe Widget Resultat** = `WBP_Resultat`.
+Compiler, enregistrer. **Ne pas toucher au graphe** (le bloc « Mission terminée » est le geste du développeur, section K).
+
+**I. `WBP_Interaction`** → **Class Defaults** → *Interaction | Prompt* → **Textes Interactions** → **+** → clé **Utiliser**, valeur « E : Utiliser ». (Recommandé ; le bouton affiche de toute façon son propre texte « E : S'échapper ».) Compiler, enregistrer.
+
+**J. `Lvl_FirstPerson`**
+1. **Placer des acteurs (Place Actors)** → chercher « Config Mission » → glisser dans le niveau près du *Player Start* (position sans importance). Détails → *Mission* → **Mission** = `DA_Mission_Maison`. **Un seul** dans le niveau.
+2. Glisser `BP_TableauObjectifs` près du point de départ et des outils, à ~150 cm du sol (centre), la **flèche rouge (X) tournée vers le joueur** (si le texte n'apparaît pas, tourner l'acteur de 180° en Z).
+3. Glisser `BP_BoutonEchapper` à côté, à ~100 cm du sol (sur un socle ou un mur), visible et visable depuis le départ.
+4. **Enregistrer tout** (Ctrl+Maj+S).
+
+---
+
+## Geste du développeur : retirer le faux « Mission terminée » (K)
+À faire **à la main** dans `BP_FirstPersonCharacter` (graphe non scriptable de façon fiable). Le graphe est décrit dans `doc/agents/editeur-contenu.md` (T001, point 4.d) ; s'il diffère, garder le principe : l'événement ne doit plus que mettre la barre à jour.
+1. Ouvrir `BP_FirstPersonCharacter` → onglet **Event Graph**. **Ctrl+F** → taper `RecevoirProgressionNettoyage` → double-clic sur le résultat : le graphe se centre sur l'événement rouge **RecevoirProgressionNettoyage** (sortie *Progression*).
+2. Repérer, à sa droite, les nœuds de la « mission terminée » : **>=** (B = 1.0), **Branch** n° 1, **Get MissionTerminee**, **NOT Boolean**, **Branch** n° 2, **Set MissionTerminee**, **Afficher Mission Terminee**. Le nœud **Mettre A Jour Progression** (cible = le widget, entrée *Progression*) est à **garder**.
+3. Sélectionner les 7 nœuds à retirer (Ctrl+clic sur chacun, ou cadre de sélection en évitant *Mettre A Jour Progression* et l'événement) → touche **Suppr**.
+4. Relier la broche blanche **▶ (then)** de *RecevoirProgressionNettoyage* à la broche blanche d'entrée de **Mettre A Jour Progression**. Vérifier que **Progression** (vert) de l'événement est toujours relié à **Progression** de *Mettre A Jour Progression*, et que sa **Target** est toujours reliée au widget (`NewVar`) ; sinon : clic droit → **Get NewVar** → relier à *Target*.
+5. Panneau **Mon Blueprint (My Blueprint)** → *Variables* → **MissionTerminee** → clic droit → **Rechercher les références (Find References)** : aucun résultat attendu → clic droit → **Supprimer**.
+6. **Compiler** (aucune erreur, aucun avertissement) → **Enregistrer**.
+7. Contrôle : **Ctrl+Maj+F** (*Find in Blueprints*) → `MissionTerminee` → seuls peuvent rester des résultats dans `WBP_Interaction` (fonction `AfficherMissionTerminee`). Nettoyage facultatif (développeur ou `editeur-contenu`) : dans `WBP_Interaction`, supprimer la fonction **AfficherMissionTerminee** puis le texte **TexteObjectifMission** du Concepteur (« Mission 1 — Première maison », remplacé par le tableau et le HUD) ; compiler, enregistrer.
+8. En jeu : nettoyer complètement une tache → la barre se remplit, **aucun** « MISSION TERMINÉE ! » ne s'affiche.
+
+---
+
+## Procédure de test pour `qa`
+Pré-requis : compilation OK, étapes A à J et K faites. Niveau réel (`Lvl_FirstPerson`) : **2 taches de sang** (gravité 2, Directe) + **cube Empreinte** (gravité 7, **UV seulement**) → total **11** ; les outils souillables (éponge, serpillière ; 0,25 de souillure par essuyage) deviennent des preuves de **gravité 3, Directe** ; serpillière = 0,5 de nettoyage par essuyage, éponge = 0,25. Score final = 100 × Σ(gravité × intensité des preuves vues) / total. Lire le log avec les filtres `LogMission` et `LogPreuves`.
+
+- **M1 — Démarrage (PIE sur `Lvl_FirstPerson`)** : log `Mission demarree : DA_Mission_Maison (Mission 1 — La maison), chrono 480 s, seuil 25.0 %` puis `Phase de mission : Nettoyage`. HUD en haut : `08:00` puis `07:59`, `07:58`… (une fois par seconde). Tableau : nom, briefing, 4 lignes « - … », `Temps restant : 07:5x` qui décompte. `Nettoyeur.Mission.Etat` → `Phase = Nettoyage`, `Score de detection (risque, ...) = 100.0 %`, `Score vu par la police = 0.0 %`, `Total = 11.00`. Aucun Warning.
+- **M2 — Prompt et E** : viser le bouton → `E : S'échapper` (et rien d'autre). Viser une tache avec l'éponge en main → `E : Nettoyer (Éponge)` comme avant. E sur une tache nettoie **sans** terminer la mission ; E sur le bouton n'appelle aucun nettoyage (`Nettoyeur.Score` inchangé avant la fin).
+- **M3 — S'échapper à la 1ʳᵉ seconde, sans rien faire** : E sur le bouton tout de suite → log `Bouton S'echapper utilise par ...`, `Le joueur s'echappe`, `Phase de mission : Ronde`, `Ronde simulee : 2 preuve(s) vue(s)`, `Phase de mission : Resultat`, ligne `Resultat : ECHEC | Raison = Echappe | Score final = 36.4 % (seuil 25.0 %) | Vues = 2 | Restantes = 1 | Traitees = 0 | Traces du joueur = 0 | Temps utilise = 1.x s`. Calcul : 100 × (2×1 + 2×1) / 11 = 36,4 %. Écran : « MISSION ÉCHOUÉE », « Tu t'es échappé avant la fin. », mêmes nombres, `Temps utilisé : 00:01` (ou 00:02). Jeu en pause (un objet qui tombait reste figé), curseur visible, ZQSD / souris / E sans effet. `Nettoyeur.ListePreuves` : les 2 taches `VuePolice=oui (1.00)`, l'empreinte `VuePolice=non`.
+- **M4 — Fin du chrono** (relancer) : `Nettoyeur.Mission.Duree 10` → HUD `00:10`, log `Chrono regle a 10 s.` ; attendre → même bilan que M3 mais `Raison = RondeTerminee`, texte « La police a terminé sa ronde. », temps ≈ durée réelle écoulée. Variante : `Nettoyeur.Mission.FinChrono` → idem immédiatement ; la 2ᵉ fois → Warning `pas de Nettoyage en cours` (attendu, test d'erreur).
+- **M5 — Arrestation** (relancer) : `Nettoyeur.Mission.Arreter` → `ECHEC | Raison = Arrete | Score final = 0.0 % | Vues = 0 | Restantes = 3 | Traitees = 0 | Traces = 0` (pas de ronde) ; écran « Tu as été arrêté par la police. » — **échec bien que le score soit 0 %**.
+- **M6 — Succès** (relancer) : ramasser la serpillière, essuyer chaque tache 2 fois (1 → 0,5 → 0, les deux neutralisées ; serpillière souillée 0,25 × 4 = 1,0). `Nettoyeur.Mission.Etat` → `Total = 14.00`. S'échapper → `SUCCES | Vues = 1 | Restantes = 1 | Traitees = 2 | Traces du joueur = 1`, score = 100 × 3×1 / 14 = **21,4 %** ≤ 25. Écran « MISSION RÉUSSIE ». (Avec l'éponge : 8 essuyages, souillure plafonnée à 1 → même résultat.) Les preuves « UV seulement » ne sont jamais comptées comme vues (empreinte toujours `VuePolice=non`).
+- **M7 — Seuil exact** (relancer) : serpillière, essuyer **une** tache 2 fois (serpillière à 0,5), s'échapper → vues = tache 2 (2×1) + serpillière (3×0,5) = 3,5 / 14 = **25,0 %** → **SUCCES** (≤ seuil).
+- **M8 — Fin du chrono en portant un objet** : `Nettoyeur.Mission.Duree 5`, porter une caisse (clic droit maintenu), armer le lancer (clic gauche) et attendre → la caisse est **lâchée, pas lancée** (pas de vitesse vers l'avant), l'arc disparaît, l'écran de résultat s'affiche.
+- **M9 — Retour au menu et relance** : clic « Retour au menu » → `L_MenuPrincipal` : menu, curseur visible, aucune touche de jeu. **Jouer** → `Lvl_FirstPerson` : curseur caché, souris qui tourne la caméra, ZQSD, `Mission demarree`, HUD `08:00`, `Nettoyeur.Score` = taches intactes (intensité 1.00), `Nettoyeur.Inventaire` = `0/4`, `Nettoyeur.Mission.Etat` = Nettoyage. Double-clic rapide sur « Retour au menu » ou « Jouer » : un seul chargement.
+- **M10 — Menu seul** : PIE directement sur `L_MenuPrincipal` : pas de personnage, pas de HUD, aucun Warning. **Quitter** → la partie s'arrête (PIE) / le jeu se ferme (Standalone).
+- **M11 — Standalone** : *Play → Standalone Game* (ou clic droit sur `Nettoyeur.uproject` → *Launch Game*) : le jeu démarre sur le **menu principal** (Game Default Map). Jouer → mission ; Retour → menu ; Quitter → fermeture.
+- **M12 — « Mission terminée » disparu** : nettoyer entièrement une tache → la barre se remplit, aucun texte « MISSION TERMINÉE ! ».
+- **M13 — Non-régression** : nettoyage filtré par l'outil, souillure et teinte, ceinture (F, G, 1–4, molette), Grab / Pull / lancer D019 inchangés (rejouer T006 Q2, Q7, Q9, Q10 rapidement).
+- **M14 — Bouton sans mission** : (facultatif) dans un niveau sans `ConfigMission`, E sur un `BP_BoutonEchapper` → log `Bouton S'echapper : aucune mission en cours.`, rien d'autre ; le HUD reste caché, le tableau affiche « Aucune mission dans ce niveau. ».
+- **M15 — Log** : aucun Warning / Error du jeu (en particulier pas `ActionUtiliser n'est pas renseignee`, `ClasseWidgetResultat n'est pas reglee`, `NiveauMenu n'est pas regle`, `BindWidget`), hors tests d'erreur volontaires (M4 variante).
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
