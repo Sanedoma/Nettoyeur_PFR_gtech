@@ -4,8 +4,177 @@
 
 ---
 
-## QA T002b — Lancer visé : trajectoire transparente et puissance à la molette — 2026-12-08
+## QA T002b — Lancer visé : trajectoire transparente et puissance à la molette — 2026-12-08 (mis à jour le 2026-12-09)
+**Verdict en vigueur (contrôles D019, 2026-12-09) :** ✅ **Validé QA, avec une réserve — en attente de validation humaine.** E1 à E8 passent avec le vrai graphe et les vraies entrées. Réserve **RD19-1** : six nœuds orphelins restent dans le graphe. Ils n'ont aucun effet, mais la procédure demandait de les supprimer (étape 4). Détail dans « Contrôles D019 » ci-dessous. *(Le verdict D018 est remplacé, car D019 remplace D018.)*
+
+### Contrôles D019 — 2026-12-09 (C++ `fa41bd9` inchangé + `IMC_Default`, `WBP_Interaction` et graphe modifiés, non commités)
+**Verdict D019 :** ✅ **VALIDÉ QA avec une réserve (RD19-1, nœuds orphelins)**. Statut de la fiche : « En attente de validation humaine ».
+
+#### Conditions
+- **Compilation : aucune.** Le C++ n'a pas changé depuis `fa41bd9` : `git diff fa41bd9 -- Source` est vide. Il a été compilé et validé lors de la QA D018.
+- L'éditeur était ouvert, la fenêtre **en arrière-plan** : environ **3 images/s** (delta 0,333 s). Pour chaque mesure, j'ai relevé le numéro d'image (`get_frame_count`). Une séquence n'est retenue que si ses numéros se suivent **sans trou**. Si une image passe sans injection, le bouton est considéré relâché. J'ai enchaîné plusieurs appels MCP dans un même message pour garder les images consécutives.
+- **Entrées injectées dans le vrai graphe** (`EnhancedInputLocalPlayerSubsystem.inject_input_vector_for_action`, une injection par image) : *IA_Grab* (clic droit), *IA_Lancer* (clic gauche), *IA_PuissanceLancer*, *IA_Pull*, *IA_Jump*, *IA_Essuyer*. « Maintenir le clic droit » veut dire injecter *IA_Grab* à chaque image. Un « clic gauche bref » veut dire injecter *IA_Lancer* sur une seule image.
+- Autres actions : `set_control_rotation`, téléportation du pawn (`set_actor_location`), un `add_movement_input` (déplacement pendant le Pull) et une commande `t.MaxFPS 1`, sans effet en arrière-plan et remise à 0. Lectures seules : `IsHoldingObject`, `IsModeLancer`, `GetCurrentFocus`, `PuissanceLancer`, nombre d'instances de `TrajectoireLancer`, bornes et vitesses des acteurs, `Intensite` et `Etat` de la preuve, texte du prompt. Aucun delegate, aucun `set_editor_property` en PIE, aucun asset modifié ni sauvegardé. Après l'arrêt du PIE, `get_dirty_content_packages` et `get_dirty_map_packages` sont vides.
+- PIE lancé et arrêté par `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()`. Cinq sessions (la 5e pour le prompt de E1) : j'ai relancé le PIE chaque fois qu'un trou d'images avait lâché ou lancé la caisse hors de portée.
+
+#### Assets modifiés par l'orchestrateur (lecture seule)
+- `IMC_Default` : **IA_Grab ← RightMouseButton**, **IA_Lancer ← LeftMouseButton**, aucun déclencheur (*Trigger*). *IA_Grab* et *IA_Lancer* n'ont pas non plus de déclencheur dans l'Input Action : comportement « Down » implicite, donc *Started* une seule fois à l'appui. *IA_Pull* reste sur R, *IA_Essuyer* sur E, *IA_PuissanceLancer* sur la molette ✔.
+- `WBP_Interaction`, Class Defaults → *Textes Interactions* : `Grab = "Clic droit (maintenir) : Porter"`, `Pull = "R (maintenir) : Tirer"`, `Wipe = "E : Nettoyer"` ✔.
+
+#### Graphe de `BP_FirstPersonCharacter` (export T3D en lecture seule, fichier temporaire supprimé)
+Aucun package n'était modifié en mémoire : l'export correspond bien à l'asset enregistré sur le disque. Liens réels :
+```
+IA_Grab            Started -> Grab ; Completed + Canceled -> ReleaseGrab        ✔ (Started, plus Triggered)
+IA_Lancer          Started -> BasculerModeLancer ; rien sur Completed/Canceled   ✔
+IA_Pull            Started -> Pull ; Completed + Canceled -> RelacherPull       ✔
+IA_PuissanceLancer Triggered -> AjusterPuissanceLancer (ValeurMolette <- ActionValue) ✔
+IA_Jump Started -> Jump ; IA_Essuyer Started -> TenterNettoyage                 ✔ (inchangés)
+```
+**Réserve RD19-1 — six nœuds orphelins** (aucun fil sur l'entrée d'exécution ni sur *Target*). Le développeur pensait ne plus en avoir. Ils sont **cachés sous des nœuds branchés**, aux mêmes coordonnées ou presque :
+
+| Nœud orphelin | Position | Caché sous |
+|---|---|---|
+| *Release Grab* | (2544, −192) | *Relacher Pull* branché, **exactement à la même position** |
+| *Action Principale* | (3296, −160) | *Grab* branché (3248, −96) |
+| *Grab* | (3328, −176) | *Grab* branché (3248, −96) |
+| *Basculer Mode Lancer* | (4160, −1280) | *Basculer Mode Lancer* branché (4128, −1264) |
+| *Entrer Mode Lancer* | (4192, −1328) | même endroit |
+| *Quitter Mode Lancer* | (4176, −1168) | même endroit |
+
+Ces nœuds ne s'exécutent jamais, donc ils n'ont aucun effet en jeu. Mais un lecteur peut croire qu'un bloc appelle deux fonctions. **Correction (2 minutes)** : dans le graphe, faire glisser chaque nœud branché (*Relacher Pull*, *Grab*, *Basculer Mode Lancer*) de côté pour découvrir celui du dessous, sélectionner le nœud orphelin (il n'a aucun fil) et appuyer sur Suppr. Recommencer pour les six. Compile, Save. Aucun test à refaire : ces nœuds ne sont pas exécutés.
+
+#### Tests E1 à E8 (vrai graphe, images consécutives)
+- [x] **E1 — maintenir le clic droit sur la caisse de gauche : elle est portée, le prompt est masqué.** Images 35896 à 35909 avec *IA_Grab* injecté à chaque image : `hold=False` à 35896 (appui), puis `hold=True` sans interruption de 35897 à 35909. Il n'y a **plus d'alternance** saisi/lâché à chaque image : *Started* est bien branché. Prompt (5e session de PIE) : `TexteInteraction` est *Visible* à l'image 36807 (on vise la caisse sans la porter). Clic droit maintenu de 36833 à 36836 : `hold=True` de 36834 à 36837 et prompt **Hidden** pendant tout le port. Bouton relâché → `hold=False` à 36838.
+- [x] **E2 — relâcher sans armer : la caisse est lâchée, pas lancée.** Caisse de droite portée, dernière injection d'*IA_Grab* à l'image 36246, aucune à 36247 → `hold=False` à 36248. Vitesse après le lâcher : (24,6 ; 39,1 ; 84,9) cm/s, donc une chute simple. Même résultat avec la caisse de gauche, sans armer (trou d'images à 35538 → 35554 : lâchée, glisse à moins de 100 cm/s).
+- [x] **E3 — clic droit maintenu + clic gauche : l'arc apparaît, la molette agit.** *IA_Lancer* injecté sur la seule image 35898 → `lancer=True` à 35899, de 5 à 7 instances. Le mode **reste armé** après le relâchement du clic gauche (35899 et 35900), car rien n'est branché sur *Completed*. Armé de nouveau à 35902, puis un cran de molette à 35903 → **P passe de 0,60 à 0,70** à 35904, et l'arc compte 14 à 16 instances.
+- [x] **E4 — relâcher le clic droit en mode armé : la caisse est lancée et retombe sur le disque (≤ 50 cm).** Essai mesuré à P 0,60, pitch −12°, yaw 0°, caisse stabilisée 8 images après l'armement :
+  - disque relevé à 36119 : (463,9 ; 59,4 ; 201,3) ;
+  - dernière injection d'*IA_Grab* à 36119, relâché à 36120 → `hold=False`, `lancer=False`, **0 instance** (arc effacé) à 36121 ;
+  - vitesse au départ : (997,4 ; 0 ; −244,7), même direction que la caméra ;
+  - centre de la caisse relevé à chaque image (36121 à 36130) : y reste à 59,6 (disque à 59,4), et le rebond a lieu entre 36129 et 36130 (vz passe de −505 à +119). En interpolant le moment où la sphère de prédiction (rayon ≈ 21 cm) touche le sol, j'obtiens x ≈ 432 contre 463,9 pour le disque, soit un **écart d'environ 32 cm** (≤ 50 ✔).
+  - Deuxième essai, à P 0,70 : vitesse (1114,7 ; 0 ; −269,6), soit \|v\| = 1146,9 cm/s, exactement la valeur de la QA D018 pour les mêmes réglages. Je n'ai relevé que le pivot (un coin de la caisse), d'où une estimation de 40 cm environ, moins précise.
+  - Remarque : l'écart est plus grand qu'en D018 (3 à 7 cm). À 3 images/s, la physique avance par pas fixes de 1/30 s et s'écarte un peu du calcul de prédiction. Il faudra revoir ce point au premier plan (procédure, étape 4).
+- [x] **E5 — 2e clic gauche : le mode est désarmé, la caisse reste portée.** *IA_Lancer* à 35900 alors que le mode était armé → à 35901 `lancer=False`, 0 instance, **`hold=True`** (encore à 35902).
+- [x] **E6 — caisse de droite (sans Launch) : le clic gauche est sans effet.** `BP_ObjetGrab_SansLancer` portée (`hold=True` dès 36240), *IA_Lancer* à 36241 → à 36242 `lancer=False`, 0 instance, toujours portée.
+- [x] **E7 — R pendant le port : la caisse reste portée.** *IA_Pull* injecté sur la seule image 36243 (appui puis relâchement de R) pendant le port → `hold=True` à 36244, 36245 et 36246. *Relacher Pull* ne lâche pas un objet porté en Grab.
+- [x] **E8 — prompt « Clic droit (maintenir) : Porter » en visant une caisse.** Focus sur `BP_ObjetGrab_Test1`, sans rien porter : le texte lu dans `TexteInteraction` est « Clic droit (maintenir) : Porter », visibilité *Visible* (image 35344).
+
+#### Non-régression
+- **Saut bloqué pendant le port** : *IA_Jump* injecté à 36245 avec la caisse portée → z reste à 308,28 et vz = 0 à 36246 ✔.
+- **Pull** : `BP_ObjetPull_Test` tiré avec R maintenue (`hold=True` de 36336 à 36340), le cube suit (y 270 → 164). Un clic gauche (*IA_Lancer*) pendant le Pull ne fait rien (`lancer=False`) ✔.
+- **Nettoyage** : quatre appuis sur *IA_Essuyer* (36439, 36441, 36443, 36445) sur `BP_PreuveNettoyable` font passer `Intensite` de 1,00 à 0,75, 0,50, 0,25, puis **0,00 avec `Etat = Neutralisee`** (36446). La preuve n'est alors plus ciblée. `Nettoyeur.Score` passe de **100,0 % à 36,4 %** (log), comme en T004 ✔.
+- **Log du PIE** (5 sessions) : aucun Warning ni Error du jeu. Les seules lignes viennent de mes propres scripts (`LogPython`) et du réseau d'Epic (`LogHttp`).
+
+#### Cas limites
+- **Clic droit maintenu avant de viser une caisse, puis on vise** : rien n'est saisi tant qu'on ne relâche pas puis réappuie (images 35602 à 35609, `hold=False`). Il faut relâcher puis réappuyer pour saisir (35634 → 35635). C'est logique, puisque *Started* n'arrive qu'à l'appui.
+- **Clic droit sur le sol** (focus `StaticMeshActor`) : rien ne se passe (36474 et 36475). **Clic gauche et molette sans rien porter** : rien, P reste à 0,60 (36459 et 36460).
+- **Observation O1 (non bloquante, hors E1–E8) : un clic droit bref pendant un Pull lâche l'objet tiré.** R maintenue, *IA_Grab* injecté sur la seule image 36339 → à 36341 `hold=False` alors que R est toujours enfoncée. Cause : *Completed* d'*IA_Grab* → *Release Grab*, qui lâche tout objet tenu, même tiré en Pull. Le schéma d'origine (T002) se comportait déjà ainsi, et D019 ne dit rien de ce cas. **Au développeur de décider** si c'est acceptable. Sinon, il faudrait une petite fiche code (par exemple un `ReleaseGrab` qui ignore un objet tiré).
+- **Observation O2 (artefact du test)** : à 3 images/s, une caisse saisie puis lâchée à l'image suivante peut être projetée très loin, car le Physics Handle la ramène vers le point de tenue au moment du lâcher (vu une fois : caisse sortie du niveau). À une cadence normale, ça ne devrait pas arriver, mais le développeur doit le vérifier (procédure, étape 2).
+- **D13 (Alt+Tab)** : je ne peux pas le simuler. *Canceled* d'*IA_Grab* est relié à *Release Grab*, donc perdre le focus pendant le port lâche (ou lance, si le mode est armé) la caisse → **au développeur**.
+
+#### Relecture
+- **Code** : aucun changement depuis la QA D018. `ActionPrincipale`, `EntrerModeLancer` et `QuitterModeLancer` restent dans le C++ sans être branchées. D019 le documente, rien à redire.
+- **Documentation** : D019 (`decisions.md`) et la section « Contrôles D019 » de la fiche contiennent la décision, les gestes manuels équivalents aux actions MCP de l'orchestrateur, la procédure de graphe avec le rappel *Started* / *Triggered*, et les tests E1 à E8 ✔. ⚠ Mineur : l'en-tête de la fiche (« Demande du développeur » + encadré D018) décrit encore les anciens contrôles. Un renvoi « remplacé par D019 » serait utile (à l'orchestrateur).
+
+#### Procédure de validation pour le développeur
+1. (Réserve RD19-1) Dans `BP_FirstPersonCharacter`, déplace *Relacher Pull*, le *Grab* du bloc IA_Grab et *Basculer Mode Lancer* pour découvrir les six nœuds orphelins listés plus haut, supprime-les, puis Compile et Save.
+2. Play, éditeur **au premier plan**. Vise la caisse de gauche : le prompt affiche « Clic droit (maintenir) : Porter ». Maintiens le clic droit : la caisse est portée. Relâche-le : elle tombe devant toi, sans être projetée.
+3. Maintiens le clic droit, puis fais un clic gauche : l'arc et le disque apparaissent et restent après le relâchement du clic gauche. La molette allonge ou raccourcit l'arc. Un 2e clic gauche efface l'arc et la caisse reste en main.
+4. Arme de nouveau, vise un point au sol à 4 ou 5 m, puis relâche le clic droit : la caisse part et touche le sol sur le disque (à moins de 50 cm).
+5. Caisse de droite : clic gauche pendant le port = pas d'arc. Pendant le port, appuie puis relâche R : la caisse reste en main. Espace : pas de saut.
+6. Cube Pull : maintiens R, fais un clic droit bref → le cube est lâché (observation O1). Décide si ça te convient.
+7. Mode armé, Alt+Tab puis retour : la caisse a été lâchée ou lancée, et rien ne reste « coincé » (D13).
+8. Si tout est conforme, valide T002b (commit des trois assets et de la doc, puis merge).
+
 **Verdict (après correction R1, commit `0b2fd89`) :** ✅ **Validé QA — en attente du développeur.** **R1 est levée** : avec l'objet décalé en bas à droite, l'arc et le disque sont visibles à −25° et à −8°, alors qu'ils étaient entièrement masqués avant. **R3 est levée** : le nœud *Launch* orphelin n'est plus dans le graphe. **R2 est en partie levée** : le temps moyen par image est le même dans le mode lancer et hors de ce mode (environ 21 contre 22 ms, éditeur au premier plan), mais je n'ai pas pu lire *Game*, *Draw* ni *GPU* dans `stat unit` : le développeur doit le faire. Le test **w** (décalage (0, 0, 0)) est laissé au développeur, car il oblige à modifier un asset (voir plus bas).
+
+### Contrôles D018 — recontrôle du 2026-12-09 (`fa41bd9` + graphe enregistré par le développeur)
+**Verdict D018 :** ❌ **ÉCHEC, renvoyé au développeur (graphe de `BP_FirstPersonCharacter`).** Le C++ est conforme : appelées directement, les fonctions D018 font ce que la fiche demande. Mais le **bloc *IA_Grab*** du graphe enregistré ne correspond pas à la procédure. Avec le vrai clic gauche, l'objet est **lâché dès qu'on relâche le bouton**, et il est **saisi puis lâché à chaque image** tant que le bouton reste enfoncé. Le bloc *IA_Lancer* et le bloc *IA_Pull* (avec **Relacher Pull**) sont conformes.
+
+#### Conditions
+- Le C++ de `fa41bd9` a été compilé par l'orchestrateur (Build.bat : Succeeded, 0 erreur, 0 avertissement). Je n'ai rien recompilé : aucune compilation de ma part.
+- Éditeur ouvert. Le graphe a été lu **en lecture seule**, en exportant l'asset en T3D (`AssetExportTask`) dans mon dossier temporaire. J'ai supprimé le fichier ensuite. **Aucun package n'était modifié en mémoire** (`get_dirty_content_packages` vide) : l'export est donc bien l'asset enregistré sur le disque.
+- PIE lancé par `editor_request_begin_play()`. La fenêtre de l'éditeur est restée **en arrière-plan** : le PIE tournait à environ **3 images/s** (delta 0,333 s). Une tentative de mise au premier plan n'a pas tenu. J'en ai profité : un appel MCP correspond à peu près à une image, et j'ai relevé le numéro d'image (`get_frame_count`) à chaque mesure pour vérifier que les images se suivaient.
+- **Entrées injectées dans le vrai graphe** (`inject_input_vector_for_action`) : *IA_Grab*, *IA_Lancer*, *IA_Pull*, *IA_PuissanceLancer*, *IA_Jump*, *IA_Essuyer*. Pour « maintenir » un bouton, j'injecte à chaque image (`start_continuous_input_injection_for_action` refuse un `Vector` en Python). Si une image passe sans injection, le bouton est considéré relâché.
+- Fonctions de jeu appelées directement pour isoler le C++ du graphe : `ActionPrincipale`, `EntrerModeLancer`, `QuitterModeLancer`. Lecture seule de `IsHoldingObject`, `IsModeLancer`, `GetCurrentFocus`, `PuissanceLancer`, du nombre d'instances de `TrajectoireLancer` et des positions et vitesses.
+- Autres actions : `set_control_rotation` et téléportation du pawn. Aucun `set_editor_property` en PIE, aucun delegate, aucun asset modifié ni sauvegardé. Après l'arrêt : listes « dirty » vides, et `git status` montre seulement `BP_FirstPersonCharacter.uasset`, déjà modifié par le développeur avant ma session.
+
+#### Problème bloquant — graphe *IA_Grab* (D16 en échec)
+Extrait de l'export T3D (liens réels) :
+```
+IA_Grab   Triggered -> ActionPrincipale        (attendu : Started -> ActionPrincipale)
+IA_Grab   Completed -> ReleaseGrab             (attendu : rien)
+IA_Grab   Canceled  -> ReleaseGrab             (attendu : rien)
+IA_Lancer Started -> EntrerModeLancer ; Completed + Canceled -> QuitterModeLancer   ✔
+IA_Pull   Started -> Pull ; Completed + Canceled -> RelacherPull                    ✔
+IA_PuissanceLancer Triggered -> AjusterPuissanceLancer (ValeurMolette <- ActionValue) ✔
+```
+- **Les étapes 1.1 et 1.4 de la procédure n'ont pas été appliquées comme écrit.** Le *Release Grab* relié à *Completed* et *Canceled* d'*IA_Grab* est toujours là. *Action Principale* est reliée à **Triggered** et non à **Started**.
+- *IA_Grab* n'a aucun déclencheur (*Trigger*), ni dans l'Input Action ni dans `IMC_Default` : c'est le comportement « Down » implicite. **Triggered se déclenche donc à chaque image** tant que le bouton est enfoncé.
+- **Preuves en jeu (numéros d'image consécutifs) :**
+  - Clic bref (une seule image injectée) : image 463, `hold=True` ; image 464, `hold=False`. L'objet est lâché par *Completed* → *Release Grab*.
+  - Bouton maintenu 4 images : images 559 à 562, `hold` vaut True, False, True, False. L'objet est saisi puis lâché à chaque image, puis lâché au relâchement.
+  - Pendant un Pull (R maintenue), un clic gauche bref : à l'image 18213, l'objet tiré est **lâché** alors que R est toujours enfoncée. C'est *Completed* d'*IA_Grab* qui appelle *Release Grab*. D9 échoue donc aussi par le graphe.
+- **Nœuds orphelins** (sans aucun fil) restés dans le graphe : un *Grab* (vers (3328, −176)), un *Release Grab* (ancien bloc Pull, vers (2544, −192)) et un *Basculer Mode Lancer* (vers (4160, −1280)). Ils sont sans effet, mais il faut les supprimer pour la lisibilité.
+- **Correction demandée au développeur** (bloc *IA_Grab*, vers (2864, −368)) :
+  1. Supprimer le nœud *Release Grab* relié à *Completed* et *Canceled* d'*IA_Grab* (vers (3248, −368)).
+  2. Couper le fil *Triggered* → *Action Principale* : **Alt + clic** sur la broche *Triggered*.
+  3. Relier **Started** → exec d'*Action Principale*.
+  4. Supprimer les trois nœuds orphelins listés plus haut.
+  5. Compile, puis Save.
+
+  Aucun changement de C++ n'est nécessaire.
+
+#### Tests D1 à D17
+Colonne « C++ » : résultat avec les fonctions appelées directement, plus les blocs *IA_Lancer* et *IA_Pull*, qui sont conformes. Colonne « Avec le graphe actuel » : ce que le joueur obtiendra avec la souris.
+
+| # | C++ (appel direct / blocs conformes) | Avec le graphe actuel |
+|---|---|---|
+| D1 | ✅ `ActionPrincipale` → `hold=True` ; toujours tenu 3 images plus tard | ❌ lâché à l'image suivant le relâchement (463 → 464) |
+| D2 | ✅ pawn déplacé de 60 cm et caméra tournée de 40° : objet toujours tenu (images 17764 à 17766), il suit | ❌ on ne peut pas porter sans maintenir le bouton |
+| D3 | ✅ 2e `ActionPrincipale` → lâché, vitesse (0 ; −0,3 ; −34) cm/s, il tombe devant | ❌ (dépend de D1) |
+| D4 | ✅ *IA_Lancer* injecté : `lancer=True`, 28 à 34 instances. La molette marche (P = 0,7 après un cran). La glissade R1 est visible (l'objet se déplace pendant les premières images) | ✅ ce bloc est conforme (mais il faut d'abord pouvoir tenir l'objet) |
+| D5 | ✅ P 0,7, pitch −12° : disque en (867,8 ; −12,0 ; 17,4). Vitesse mesurée (1114,7 ; 0 ; −269,6), soit \|v\| = 1147 cm/s, conforme à la formule D017. Contact calculé à **3,4 / 4,6 / 7,3 cm** du disque (demi-hauteur du cube 14 / 20 / 22 cm). Après le lancer : arc effacé (0 instance), `hold=False` | ❌ pas atteignable avec la souris (D1) |
+| D6 | ✅ *IA_Lancer* puis `QuitterModeLancer` après le lancer : rien, pas d'erreur, mode toujours faux | — |
+| D7 | ✅ image 18139 `lancer=True` ; injection arrêtée ; image 18141 `lancer=False`, 0 instance, `hold=True`. Ensuite `ActionPrincipale` = simple lâcher, sans lancer. Note : l'objet garde la vitesse de son retour vers le centre (≈ 490 cm/s), comme un lâcher pendant un mouvement | — |
+| D8 | ✅ vide, tache (sans profil Grab) et `BP_ObjetPull_Test` : `ActionPrincipale` et *IA_Grab* ne font rien | ✅ |
+| D9 | ✅ Pull avec R maintenue + `ActionPrincipale` : ignoré, le Pull continue. Relâcher R lâche l'objet (D17b) | ❌ un clic gauche bref **lâche** l'objet tiré (image 18213) |
+| D10 | ✅ *IA_Lancer* sans objet : rien | ✅ |
+| D11 | ✅ `BP_ObjetGrab_SansLancer` tenu, *IA_Lancer* + `EntrerModeLancer` : `lancer=False`, 0 instance. Clic = simple lâcher | — |
+| D12 | ✅ *IA_Lancer* maintenu (images 18114 à 18116) puis `ActionPrincipale` : `hold=True`, `lancer=False`. Relâcher puis réappuyer arme le mode (`lancer=True`, image 18139) | — |
+| D13 | ⏳ Alt+Tab impossible à simuler. *Canceled* est bien relié à *Quitter Mode Lancer* dans l'export, et le relâchement (*Completed*) coupe le mode (D7) → **au développeur** | — |
+| D14 | ✅ Stop pendant le mode lancer (objet tenu, arc affiché) : arrêt propre, aucun Warning ni Error du jeu dans le log | ✅ |
+| D15 | ✅ *IA_Jump* injecté pendant la tenue : vitesse 0, z reste 308,3. Témoin sans objet : vz = 93 cm/s, z monte à 393,9 | ✅ |
+| D16 | ❌ voir « Problème bloquant » : *IA_Grab* non conforme et 3 nœuds orphelins. *IA_Lancer*, *IA_Pull* et *IA_PuissanceLancer* conformes | ❌ |
+| D17 | ✅ caisse portée en Grab, R appuyée puis relâchée : elle **reste en main** (images 18264 à 18266). Caisse Pull tirée avec R maintenue (`hold=True`, images 18343 à 18345), R relâchée → lâchée (image 18346) | ✅ (bloc *IA_Pull* conforme) |
+
+#### Précision de l'arc et non-régression
+- **Arc** : écart de 3 à 7 cm à P 0,7 (≤ 50 cm ✔). Le lancer est parti une image après l'entrée dans le mode, donc pendant la glissade, comme le test t.
+- **Nettoyage** : 4 × *IA_Essuyer* sur `BP_PreuveNettoyable` → `Intensite=0.00 Etat=Neutralisee` ; `Nettoyeur.Score` passe de 100,0 % à **36,4 %**, comme dans T004 ✔. Il a fallu d'abord tirer le cube Pull, qui recouvrait la preuve après mes essais : le Pull marche (y 277 → 113) ✔.
+- **Prompt** : le focus suit la cible (`GetCurrentFocus`). La preuve n'est plus ciblable une fois neutralisée ✔. Je n'ai pas fait de capture de l'écran du PIE (`ue_screenshot` montre l'éditeur).
+- **Log du PIE** : aucun Warning ni Error du jeu. Les seules erreurs viennent de mes propres scripts (`LogPython`) et du réseau d'Epic (`LogHttp`).
+
+#### Relecture du code (`git diff b75e189..fa41bd9 -- Source`)
+- Quatre fonctions courtes, sans Tick ni `DrawDebug`. Les pointeurs passent par `GetObjetLancable()` et `IsHoldingObject()`.
+- `bModeLancer` ne change que dans `DefinirModeLancer`. Le lancer passe toujours par `ReleaseGrab`, une seule implémentation (D017).
+- `RelacherPull` teste `IsHoldingObject() && !bIsGrabbing`, ce qui est correct.
+- Commentaires à jour. `BasculerModeLancer` et `Launch` sont gardées et documentées comme « plus branchées ». ✔
+
+#### Relecture de la documentation
+- La sous-section D018 de `gameplay-cpp.md` est complète : problème, choix, code, pourquoi deux fonctions à sens unique, tableau des cas, risques. L'ajout de `RelacherPull` par l'orchestrateur est signalé par un bandeau. ✔
+- ⚠ Mineur : l'en-tête de la fiche indiquait encore « code non compilé ». C'est corrigé dans le statut mis à jour par cette QA.
+- Suggestion pour la procédure §1 de la fiche : ajouter une ligne qui rappelle de **vérifier quelle broche** on relie (*Started*, qui est la 2e broche, et non *Triggered*, la 1re). C'est l'erreur constatée ici.
+
+#### Procédure de validation pour le développeur (après correction du graphe)
+1. Corrige le bloc *IA_Grab* (5 étapes ci-dessus), puis Compile (0/0) et Save.
+2. Play. Vise la caisse de **gauche**, puis **clic gauche bref** : elle reste en main. Tourne et marche quelques secondes : elle suit.
+3. **Maintiens le clic droit** : l'arc et le disque apparaissent et la caisse glisse en bas à droite. Molette : l'arc s'allonge ou se raccourcit.
+4. Sans lâcher le clic droit, **clic gauche** : la caisse part et retombe sur le disque. Relâche le clic droit : rien ne se passe.
+5. Ressaisis la caisse, maintiens le clic droit, puis relâche-le sans cliquer : l'arc disparaît et la caisse revient au centre. Un clic gauche la lâche simplement.
+6. Caisse de **droite** (sans Lancer) : clic droit maintenu = pas d'arc ; clic gauche = lâcher.
+7. Caisse portée, appuie puis relâche **R** : elle reste en main. Cube Pull : maintiens **R**, fais un clic gauche (le Pull continue), puis relâche R : le cube est lâché.
+8. Mode lancer actif, **Alt+Tab** puis retour, et relâche le clic droit : pas de mode lancer « coincé » (D13).
+9. Clic droit maintenu **avant** de saisir, puis clic gauche sur la caisse : saisie sans arc. Relâche et réappuie le clic droit : l'arc apparaît (D12).
 
 *Verdict initial (commit `02f7cd9`) :* ✅ Validé QA avec trois réserves : **R1** (lisibilité, la plus importante), **R2** (`stat unit` non mesurable par MCP) et **R3** (nœud *Launch* orphelin). Le graphe était conforme et le point de chute prédit était à **12 à 21 cm** du point réel pour 3 puissances (limite : 50 cm).
 
