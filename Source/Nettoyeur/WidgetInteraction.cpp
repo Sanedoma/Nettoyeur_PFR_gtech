@@ -3,6 +3,8 @@
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "ComposantNettoyage.h"
+#include "Corps/Corps.h"
+#include "Corps/Housse.h"
 #include "Evidence/EvidenceComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
@@ -25,6 +27,7 @@ UWidgetInteraction::UWidgetInteraction(const FObjectInitializer& ObjectInitializ
 	TextesInteractions.Add(EInteractionType::Grab, LOCTEXT("Grab", "Clic gauche : Saisir"));
 	TextesInteractions.Add(EInteractionType::Ramasser, LOCTEXT("Ramasser", "F : Ramasser"));
 	TextesInteractions.Add(EInteractionType::Utiliser, LOCTEXT("Utiliser", "E : Utiliser"));
+	TextesInteractions.Add(EInteractionType::Decrocher, LOCTEXT("Decrocher", "E : Décrocher"));
 
 	TexteOutilRequis = LOCTEXT("OutilRequis", "Il faut : {Outils}");
 }
@@ -171,14 +174,30 @@ void UWidgetInteraction::RafraichirPrompt()
 	const FText FormatAvecOutil = LOCTEXT("AvecOutil", "{0} ({1})");
 
 	// T007 : la cible « utilisable » donne elle-même sa ligne (« E : S'échapper »).
-	// Un seul objet utilisable aujourd'hui, le bouton ; un deuxième justifiera une interface.
-	const ABoutonEchapper* BoutonVise = ComposantInteraction
-		? Cast<ABoutonEchapper>(ComposantInteraction->GetCurrentFocus())
-		: nullptr;
-	const FText TexteUtiliserCible = (BoutonVise && !BoutonVise->TextePrompt.IsEmpty())
-		? BoutonVise->TextePrompt
-		: FText::GetEmpty();
+	// T009 : la housse aussi (« E : Ouvrir la housse » / « E : Fermer la housse »).
+	AActor* CibleVisee = ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr;
+	const ABoutonEchapper* BoutonVise = Cast<ABoutonEchapper>(CibleVisee);
+	const AHousse* HousseVisee = Cast<AHousse>(CibleVisee);
+	FText TexteUtiliserCible = FText::GetEmpty();
+	if (BoutonVise && !BoutonVise->TextePrompt.IsEmpty())
+	{
+		TexteUtiliserCible = BoutonVise->TextePrompt;
+	}
+	else if (HousseVisee)
+	{
+		TexteUtiliserCible = HousseVisee->GetTextePrompt();
+	}
 	bool bLigneUtiliserFaite = false;
+
+	// T009 : corps cloué visé, profil Décrocher. Même règle que l'appui sur E
+	// (APersonnageNettoyeur::EntreeUtiliser et ACorps::Decrocher).
+	const ACorps* CorpsADecrocher = Cast<ACorps>(CibleVisee);
+	if (!CorpsADecrocher || !CorpsADecrocher->EstCloue() || bTientObjet || !ComposantInteraction
+		|| !ComposantInteraction->CanFocusPerform(EInteractionType::Decrocher))
+	{
+		CorpsADecrocher = nullptr;
+	}
+	bool bLigneDecrocherFaite = false;
 
 	if (ComposantInteraction && !bTientObjet)
 	{
@@ -186,7 +205,9 @@ void UWidgetInteraction::RafraichirPrompt()
 		{
 			const bool bAutorisee = Entree.Key == EInteractionType::Wipe
 				? PreuveVisee != nullptr
-				: ComposantInteraction->CanFocusPerform(Entree.Key);
+				: Entree.Key == EInteractionType::Decrocher
+					? CorpsADecrocher != nullptr
+					: ComposantInteraction->CanFocusPerform(Entree.Key);
 			if (Entree.Value.IsEmpty() || !bAutorisee)
 			{
 				continue;
@@ -231,6 +252,16 @@ void UWidgetInteraction::RafraichirPrompt()
 				continue;
 			}
 
+			// Décrocher : « E : Décrocher (Pied-de-biche) », ou ce qu'il manque.
+			if (Entree.Key == EInteractionType::Decrocher)
+			{
+				Lignes.Add(CorpsADecrocher->EstOutilDecrocher(DonneesEnMain)
+					? FText::Format(FormatAvecOutil, Entree.Value, DonneesEnMain->GetNomOutil())
+					: CorpsADecrocher->TexteOutilManquant);
+				bLigneDecrocherFaite = true;
+				continue;
+			}
+
 			// Utiliser : le texte de la cible s'il y en a un, sinon celui de la table.
 			if (Entree.Key == EInteractionType::Utiliser)
 			{
@@ -248,6 +279,14 @@ void UWidgetInteraction::RafraichirPrompt()
 			&& ComposantInteraction->CanFocusPerform(EInteractionType::Utiliser))
 		{
 			Lignes.Add(TexteUtiliserCible);
+		}
+
+		// Même secours pour Décrocher (table de WBP_Interaction sans ligne Décrocher).
+		if (!bLigneDecrocherFaite && CorpsADecrocher)
+		{
+			Lignes.Add(CorpsADecrocher->EstOutilDecrocher(DonneesEnMain)
+				? FText::Format(FormatAvecOutil, LOCTEXT("DecrocherSecours", "E : Décrocher"), DonneesEnMain->GetNomOutil())
+				: CorpsADecrocher->TexteOutilManquant);
 		}
 	}
 
@@ -272,9 +311,13 @@ void UWidgetInteraction::RafraichirPrompt()
 		// à chaque changement de la preuve (essuyage, commande de test) elle suit.
 		// MettreAJourProgression (Blueprint, OnProgressionNettoyageChanged) réécrit
 		// ensuite la même valeur après un essuyage : pas de contradiction possible.
-		BarProgression->SetPercent(PreuveVisee ? PreuveVisee->GetProgressionNettoyage() : 0.0f);
+		// T009 : sur un corps cloué, la même barre montre le décrochage (0 -> 1).
+		const float Pourcentage = PreuveVisee
+			? PreuveVisee->GetProgressionNettoyage()
+			: (CorpsADecrocher ? CorpsADecrocher->GetProgressionDecrochage() : 0.0f);
+		BarProgression->SetPercent(Pourcentage);
 		BarProgression->SetVisibility(
-			PreuveVisee ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+			(PreuveVisee || CorpsADecrocher) ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 	}
 }
 

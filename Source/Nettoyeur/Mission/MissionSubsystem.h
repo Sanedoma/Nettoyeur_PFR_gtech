@@ -142,6 +142,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Mission")
 	static bool EstPorteParJoueur(const AActor* Objet, const AActor* Joueur);
 
+	/**
+	 * T009 : regle unique « le joueur peut-il encore changer la maison ? » (evacuer,
+	 * ranger dans la housse, saigner...). Vrai en phase Aucune (niveau de test sans
+	 * mission) ou Nettoyage ; faux pendant la Ronde et sur l'ecran de Resultat.
+	 * ContexteMonde : n'importe quel objet du monde (acteur, composant). Faux sans monde.
+	 */
+	static bool ActionsJoueurPermises(const UObject* ContexteMonde);
+
 protected:
 	/** Seulement en jeu (Game) et en Play In Editor (PIE), comme le registre des preuves. */
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;

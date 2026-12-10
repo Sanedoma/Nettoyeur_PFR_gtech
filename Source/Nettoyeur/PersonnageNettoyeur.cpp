@@ -2,6 +2,8 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Carry/TrajectoireLancerComponent.h"
+#include "Corps/Corps.h"
+#include "Corps/Housse.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
@@ -59,6 +61,12 @@ void APersonnageNettoyeur::BeginPlay()
     {
         Mission->OnMissionTerminee.AddUniqueDynamic(this, &APersonnageNettoyeur::GererFinMission);
     }
+
+    // T009 : R sur un corps cloué est refusé par la visée ; on explique pourquoi.
+    if (InteractionComponent)
+    {
+        InteractionComponent->OnPullRefuse.AddUniqueDynamic(this, &APersonnageNettoyeur::GererPullRefuse);
+    }
 }
 
 void APersonnageNettoyeur::NotifyControllerChanged()
@@ -77,6 +85,10 @@ void APersonnageNettoyeur::EndPlay(const EEndPlayReason::Type EndPlayReason)
     if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
     {
         Mission->OnMissionTerminee.RemoveDynamic(this, &APersonnageNettoyeur::GererFinMission);
+    }
+    if (InteractionComponent)
+    {
+        InteractionComponent->OnPullRefuse.RemoveDynamic(this, &APersonnageNettoyeur::GererPullRefuse);
     }
 
     // Les widgets appartiennent au PlayerController, pas au personnage : on les
@@ -314,18 +326,57 @@ void APersonnageNettoyeur::EntreeEmplacement(int32 Index)
 
 void APersonnageNettoyeur::EntreeUtiliser()
 {
-    // Même règle que le prompt : rien de tenu, cible visée qui autorise Utiliser.
-    if (!InteractionComponent || InteractionComponent->IsHoldingObject()
-        || !InteractionComponent->CanFocusPerform(EInteractionType::Utiliser))
+    // Même règle que le prompt : rien de tenu. La cible visée décide (son profil dit
+    // quelle interaction E déclenche ; une preuve à essuyer est gérée par le bloc
+    // Essuyer du graphe, qui écoute la même touche).
+    if (!InteractionComponent || InteractionComponent->IsHoldingObject())
     {
         return;
     }
 
-    // Un seul objet utilisable en T007 : le bouton. Un deuxième (porte, interrupteur)
-    // justifiera une interface commune ; pas avant (pas d'abstraction prématurée).
-    if (ABoutonEchapper* Bouton = Cast<ABoutonEchapper>(InteractionComponent->GetCurrentFocus()))
+    AActor* Cible = InteractionComponent->GetCurrentFocus();
+
+    // T009 : Décrocher (corps cloué). Interaction à part (pas « Utiliser ») : le prompt
+    // a sa propre ligne et sa barre, et le bouton / la housse ne sont pas concernés.
+    if (InteractionComponent->CanFocusPerform(EInteractionType::Decrocher))
+    {
+        if (ACorps* Corps = Cast<ACorps>(Cible))
+        {
+            if (Corps->EstCloue())
+            {
+                Corps->Decrocher(this);
+                // La visée ne bouge pas : on demande au prompt de relire la barre.
+                InteractionComponent->SignalerChangementCible();
+            }
+        }
+        return;
+    }
+
+    if (!InteractionComponent->CanFocusPerform(EInteractionType::Utiliser))
+    {
+        return;
+    }
+
+    // Deux objets utilisables (bouton T007, housse T009) : un Cast par classe reste
+    // plus simple qu'une interface commune tant qu'il n'y en a pas d'autres.
+    if (ABoutonEchapper* Bouton = Cast<ABoutonEchapper>(Cible))
     {
         Bouton->Utiliser(this);
+    }
+    else if (AHousse* Housse = Cast<AHousse>(Cible))
+    {
+        Housse->Utiliser(this);
+        // « Ouvrir » devient « Fermer » sous les yeux du joueur.
+        InteractionComponent->SignalerChangementCible();
+    }
+}
+
+void APersonnageNettoyeur::GererPullRefuse(AActor* Cible)
+{
+    const ACorps* Corps = Cast<ACorps>(Cible);
+    if (Corps && Corps->EstCloue() && Inventaire)
+    {
+        Inventaire->AfficherMessage(Corps->TexteCloue);
     }
 }
 

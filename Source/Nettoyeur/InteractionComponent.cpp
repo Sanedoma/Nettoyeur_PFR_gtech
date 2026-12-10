@@ -143,6 +143,16 @@ AActor* UInteractionComponent::GetCurrentFocus() const
     return CurrentFocus;
 }
 
+void UInteractionComponent::SignalerChangementCible()
+{
+    // SetCurrentFocus ne diffuse qu'au changement de cible : ici la cible est la même,
+    // c'est son état qui a changé. On diffuse donc directement.
+    if (CurrentFocus)
+    {
+        OnFocusChanged.Broadcast(CurrentFocus);
+    }
+}
+
 bool UInteractionComponent::ActorAllows(const AActor* Actor, EInteractionType Interaction)
 {
     if (!Actor)
@@ -188,6 +198,9 @@ void UInteractionComponent::Pull()
     UPrimitiveComponent* Primitive = GetFocusPrimitive();
     if (!Primitive || !Primitive->IsSimulatingPhysics())
     {
+        // T009 : le profil autorise Pull mais l'objet est immobile (corps cloué) :
+        // on le signale, pour que le joueur sache pourquoi rien ne bouge.
+        OnPullRefuse.Broadcast(CurrentFocus);
         return;
     }
 

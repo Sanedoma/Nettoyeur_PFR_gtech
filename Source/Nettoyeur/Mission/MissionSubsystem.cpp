@@ -206,7 +206,45 @@ bool UMissionSubsystem::EstPorteParJoueur(const AActor* Objet, const AActor* Jou
 	//    a la poignee quel composant elle tient (remarque 1 de la QA T007).
 	const UPhysicsHandleComponent* Poignee = Joueur->FindComponentByClass<UPhysicsHandleComponent>();
 	const UPrimitiveComponent* Tenu = Poignee ? Poignee->GrabbedComponent.Get() : nullptr;
-	return Tenu && Tenu->GetOwner() == Objet;
+	const AActor* ActeurTenu = Tenu ? Tenu->GetOwner() : nullptr;
+	if (!ActeurTenu)
+	{
+		return false;
+	}
+
+	// 3. T009 : l'objet tenu, ou un objet ATTACHE a l'objet tenu. Ex. : le corps range
+	//    dans la housse est attache a la housse ; si le joueur traine la housse, il
+	//    porte aussi son contenu (emporte s'il s'echappe, D028). On remonte la chaine
+	//    des parents de l'objet (GetAttachParentActor = parent direct, puis le sien...).
+	for (const AActor* Courant = Objet; Courant; Courant = Courant->GetAttachParentActor())
+	{
+		if (Courant == ActeurTenu)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMissionSubsystem::ActionsJoueurPermises(const UObject* ContexteMonde)
+{
+	const UWorld* Monde = ContexteMonde ? ContexteMonde->GetWorld() : nullptr;
+	if (!Monde)
+	{
+		return false;
+	}
+
+	// Sans sous-systeme de mission (monde de l'editeur) : rien ne l'interdit.
+	const UMissionSubsystem* Mission = Monde->GetSubsystem<UMissionSubsystem>();
+	if (!Mission)
+	{
+		return true;
+	}
+
+	// Pendant la ronde ou sur l'ecran de resultat, plus rien ne change dans la maison.
+	// Sans mission (phase Aucune : niveau de test), tout fonctionne.
+	const EPhaseMission Phase = Mission->GetPhase();
+	return Phase == EPhaseMission::Aucune || Phase == EPhaseMission::Nettoyage;
 }
 
 // ---------------------------------------------------------------------------

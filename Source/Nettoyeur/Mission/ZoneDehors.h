@@ -1,15 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Engine/HitResult.h"
-#include "Engine/TimerHandle.h"
 #include "GameFramework/Actor.h"
 #include "ZoneDehors.generated.h"
 
+class AHousse;
 class APawn;
 class UBoxComponent;
+class UComposantDepot;
 class UEvidenceComponent;
-class UPrimitiveComponent;
 
 /**
  * Zone « Dehors » (T008, D027) : une boite placee derriere une porte ou une
@@ -18,17 +17,19 @@ class UPrimitiveComponent;
  * pas, sa gravite reste dans le total (D014), et l'acteur disparait (cache).
  *
  * Quand ? Les quatre conditions a la fois :
- *   1. l'acteur porte un UEvidenceComponent et se trouve dans la boite ;
+ *   1. l'acteur porte un UEvidenceComponent, est transportable (profil Grab ou
+ *      Pull, T009) et se trouve dans la boite ;
  *   2. il n'est ni tenu (Grab / Pull) ni attache au joueur (UMissionSubsystem::EstPorteParJoueur) ;
  *   3. sa preuve est Active ;
  *   4. son type l'autorise (UEvidenceTypeDataAsset::bEvacuableSeul), sinon refus + message.
- * Verifie a l'ENTREE dans la boite (evenement de chevauchement, examine a l'image
- * suivante) et, pour un objet
- * entre en etant tenu, quand on le RELACHE ou le LANCE dedans (minuterie courte,
- * active seulement tant qu'un objet tenu est dans la boite).
+ * La detection (entree dans la boite, objet relache ou lance dedans) est faite par
+ * UComposantDepot (T009 : mecanique partagee avec la housse) ; la zone recoit
+ * OnObjetDepose et applique ces regles (EvacuerSiPossible).
  *
  * Outils (AOutil) : un outil jete dehors disparait et sort de la ceinture, qu'il
  * soit souille (preuve evacuee) ou propre (pas une preuve, rien n'est compte).
+ * Housse (AHousse, T009) : fermee, elle evacue tout son contenu puis disparait ;
+ * ouverte, elle est refusee (« Ferme la housse d'abord »).
  * Le joueur et les objets sans preuve ne sont jamais touches.
  * Rien ne se passe pendant la ronde ni sur l'ecran de resultat.
  */
@@ -48,18 +49,24 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Zone dehors")
 	TObjectPtr<UBoxComponent> Boite;
 
+	/**
+	 * T009 : detection des objets deposes dans Boite (entree, ou relache / lance
+	 * dedans). Son reglage IntervalleVerification (0,2 s) remplace celui de la zone.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Zone dehors")
+	TObjectPtr<UComposantDepot> Depot;
+
 	/** Message montre quand une preuve ne peut pas sortir seule (corps, parties : T009). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone dehors|Textes")
 	FText TexteRefusHousse;
 
-	/**
-	 * Delai entre deux verifications d'un objet TENU dans la boite (s) : c'est le
-	 * temps maximal entre le relachement (ou le lancer) dans la boite et l'evacuation.
-	 * La minuterie ne tourne que tant qu'un objet tenu est dans la boite.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone dehors",
-		meta = (ClampMin = "0.05", ClampMax = "2.0", Units = "s"))
-	float IntervalleVerification = 0.2f;
+	/** T009 : message montre quand on jette une housse OUVERTE dans la zone. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone dehors|Textes")
+	FText TexteHousseOuverte;
+
+	/** T009 (D030) : message montre quand on jette une housse VIDE et fermee dans la zone (refusee : elle est unique). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone dehors|Textes")
+	FText TexteHousseVide;
 
 	/** Debug : montre le contour de la boite en jeu (cache par defaut, visible dans l'editeur). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone dehors|Debug")
@@ -81,39 +88,18 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	/**
-	 * Objets entres dans la boite pendant cette image, examines a l'image suivante
-	 * (voir GererEntree). Pointeurs faibles : la zone ne garde personne en vie.
-	 */
-	TArray<TWeakObjectPtr<AActor>> EntreesAExaminer;
-
-	/**
-	 * Objets entres dans la boite pendant qu'on les tenait : on attend qu'ils soient
-	 * relaches. Pointeurs faibles : la zone ne garde personne en vie.
-	 */
-	TArray<TWeakObjectPtr<AActor>> ObjetsTenus;
-
-	/** Minuterie qui surveille ObjetsTenus (active seulement si la liste n'est pas vide). */
-	FTimerHandle MinuterieObjetsTenus;
-
-	/** Abonnee a Boite->OnComponentBeginOverlap : quelque chose entre dans la boite. */
+	/** Abonnee a Depot->OnObjetDepose : un objet a ete jete, pose ou relache dans la boite. */
 	UFUNCTION()
-	void GererEntree(UPrimitiveComponent* ComposantZone, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
-		int32 IndexCorps, bool bParBalayage, const FHitResult& Balayage);
+	void GererDepot(AActor* Objet);
 
-	/** Image suivant une entree : examine chaque objet de EntreesAExaminer. */
-	void ExaminerEntrees();
+	/** T009 : housse fermee -> son contenu est evacue et elle disparait ; ouverte -> refus. */
+	bool EvacuerHousse(AHousse* Housse);
 
-	/** Une image apres le debut de partie : traite ce qui etait deja dans la boite. */
-	void ExaminerObjetsDejaPresents();
-
-	/** Entree d'un objet : mis en attente s'il est tenu, sinon EvacuerSiPossible. */
-	void ExaminerObjet(AActor* Acteur);
-
-	/** Minuterie : un objet tenu est-il sorti de la boite, ou a-t-il ete relache dedans ? */
-	void VerifierObjetsTenus();
-
-	/** Vrai si l'acteur peut concerner la zone : pas un pion, et une preuve ou un outil. */
+	/**
+	 * Vrai si l'acteur peut concerner la zone : pas un pion, et un outil, une housse
+	 * (T009) ou une preuve TRANSPORTABLE (profil Grab ou Pull, T009 : une tache au sol
+	 * creee dans la zone n'est pas evacuee, remarque 3 de la QA T008).
+	 */
 	bool EstCandidat(const AActor* Acteur) const;
 
 	/** Vrai hors des phases Ronde et Resultat (pas de mission : vrai, pour les niveaux de test). */
@@ -121,9 +107,6 @@ private:
 
 	/** Le pion du joueur (nullptr s'il n'y en a pas). */
 	APawn* GetJoueur() const;
-
-	/** Coupe physique et collision et cache l'acteur ; il reste en memoire (la preuve reste comptee). */
-	void FaireDisparaitre(AActor* Acteur) const;
 
 	/** Refus (type non evacuable seul) : log et message au joueur ; l'objet reste la. */
 	void Refuser(const AActor* Acteur, const UEvidenceComponent* Preuve) const;
