@@ -45,7 +45,8 @@ public:
 
 	/**
 	 * Detail du bilan. Arguments : {Raison}, {Score}, {Seuil} (en %, une decimale),
-	 * {Vues}, {Restantes}, {Traitees}, {Traces}, {Temps} (mm:ss).
+	 * {Vues}, {Restantes}, {Emportees}, {Evacuees}, {Traitees}, {Traces}, {Temps} (mm:ss).
+	 * T008 : {Emportees} et {Evacuees} ajoutes ; un argument absent du texte est ignore.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes", meta = (MultiLine = true))
 	FText FormatDetails;

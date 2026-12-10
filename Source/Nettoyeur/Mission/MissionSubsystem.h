@@ -6,6 +6,7 @@
 #include "MissionTypes.h"
 #include "MissionSubsystem.generated.h"
 
+class AActor;
 class UMissionDataAsset;
 
 /** Categorie de log de la mission (filtre « LogMission » dans l'Output Log). */
@@ -132,6 +133,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Mission")
 	static FText FormaterTemps(float Secondes);
 
+	/**
+	 * T008 : regle unique « le joueur porte-t-il cet objet ? », lue par la ronde,
+	 * le bilan (preuves emportees) et la zone Dehors (un objet porte n'est pas evacue).
+	 * Vrai si Objet est ATTACHE a Joueur (outil range ou en main, meme attache a sa
+	 * camera) ou TENU par son Physics Handle (Grab / Pull). Faux si l'un est nul.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Mission")
+	static bool EstPorteParJoueur(const AActor* Objet, const AActor* Joueur);
+
 protected:
 	/** Seulement en jeu (Game) et en Play In Editor (PIE), comme le registre des preuves. */
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -191,8 +201,9 @@ private:
 
 	/**
 	 * Ronde simulee (D025) : toute preuve que la police PEUT voir
-	 * (UEvidenceComponent::PeutEtreVueParPolice : Active et visibilite Directe)
-	 * est marquee vue. Sert aussi quand le joueur s'echappe : la ronde se joue sans lui.
+	 * (UEvidenceComponent::PeutEtreVueParPolice : Active, visibilite Directe, pas
+	 * evacuee) est marquee vue. Sert aussi quand le joueur s'echappe : la ronde se
+	 * joue sans lui, et sans ce qu'il porte (EstPorteParJoueur, D026).
 	 */
 	void SimulerRonde();
 

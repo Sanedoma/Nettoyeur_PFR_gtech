@@ -17,6 +17,7 @@ class UToolDataAsset;
  * type en recopie la famille, le nom, la gravite et la visibilite au debut de
  * la partie ; UEvidenceSubsystem::CreerPreuve fait apparaitre ClasseAApparaitre.
  * T006 : OutilsCompatibles dit quels outils permettent de nettoyer ce type.
+ * T008 : bEvacuableSeul dit si une preuve de ce type peut etre jetee dehors seule.
  */
 UCLASS(BlueprintType)
 class NETTOYEUR_API UEvidenceTypeDataAsset : public UPrimaryDataAsset
@@ -63,4 +64,13 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Type de preuve|Outils")
 	TArray<TObjectPtr<UToolDataAsset>> OutilsCompatibles;
+
+	/**
+	 * T008 (D027) : vrai = une preuve de ce type peut etre evacuee SEULE, jetee ou
+	 * posee dehors (AZoneDehors). Faux = elle est refusee (message a l'ecran) :
+	 * le corps et ses parties ne sortent que dans la housse (T009). Vrai par defaut,
+	 * donc les types deja crees (sang, empreinte, outil souille) ne changent pas.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Type de preuve|Evacuation")
+	bool bEvacuableSeul = true;
 };

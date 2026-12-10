@@ -4,6 +4,192 @@
 
 ---
 
+## T008 — Évacuer dehors (code) — 2026-12-10
+
+**Objectif :** une preuve qu'on peut porter (outil souillé, couteau…) jetée ou posée **dehors** (volume `AZoneDehors` derrière une porte ou une fenêtre) est **traitée** : elle ne compte plus dans le score, la police ne la voit pas, elle garde sa gravité dans le total, et l'objet disparaît. Le corps et ses parties sont **refusés** (message « Il faut le mettre dans la housse »). Le bilan gagne les lignes **Emportées** et **Évacuées**.
+**Étape du GDD :** §5 (preuves, emplacements) ; D024, D026, D027 ; Sprint 1.
+**Branche :** `tache/T008-evacuer-dehors`
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Mission/ZoneDehors.h/.cpp` — **créés** — `AZoneDehors` : une boîte (`UBoxComponent`, profil *Trigger*) qui détecte les objets qui entrent, applique les 4 conditions de D027, fait disparaître l'objet évacué, refuse le corps avec un message ; commande `Nettoyeur.TestEvacuer`.
+- `Source/Nettoyeur/Evidence/EvidenceTypeDataAsset.h` — **modifié** — `bEvacuableSeul` (vrai par défaut), catégorie *Type de preuve | Evacuation*.
+- `Source/Nettoyeur/Evidence/EvidenceComponent.h/.cpp` — **modifiés** — `EstEvacuee()` (= emplacement `HorsZone`), `PeutEtreEvacueeSeule()` ; `GetContributionScore()` vaut 0 pour une preuve évacuée ; `PeutEtreVueParPolice()` est faux pour une preuve évacuée.
+- `Source/Nettoyeur/Evidence/EvidenceTypes.h` — **modifié** — commentaires de `EEvidenceEmplacement` (HorsZone a maintenant une règle).
+- `Source/Nettoyeur/Evidence/EvidenceSubsystem.cpp` — **modifié** — `Evacuee=oui/non` ajouté **à la fin** des lignes de `Nettoyeur.ListePreuves` ; exemple chiffré dans le commentaire du score. Le calcul du score n'est **pas** modifié.
+- `Source/Nettoyeur/Mission/MissionTypes.h` — **modifié** — `NombrePreuvesEmportees`, `NombrePreuvesEvacuees` dans `FResultatMission` ; définitions de « Restantes » et « Traitées » précisées.
+- `Source/Nettoyeur/Mission/MissionSubsystem.h/.cpp` — **modifiés** — règle unique `EstPorteParJoueur(Objet, Joueur)` (attaché **ou** tenu par le Physics Handle) utilisée par la ronde, le bilan et la zone ; bilan en cases exclusives ; `Nettoyeur.Mission.Etat` affiche Emportées et Évacuées.
+- `Source/Nettoyeur/Mission/WidgetResultat.h/.cpp` — **modifiés** — arguments `{Emportees}` et `{Evacuees}`, texte par défaut du bilan à 8 lignes.
+- `Source/Nettoyeur/Outils/InventaireComponent.h/.cpp` — **modifiés** — `RetirerOutil(AOutil*)` (libère l'emplacement d'un outil évacué) et `AfficherMessage(FText)` (message au joueur par la zone de message de la ceinture).
+- **Non modifiés :** `InteractionComponent.*` (aucune accroche nécessaire, voir 2.4), `Outils/Outil.*`, `Outils/WidgetCeinture.*` (le message passe par le canal existant), `PersonnageNettoyeur.*`, `Nettoyeur.Build.cs`, aucun asset, aucun `.ini`.
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+objet lancé / posé / relâché ──> entre dans Boite (AZoneDehors)
+   OnComponentBeginOverlap ──> GererEntree : candidat ? (preuve ou outil, pas un pion)
+                                  └─ liste EntreesAExaminer ──image suivante──> ExaminerObjet
+ExaminerObjet : mission en Ronde / Résultat ? → rien
+                porté par le joueur (EstPorteParJoueur) ? → ObjetsTenus + minuterie 0,2 s
+                                                        (relâché dans la boîte → EvacuerSiPossible)
+                sinon → EvacuerSiPossible
+EvacuerSiPossible : déjà évacuée / porté / sans collision → non
+                    preuve Active : type refusé ? → Refuser (log + message) → non
+                    preuve non Active et pas un outil → non
+                    → FaireDisparaitre (physique, collision, caché)
+                    → Preuve->DefinirEmplacement(HorsZone) → registre : score recalculé
+                    → outil : Inventaire->RetirerOutil
+```
+
+#### 2.2 L'état « évacuée » : une règle sur l'emplacement, pas un nouvel état
+La fiche proposait d'ajouter « un état ou une règle ». J'ai choisi une **règle** : une preuve dont l'emplacement est `HorsZone` est **évacuée** (`EstEvacuee()`), et trois fonctions déjà existantes la lisent :
+
+| Fonction | Avant | Après (T008) |
+|---|---|---|
+| `GetContributionScore()` (numérateur du score) | gravité × intensité si Active | idem, **sauf si évacuée** → 0 |
+| `GetContributionMaximale()` (total) | gravité (sauf Invalide) | **inchangée** : la gravité reste au total |
+| `PeutEtreVueParPolice()` | Active, Directe, pas déjà vue | idem **et pas évacuée** |
+
+Pourquoi pas une valeur `Evacuee` dans `EEvidenceState` ? L'état dit **ce qu'on a fait à la trace** (nettoyée, cachée), l'emplacement dit **où elle est**. Un couteau jeté dehors n'est pas nettoyé : il est ailleurs. L'emplacement `HorsZone` existait déjà (T005, « sortie de la zone de mission ») et la fiche demandait de le réutiliser. Ajouter un état aurait obligé à le traiter partout où l'état est lu (nettoyage, prompt, bilan), pour rien.
+
+**Le score avant toute évacuation est identique** : toutes les preuves du niveau ont l'emplacement `Scene`, la condition ajoutée est toujours vraie. Seule la commande de test `Nettoyeur.TestEmplacement <n> HorsZone` (T005) change désormais le score — c'est voulu, c'est la même règle.
+
+Pourquoi la gravité reste au total : c'est la règle D014 (preuve détruite). Exemple : 2 taches (2) + empreinte (7) + couteau (6), tout actif → 100 × 17 / 17 = 100 %. Si l'évacuation retirait aussi les 6 du total, on aurait 100 × 11 / 11 = 100 % : jeter le couteau n'aurait servi à rien. Avec la règle : 100 × 11 / 17 = **64,7 %**.
+
+#### 2.3 Garder le comptage : cacher l'acteur au lieu de le détruire
+La QA de T007 a montré qu'un acteur détruit fait sortir sa preuve du registre (`EndPlay` → `DesenregistrerPreuve`) : elle n'est plus dans aucune ligne du bilan. Deux solutions :
+1. détruire l'acteur et ajouter au registre des compteurs « évacuées » (nombre, gravité) ;
+2. **cacher** l'acteur (plus de physique, plus de collision, invisible) : il reste en mémoire, donc sa preuve reste dans le registre, avec `Emplacement = HorsZone`.
+
+J'ai pris **la 2** : aucun compteur de plus, aucune modification du registre ni de D014. `Nettoyeur.ListePreuves` montre encore la preuve (`Emplacement=HorsZone … Contribution=0.00/6.00 … Evacuee=oui`), le bilan la compte dans « Évacuées » en la lisant comme les autres. Le coût (un acteur caché en mémoire par objet jeté) est négligeable : quelques objets par mission.
+
+<a id="notion-cacher-detruire"></a>
+> **Notion nouvelle — Cacher plutôt que détruire un acteur**
+> `Destroy()` retire l'acteur du monde : ses composants font leur `EndPlay`, tout ce qui le désignait doit s'en passer. **Cacher** le laisse exister, mais hors du jeu. Il faut trois gestes, dans cet ordre :
+> 1. `SetSimulatePhysics(false)` sur chaque composant physique — sinon, une fois la collision coupée, il tomberait sans fin à travers le sol ;
+> 2. `SetActorEnableCollision(false)` — plus de collision : la visée, les objets et les volumes ne le trouvent plus (et les volumes reçoivent « fin de chevauchement ») ;
+> 3. `SetActorHiddenInGame(true)` — plus dessiné.
+> Pour parcourir les composants physiques d'un acteur : `TInlineComponentArray<UPrimitiveComponent*> Primitives(Acteur);` — un petit tableau rempli avec tous les composants de ce type (« inline » : rangé sur la pile, sans allocation pour quelques éléments). On cache quand on veut **garder la trace** de l'objet (ici : la preuve reste comptée) ; on détruit quand plus personne n'en a besoin. Voir aussi [Attacher un acteur](#notion-attacher-acteur) pour `SetActorHiddenInGame` / `SetActorEnableCollision`. (Ajoutée à `doc/notions.md`.)
+
+#### 2.4 La détection : un volume qui prévient quand on y entre
+<a id="notion-box-component"></a>
+> **Notion nouvelle — Composant de forme `UBoxComponent`**
+> Une boîte invisible (famille des « shape components » : boîte, sphère, capsule) qui n'a pas de mesh, seulement une forme de collision. `BoxExtent` est la **demi-taille** en cm : `(100, 150, 150)` = une boîte de 2 m × 3 m × 3 m. Dans un constructeur on écrit `InitBoxExtent(...)` (le composant n'est pas encore dans le monde) ; en jeu, `SetBoxExtent(...)`. `ShapeColor` est la couleur du contour dans l'éditeur ; le contour est **caché en jeu** par défaut (`SetHiddenInGame`). (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-overlap"></a>
+> **Notion nouvelle — Événements de chevauchement (*overlap*)**
+> Quand deux composants se recouvrent et que leurs réponses de collision mutuelles valent **Overlap** (et non Block), le moteur appelle les fonctions abonnées à `OnComponentBeginOverlap` au moment où le recouvrement **commence**, et à `OnComponentEndOverlap` quand il **finit**. Conditions : les **deux** composants doivent avoir la case **Generate Overlap Events** cochée (`SetGenerateOverlapEvents(true)`) — vraie par défaut pour un composant ajouté dans un Blueprint, mais **fausse** pour un *Static Mesh Actor* glissé dans le niveau. La fonction abonnée est une `UFUNCTION()` avec exactement 6 paramètres :
+> ```cpp
+> void GererEntree(UPrimitiveComponent* ComposantZone, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
+>                  int32 IndexCorps, bool bParBalayage, const FHitResult& Balayage);
+> // abonnement au BeginPlay, desabonnement a l EndPlay :
+> Boite->OnComponentBeginOverlap.AddUniqueDynamic(this, &AZoneDehors::GererEntree);
+> ```
+> (Abonnement : voir [AddDynamic / EndPlay](#notion-adddynamic-endplay).) Le profil de collision **Trigger** du moteur est fait pour ça : requêtes seulement (pas de physique), réponse **Overlap** à tous les canaux sauf **Visibility** (Ignore) — la boîte ne bloque ni le joueur ni les objets, et la visée du joueur la traverse. Un objet physique qui tombe ou qui est lancé déclenche l'événement (le moteur recalcule ses chevauchements quand la physique le déplace). Attention : un objet déjà dans la boîte au début de la partie **n'envoie pas** d'événement (le calcul a eu lieu avant l'abonnement) — on demande alors `GetOverlappingActors`. (Ajoutée à `doc/notions.md`.)
+
+Choix du dossier : `Source/Nettoyeur/Mission/`. La zone lit la **phase de mission** (rien pendant la ronde ni sur l'écran de résultat), le **joueur** (porte-t-il l'objet ?) et la **ceinture** (outil, message) : c'est une règle du déroulement de la mission, pas une donnée de preuve. `Evidence/` reste générique (registre, score, types).
+
+#### 2.5 Pourquoi on examine l'objet une image plus tard (`SetTimerForNextTick`)
+Premier jet : évacuer **dans** l'événement d'entrée. En relisant `AOutil::Poser` (touche G), j'ai vu le piège : `Poser` rend la collision à l'outil (`SetActorEnableCollision(true)`), ce qui **déclenche tout de suite** l'événement d'entrée… puis, **après**, `Poser` remet la physique (`SetSimulatePhysics(true)`). Un outil évacué pendant l'événement aurait donc été caché, sans collision, mais avec la physique rallumée : il serait tombé sans fin, invisible. Même risque pour un objet lancé : l'événement part pendant la mise à jour de la physique.
+
+Solution : `GererEntree` ne fait que **noter** l'objet (liste `EntreesAExaminer`) et demande un appel à l'image suivante. Une image (≈ 16 ms) plus tard, `Poser` est terminé et la physique a fini son pas : on examine sereinement.
+
+<a id="notion-next-tick"></a>
+> **Notion nouvelle — `SetTimerForNextTick` : attendre une image**
+> `GetWorldTimerManager().SetTimerForNextTick(this, &AZoneDehors::ExaminerEntrees);` appelle la fonction **au début de l'image suivante**, une seule fois. C'est une [minuterie](#notion-timer) de durée « une image ». Utile quand un événement arrive **au milieu** d'une autre fonction (ici `AOutil::Poser`) et qu'agir tout de suite gênerait la suite de cette fonction. On ne programme l'appel qu'une fois par image (`bPremiereEntree`) même si plusieurs objets entrent. (Ajoutée à `doc/notions.md`.)
+
+#### 2.6 « Relâcher dans la zone » : une minuterie courte, seulement si besoin
+Un objet tenu (Grab / Pull) qui entre dans la boîte **n'est pas évacué** (condition 2). S'il est relâché ou lancé alors qu'il est **déjà** dedans, aucun nouvel événement d'entrée ne part. La fiche laissait le choix : vérification par la zone, ou appel depuis `InteractionComponent`.
+
+J'ai choisi **la vérification par la zone** : l'objet tenu est mis dans `ObjetsTenus`, et une minuterie qui se répète toutes les `IntervalleVerification` secondes (0,2 s, réglable) regarde chaque objet de la liste :
+- sorti de la boîte (`Boite->IsOverlappingActor`), détruit, ou mission finie → oublié ;
+- encore tenu → on attend ;
+- relâché dans la boîte → `EvacuerSiPossible`.
+Quand la liste est vide, la minuterie s'arrête : **aucun coût** tant qu'on ne tient rien dans la boîte (pas de Tick).
+
+Pourquoi pas une accroche dans `InteractionComponent::ReleaseGrab` ? Elle aurait fait dépendre la visée/la tenue (code validé et utilisé partout) de la mission, et le relâchement en mode lancer **donne la vitesse après** avoir relâché l'objet : évacuer dans l'accroche aurait appliqué une vitesse à un objet caché. La minuterie n'oblige à toucher à rien de validé, couvre aussi Pull, Grab, le lancer et toute future façon de lâcher un objet (housse T009). Le délai (≤ 0,2 s) est invisible pour le joueur.
+
+#### 2.7 « Porté par le joueur » : une seule règle, `UMissionSubsystem::EstPorteParJoueur`
+<a id="notion-porte-par-joueur"></a>
+> **Notion nouvelle — Savoir si le joueur porte un objet (`IsAttachedTo`, `GrabbedComponent`)**
+> Un objet peut être sur le joueur de deux façons très différentes :
+> - **attaché** (outil rangé ou en main) : il suit la caméra du joueur. `Objet->IsAttachedTo(Joueur)` remonte toute la chaîne des parents (outil → caméra → capsule → joueur). `GetAttachParentActor()` (utilisé en T007) ne regarde que le parent **direct** ; pour les outils les deux donnent la même réponse ;
+> - **tenu par le ressort** du Physics Handle (Grab, Pull) : l'objet simule la physique, il n'est **pas** attaché. Il faut demander à la poignée ce qu'elle tient : `Joueur->FindComponentByClass<UPhysicsHandleComponent>()->GrabbedComponent` (le composant tenu, ou nul).
+> (Ajoutée à `doc/notions.md`.)
+
+La fonction est `static` (elle ne dépend que de ses paramètres, voir [fonction membre static](#notion-static-membre)) et rangée dans `UMissionSubsystem` parce que trois endroits de la mission la lisent : la ronde simulée, le bilan et la zone. **Conséquence voulue** (remarque 1 de la QA T007, D026 « objet en main ») : une preuve tenue en Grab quand le joueur s'échappe est maintenant **emportée** (pas vue par la ronde), comme un outil de la ceinture. Aujourd'hui seule la commande `Nettoyeur.Mission.Echapper` le permet : le bouton refuse E quand on tient un objet (T007).
+
+#### 2.8 Les règles, dans l'ordre (`EvacuerSiPossible`)
+1. `EstCandidat` : pas un pion (le joueur ne déclenche rien), et une preuve **ou** un outil. Une caisse sans preuve est ignorée sans log (la zone voit passer le joueur souvent : le journal reste lisible).
+2. `EvacuationPermise` : phase `Aucune` (niveau de test) ou `Nettoyage`. Rien pendant la ronde ni sur l'écran de résultat.
+3. Déjà évacuée → rien (un acteur à plusieurs composants envoie un événement par composant).
+4. Porté par le joueur → rien (log *Display* si on passe par la commande).
+5. Sans collision → rien (outil propre déjà jeté, ou outil de la ceinture).
+6. Preuve **Active** : si son type a `bEvacuableSeul = faux` → **refus** : log `Evacuation refusee …` (*Display* : c'est une règle du jeu, pas une erreur) et message à l'écran ; l'objet reste là, sa preuve compte toujours.
+7. Preuve non Active et pas un outil → rien (elle ne compte déjà plus).
+8. Sinon : `FaireDisparaitre`, puis `DefinirEmplacement(HorsZone)` (le registre recalcule le score), puis `RetirerOutil` si c'est un outil. Log `Preuve evacuee dehors : …` ou `Outil jete dehors : …`.
+
+#### 2.9 Réponses aux deux questions de la fiche
+1. **Outil propre jeté dehors → il disparaît et sort de la ceinture, sans compter comme une preuve** (recommandation suivie). Pour le joueur, « dehors » doit avoir le même effet sur tous les objets qu'il peut y lancer ; laisser l'éponge propre posée dehors serait incohérent. Rien n'est compté : il n'a pas de preuve. Limite connue : un outil n'a que le profil **[Ramasser]** (T006) ; on peut le **poser** dehors avec **G**, mais pas le **lancer** (il faudrait ajouter Grab et Launch à son profil — décision à prendre, voir points ouverts).
+2. **Message → on réutilise le canal de la ceinture**, par une nouvelle fonction publique `UInventaireComponent::AfficherMessage(FText)` qui diffuse `OnMessageInventaire` (déjà affiché par `WBP_Ceinture`, texte `TexteMessage`, pendant `DureeMessage`). Un canal générique (nouveau widget, nouveau délégué) serait une abstraction pour un seul cas de plus ; si T009/T010 ajoutent d'autres messages, on pourra renommer ce canal. **Aucun geste dans un Concepteur.** Le texte est réglable : `AZoneDehors` → *Zone dehors | Textes* → *Texte Refus Housse*.
+
+#### 2.10 Le bilan : des cases qui ne se chevauchent pas
+`CalculerResultat` range chaque preuve dans **une seule** case : **Vue** (vue par la police) → **Évacuée** (HorsZone) → **Emportée** (Active, sur le joueur, seulement si la raison de fin est `Echappe`) → **Restante** (Active, dans la maison, pas vue) ; à part, **Traitées = Neutralisées + Évacuées**. « Restantes » veut donc dire « **laissées dans la maison** » (remarque 2 de la QA T007). Une preuve Masquée ou Invalide n'entre dans aucune case (comme en T007). Les traces du joueur (`bCreeParJoueur`) sont comptées à part, qu'elles soient évacuées ou non.
+
+Texte par défaut de l'écran (`FormatDetails`, modifiable dans les *Class Defaults* de `WBP_Resultat`) :
+```
+{Raison}
+Score final (vu par la police) : {Score} % (seuil : {Seuil} %)
+Preuves vues par la police : {Vues}
+Preuves restantes dans la maison (non vues) : {Restantes}
+Preuves emportées avec toi : {Emportees}
+Preuves évacuées dehors : {Evacuees}
+Preuves traitées (nettoyées + évacuées) : {Traitees}
+Traces laissées par toi : {Traces}
+Temps utilisé : {Temps}
+```
+
+#### 2.11 Commande console (hors Shipping)
+- `Nettoyeur.TestEvacuer <numéro de preuve | nom d'acteur>` : applique les règles de la **première** `AZoneDehors` du niveau à l'objet, **où qu'il soit** (raccourci de test : ne vérifie pas qu'il est dans la boîte). Écrit `… -> evacue` ou `non evacue`, puis le score (`Nettoyeur.Score`). Le numéro est celui de `Nettoyeur.Score` ; le nom sert pour un outil propre (ex. `BP_Outil_Chiffon`).
+- Existantes et utiles : `Nettoyeur.ListePreuves HorsZone` (preuves évacuées), `Nettoyeur.Mission.Etat` (bilan avec Emportées / Évacuées), `Nettoyeur.Inventaire`.
+
+<a id="notion-tactoriterator"></a>
+> **Notion nouvelle — `TActorIterator<T>`**
+> `for (TActorIterator<AZoneDehors> It(Monde); It; ++It) { AZoneDehors* Zone = *It; }` parcourt **tous** les acteurs de la classe `T` présents dans le monde (`#include "EngineUtils.h"`). Pratique pour une commande de test ; à éviter à chaque image (on parcourt tout le monde). Équivalent Blueprint : *Get All Actors Of Class*. (Ajoutée à `doc/notions.md`.)
+
+### 3. Configuration
+Aucune (ni `.Build.cs` — `UBoxComponent` et `EngineUtils.h` sont dans le module Engine déjà lié —, ni `.ini`).
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi. La procédure pour `editeur-contenu` (types et Blueprints de test, placement de la zone) est dans la fiche `doc/taches/T008-evacuer-dehors.md`, section « Procédure éditeur ». **Aucun Concepteur de widget ne change** (le bilan est un seul texte `TexteDetails` qui grandit de 2 lignes ; le message réutilise la ceinture).
+
+### 5. Compilation et tests
+- Compilation : **pas faite**. L'éditeur était ouvert, et la tâche ajoute une classe (`AZoneDehors`), des `UPROPERTY` (`bEvacuableSeul`, 2 champs de `FResultatMission`) et des `UFUNCTION` : Live Coding ne suffit pas. **Fermer l'éditeur** puis lancer `Build.bat` (`CLAUDE.md` §7). Relecture faite des signatures UE 5.7 dans les sources du moteur : `OnComponentBeginOverlap` (6 paramètres), `UBoxComponent::InitBoxExtent`, `UShapeComponent::ShapeColor` (public), `UPrimitiveComponent::IsOverlappingActor` / `GetOverlappingActors(TArray<AActor*>&)`, `FTimerManager::SetTimerForNextTick(UserClass*, Méthode)`, `TInlineComponentArray(const AActor*)`, `TActorIterator` (`explicit operator bool`), `AActor::IsAttachedTo`, `UPhysicsHandleComponent::GrabbedComponent` (public), profil `Trigger` (BaseEngine.ini).
+- Tests : à faire par `qa` (procédure et valeurs attendues dans la fiche).
+
+### 6. Git
+- Branche `tache/T008-evacuer-dehors`. Pas de commit de ma part (consigne de l'orchestrateur).
+
+### 7. Résultat et points ouverts
+- Code écrit, **à compiler** (éditeur fermé).
+- **Comportement validé préservé** : score avant évacuation identique (emplacement `Scene` partout) ; nettoyage, outils, Grab / Pull / lancer (D019) non modifiés ; ronde T007 : seul ajout, un objet **tenu** est emporté si le joueur s'échappe (D026, remarque QA T007).
+- **Pour l'orchestrateur :**
+  1. Lancer un outil : les outils n'ont que le profil [Ramasser]. Les poser (G) dans la zone fonctionne. Faut-il ajouter Grab + Launch à leur profil (ce qui change le clic gauche sur un outil au sol) ? Hors fiche, je ne l'ai pas fait.
+  2. `EEvidenceType` n'a pas de famille « Arme » : je propose *Famille = Corps* pour le couteau (GDD §5.3 « corps / objet compromettant »). Ajouter une valeur à l'enum est possible plus tard (à la **fin** de la liste).
+  3. Une preuve refusée (partie de corps) déjà posée dans la zone, reprise puis relâchée **sans sortir** de la boîte, ne réaffiche pas le message (pas de nouvel événement d'entrée). Elle reste refusée : seul le message manque. Acceptable pour le MVP.
+  4. Les preuves de test ajoutées au niveau changent les valeurs de référence des tests T007 (total 11 → 21).
+  5. Proposition D : « évacuée = emplacement HorsZone ; l'acteur est caché, pas détruit ; un objet tenu (Grab / Pull) compte comme porté (emporté s'il s'échappe) ».
+
+### Pièges / gestes clés (pour le Fil pédagogique)
+- **Piège réel (relecture)** : un événement d'entrée peut partir **au milieu** d'une autre fonction (`AOutil::Poser` rend la collision, puis remet la physique). Agir tout de suite = l'outil caché retombe sans fin. Geste : noter l'objet, agir **à l'image suivante** (`SetTimerForNextTick`).
+- **Piège** : *Generate Overlap Events* doit être coché **des deux côtés** (la zone **et** l'objet). Un *Static Mesh Actor* glissé dans le niveau l'a décoché par défaut.
+- **Piège** : un objet déjà dans la boîte au début, ou relâché dedans, n'envoie **pas** d'événement d'entrée : il faut le chercher (`GetOverlappingActors`) ou le surveiller.
+- **Geste clé** : pour qu'un objet « disparaisse » sans perdre ce qu'il représente, on le **cache** (physique, collision, visibilité) au lieu de le détruire.
+- **Geste clé** : « tenu » ≠ « attaché ». Un objet porté par le ressort du Grab n'a pas de parent ; on le reconnaît en demandant au Physics Handle ce qu'il tient.
+- **Idée** : une règle simple sur une donnée existante (`Emplacement == HorsZone`) plutôt qu'un nouvel état : trois fonctions changent d'une ligne, et le score avant évacuation ne bouge pas.
+
+---
+
 ## T007 — Mission MVP, menus et écran de résultat (code) — 2026-12-09
 
 > **Ajout orchestrateur (2026-12-09, D026)** : dans `UMissionSubsystem::SimulerRonde`, si la raison de fin est `Echappe`, les preuves dont l'acteur est **attaché au joueur** (`GetAttachParentActor() == Pawn` : outils rangés ou en main) sont ignorées — le joueur les a emportées. Réponse à la « question de règle » ci-dessous.

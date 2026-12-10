@@ -63,11 +63,26 @@ struct FResultatMission
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
 	int32 NombrePreuvesVues = 0;
 
-	/** Preuves encore actives que la police n'a pas vues (ex. « UV seulement »). */
+	/**
+	 * Preuves LAISSEES DANS LA MAISON, encore actives, que la police n'a pas vues
+	 * (ex. « UV seulement »). T008 : ni evacuees, ni emportees par le joueur.
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
 	int32 NombrePreuvesRestantes = 0;
 
-	/** Preuves traitees : neutralisees (nettoyees) ou evacuees (emplacement Hors zone). */
+	/**
+	 * T008 : preuves emportees par le joueur quand il s'echappe (outils de la
+	 * ceinture, objet en main ou tenu : UMissionSubsystem::EstPorteParJoueur).
+	 * Toujours 0 si la mission finit par la ronde ou une arrestation.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	int32 NombrePreuvesEmportees = 0;
+
+	/** T008 : preuves evacuees dehors (AZoneDehors, emplacement Hors zone). */
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	int32 NombrePreuvesEvacuees = 0;
+
+	/** Preuves traitees = neutralisees (nettoyees) + evacuees dehors (NombrePreuvesEvacuees). */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
 	int32 NombrePreuvesTraitees = 0;
 

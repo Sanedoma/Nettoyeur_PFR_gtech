@@ -126,3 +126,12 @@
 ## D027 — Évacuer dehors : règles — 2026-12-10
 **Décision (orchestrateur, dans le cadre de D024) :** un volume `AZoneDehors` derrière les ouvertures. Une preuve Active, **ni tenue ni attachée au joueur**, qui s'y trouve (entrée, ou relâchée / lancée dedans) est **évacuée** : emplacement HorsZone, ne compte plus dans le score ni pour la ronde, mais **garde sa gravité dans le total** (comme D014), et l'acteur disparaît en restant compté. Un type avec `bEvacuableSeul = false` (corps, parties — T009) est **refusé** avec un message. Le résultat gagne les lignes **Évacuées** et **Emportées** (D026) ; « Restantes » = laissées dans la maison.
 **Raison :** troisième manière de traiter une preuve (nettoyer, emporter, évacuer) ; garder la gravité au total empêche qu'évacuer fasse monter le score des preuves restantes.
+
+## D028 — T008 : choix d'implémentation de l'évacuation — 2026-12-10
+**Décision (orchestrateur, sur proposition de gameplay-cpp) :**
+- Évacuée = **emplacement HorsZone** (pas de nouvel état) ; l'acteur est **caché, pas détruit** : sa preuve reste dans le registre et le bilan reste juste.
+- Une seule règle « **porté par le joueur** » (`UMissionSubsystem::EstPorteParJoueur`) : attaché au joueur **ou tenu** par le Physics Handle. Lue par la zone, la ronde simulée et le bilan ; un objet tenu en Grab quand on s'échappe est donc **emporté** (complète D026).
+- Bilan exclusif : Vue > Évacuée > Emportée (si Echappe) > Restante. Traitées = Neutralisées + Évacuées.
+- Outil propre jeté dehors : disparaît et sort de la ceinture, sans compter comme preuve. Message de refus via le message de la ceinture (`OnMessageInventaire`).
+- Le couteau de test est de la famille **ObjetDeplace** (pas de famille Arme) ; **Corps** est réservé au corps et à ses parties (T009).
+- **Reporté :** rendre les outils lançables (profil Grab/Launch) — aujourd'hui on les pose dehors avec G ; à revoir avec T011 si le jeu le demande.

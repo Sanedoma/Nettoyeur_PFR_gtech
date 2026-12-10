@@ -71,6 +71,8 @@
 - **Temps de jeu (`UWorld::GetTimeSeconds`) et minuterie qui se répète (`bLoop`, `GetTimerRemaining`)** — secondes de jeu (s'arrêtent en pause) ; mesurer une durée ; temps avant le prochain appel → [explication](agents/gameplay-cpp.md#notion-temps-de-jeu)
 - **`USTRUCT(BlueprintType)`** — structure de données (`F…`) exposée : se copie, passe dans un événement, *Break* en Blueprint → [explication](agents/gameplay-cpp.md#notion-ustruct)
 - **Machine à états (enum de phase + transitions gardées)** — une seule variable d'étape, chaque transition vérifie la phase, une seule fonction change la phase et prévient → [explication](agents/gameplay-cpp.md#notion-machine-etats)
+- **`SetTimerForNextTick` : attendre une image** — différer une action hors de l'événement qui l'a déclenchée (la fonction en cours finit d'abord) → [explication](agents/gameplay-cpp.md#notion-next-tick)
+- **`TActorIterator<T>`** — parcourir tous les acteurs d'une classe dans un monde (commandes de test, pas à chaque image) → [explication](agents/gameplay-cpp.md#notion-tactoriterator)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -84,6 +86,10 @@
 - **Character Movement (`UCharacterMovementComponent`, `MaxWalkSpeed`)** — composant qui déplace un `ACharacter` ; vitesse de marche max en cm/s, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-character-movement)
 - **Changer de niveau : `OpenLevel`, `OpenLevelBySoftObjectPtr`, `TSoftObjectPtr<UWorld>`** — tout le monde est détruit et recréé (mission relancée = à zéro) ; référence « molle » vers un niveau → [explication](agents/gameplay-cpp.md#notion-openlevel)
 - **PlayerController en C++ (`APlayerController`, `QuitGame`)** — le joueur sans corps : affiche le menu ; Blueprint enfant désigné par le Game Mode ; quitter le jeu → [explication](agents/gameplay-cpp.md#notion-playercontroller-cpp)
+- **Événements de chevauchement (*overlap*) : `OnComponentBeginOverlap`, *Generate Overlap Events*, profil *Trigger*** — être prévenu quand un objet entre dans un volume ; les deux côtés doivent générer les événements → [explication](agents/gameplay-cpp.md#notion-overlap)
+- **Composant de forme `UBoxComponent` (`BoxExtent` = demi-taille, `InitBoxExtent`, `ShapeColor`, caché en jeu)** — volume invisible qui sert de déclencheur → [explication](agents/gameplay-cpp.md#notion-box-component)
+- **Cacher plutôt que détruire un acteur (`SetSimulatePhysics(false)`, `SetActorEnableCollision`, `SetActorHiddenInGame`, `TInlineComponentArray`)** — l'objet disparaît du jeu mais reste en mémoire, donc reste compté → [explication](agents/gameplay-cpp.md#notion-cacher-detruire)
+- **Savoir si le joueur porte un objet (`IsAttachedTo`, `UPhysicsHandleComponent::GrabbedComponent`)** — attaché (ceinture, main) ou tenu par le ressort (Grab / Pull) → [explication](agents/gameplay-cpp.md#notion-porte-par-joueur)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)

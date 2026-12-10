@@ -1,6 +1,6 @@
 # T008 — Évacuer dehors
 
-**Statut :** En cours (gameplay-cpp)
+**Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-10) — éditeur à fermer, puis `Build.bat`, puis `editeur-contenu` (procédure ci-dessous), puis `qa`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T008-evacuer-dehors`, depuis `tache/T007-mission-menus` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -103,6 +103,91 @@ Une preuve qu'on peut porter (outil souillé, arme, objet…) jetée ou posée *
   - lancer deux objets à la suite ;
   - évacuer juste avant la fin du chrono ;
   - évacuer pendant que l'écran de résultat est affiché (rien ne doit se passer).
+
+## Réalisation gameplay-cpp (2026-12-10)
+Détail et justification dans `doc/agents/gameplay-cpp.md` (entrée T008). En bref :
+- **Évacuée = emplacement `HorsZone`** (règle `UEvidenceComponent::EstEvacuee`) : contribution 0 au score, pas vue par la police, gravité gardée au total. Le score avant toute évacuation est identique.
+- **L'acteur est caché, pas détruit** (physique, collision, visibilité coupées) : la preuve reste dans le registre, donc dans le bilan.
+- **Détection** : `AZoneDehors` (`Source/Nettoyeur/Mission/`), boîte profil *Trigger*, événement d'entrée examiné **une image plus tard** ; un objet entré en étant tenu est surveillé par une minuterie de 0,2 s (seulement tant qu'il y en a un) et évacué s'il est relâché ou lancé dans la boîte. `InteractionComponent` n'est pas modifié.
+- **« Porté par le joueur »** = attaché (ceinture, main) **ou** tenu par le Physics Handle (Grab / Pull) : règle unique `UMissionSubsystem::EstPorteParJoueur`, utilisée par la zone, la ronde et le bilan.
+- **Question 1** : un outil propre jeté dehors disparaît et sort de la ceinture, sans compter comme une preuve.
+- **Question 2** : le message réutilise la zone de message de la ceinture via `UInventaireComponent::AfficherMessage` (aucun Concepteur à modifier).
+- **Bilan** : cases exclusives Vues / Évacuées / Emportées / Restantes (« laissées dans la maison ») ; Traitées = Neutralisées + Évacuées.
+- **Commande** : `Nettoyeur.TestEvacuer <numéro|nom>` (règles de la zone sans exiger que l'objet soit dedans). `Nettoyeur.ListePreuves` affiche `Evacuee=oui/non` en fin de ligne.
+
+## Procédure éditeur (pour `editeur-contenu`)
+**Préalable :** code T008 compilé (éditeur fermé → `Build.bat` → rouvrir). Vérifier qu'aucun PIE n'est en cours.
+
+### E1 — Type de preuve « arme » : `DA_TypePreuve_Arme`
+1. **Content Browser** → `Content/Nettoyeur/Preuves/Types/` → clic droit dans le vide → **Divers (Miscellaneous)** → **Data Asset** → classe **EvidenceTypeDataAsset** → **Sélectionner** → nommer `DA_TypePreuve_Arme`.
+2. Double-clic → **Détails** :
+   - *Famille* = **Objet déplacé** (`ObjetDeplace`) — décision orchestrateur D028 : la famille Corps est réservée au corps et à ses parties, pour les règles de la housse en T009 ;
+   - *Nom Affiche* = `Couteau` ; *Description* = `L'arme du crime.` ;
+   - *Gravite Par Defaut* = **6** ; *Visibilite* = **Directe** ;
+   - *Classe A Apparaitre* = vide ; *Outils Compatibles* = vide ;
+   - catégorie **Evacuation** : *Evacuable Seul* = **coché** (valeur par défaut).
+3. **Enregistrer** (Ctrl+S).
+
+### E2 — Type de preuve de test refusé : `DA_TypePreuve_PartieCorps_Test`
+1. Même dossier, même méthode → `DA_TypePreuve_PartieCorps_Test`.
+2. *Famille* = **Corps** ; *Nom Affiche* = `Partie de corps (test)` ; *Gravite Par Defaut* = **4** (GDD §5.4) ; *Visibilite* = **Directe** ; **Evacuation → *Evacuable Seul* = décoché**.
+3. Enregistrer.
+
+### E3 — Blueprint du couteau : `BP_Preuve_Couteau`
+Le plus simple est de partir de la caisse de test, qui est déjà saisissable et lançable.
+1. `Content/Nettoyeur/Preuves/` → clic droit sur `BP_ObjetGrab_Test1` → **Dupliquer** → nommer `BP_Preuve_Couteau` → double-clic.
+2. Panneau **Composants** → cliquer le mesh racine (*StaticMesh*) → **Détails** :
+   - *Static Mesh* = `Cube` (moteur, inchangé) ; **Transformation → Échelle** = **(0,30 ; 0,06 ; 0,03)** (30 cm × 6 cm × 3 cm) ;
+   - **Physique** : *Simulate Physics* ✓ ; *Mass (kg)* = **0,5** (case cochée) ;
+   - **Collision** : *Collision Presets* = **PhysicsActor** ; **Generate Overlap Events = ✓** (indispensable pour la zone) ; *Use CCD* ✓ (ouvrir la flèche des options avancées de *Collision* si la case n'est pas visible).
+3. Composant **InteractionProfile** → *Allowed Interactions* = **[Saisir (Grab), Lancer (Launch)]** (hérité de la caisse : vérifier).
+4. **+ Ajouter (Add)** → chercher **Evidence** (`EvidenceComponent`) → l'ajouter. **Détails** → catégorie *Preuve* → *Type Preuve* = `DA_TypePreuve_Arme` (Gravite passe à 6, grisée).
+5. **Compiler** (aucun message) → **Enregistrer**.
+
+### E4 — Blueprint de la partie de corps de test : `BP_Preuve_PartieCorps_Test`
+1. Clic droit sur `BP_Preuve_Couteau` → **Dupliquer** → `BP_Preuve_PartieCorps_Test` → double-clic.
+2. Mesh racine : *Static Mesh* = `Sphere` (moteur, `/Engine/BasicShapes/Sphere`) ; Échelle = **(0,25 ; 0,25 ; 0,25)** ; *Mass (kg)* = **3**. Le reste inchangé (PhysicsActor, Generate Overlap Events ✓, CCD ✓).
+3. Composant **Evidence** → *Type Preuve* = `DA_TypePreuve_PartieCorps_Test` (Gravite 4).
+4. Compiler → Enregistrer.
+
+### E5 — Placer la zone, le marquage et les objets dans `Lvl_FirstPerson`
+1. Ouvrir `Lvl_FirstPerson`. **Panneau Placer des acteurs (Place Actors)** (ou le bouton **+** de la barre d'outils) → champ de recherche → `ZoneDehors` → glisser **Zone Dehors** dans le viewport.
+2. Le placer **au bord de l'arène**, dans la direction que le joueur regarde au spawn, à **5 à 7 m** du point d'apparition (distance d'un lancer à puissance moyenne), **posé sur le sol** : le bas de la boîte au niveau du sol (avec *Box Extent* Z = 150, le centre est à sol + 150 cm). Libellé (F2) : `ZoneDehors_Test`.
+3. **Détails** → composant **Boite** → *Box Extent* = **(100 ; 150 ; 150)** (valeur par défaut : 2 m de profondeur × 3 m de large × 3 m de haut). *Collision Presets* doit afficher **Trigger** et *Generate Overlap Events* ✓ (réglés par le C++ : ne pas changer).
+4. Marquage au sol : **Placer des acteurs** → *Formes (Shapes)* → **Cube** → glisser dans la boîte. Échelle **(2 ; 3 ; 0,01)**, position : même X / Y que la zone, Z = sol **+ 1 cm** (évite le [Z-fighting](../agents/editeur-contenu.md#notion-z-fighting)). *Collision Presets* = **NoCollision** (le marquage ne doit ni gêner le joueur ni attraper les objets). Libellé `Marquage_Dehors`. Matériau : n'importe quel matériau coloré du projet (orange de préférence) ; à défaut, le matériau par défaut, le texte suffit.
+5. Texte : **Placer des acteurs** → chercher **Text Render** → le glisser au-dessus du marquage. **Détails** → *Text* = `DEHORS` ; *Text Render Color* = **R 255, G 140, B 0** ; *World Size* = **50** ; *Horizontal Alignment* = **Center**. Le tourner (rotation Z) pour qu'il fasse face au spawn ; hauteur ≈ sol + 200 cm. Libellé `Texte_Dehors`.
+6. Glisser `BP_Preuve_Couteau` et `BP_Preuve_PartieCorps_Test` **près du spawn**, sur le sol, à 1–2 m l'un de l'autre, **hors** de la zone. Libellés `Couteau_Test` et `PartieCorps_Test`.
+7. **Fichier → Tout enregistrer (Save All)**.
+
+### E6 — Écran de résultat (`WBP_Resultat`) : vérification seulement
+Le bilan est un **seul** texte (`TexteDetails`) qui gagne 2 lignes : **aucun geste dans le Concepteur**.
+1. Ouvrir `WBP_Resultat` → bouton **Class Defaults** → catégorie *Resultat | Textes* → **Format Details**.
+2. S'il **n'y a pas** de flèche jaune « Réinitialiser » à droite du champ : rien à faire, le nouveau texte du C++ (9 lignes, avec *Preuves emportées avec toi* et *Preuves évacuées dehors*) est déjà utilisé.
+3. S'il y a une flèche jaune (texte surchargé en T007) : cliquer la flèche → le texte du C++ revient → **Compiler** → **Enregistrer**.
+4. Contrôle visuel en PIE (développeur) : `Nettoyeur.Mission.Echapper` → les 9 lignes tiennent à l'écran (police 26). Si ce n'est pas le cas en 1080p : dans le Concepteur, `TexteDetails` → *Police* → *Taille* = **22**.
+
+## Procédure de test (pour `qa`)
+**Niveau de référence** (après E5) : 2 taches de sang (gravité 2, Directe), empreinte (gravité 7, UV seulement), couteau (gravité 6, Directe), partie de corps de test (gravité 4, Directe, refusée seule), 3 outils (serpillère et éponge souillables, gravité 3 une fois souillées ; chiffon jamais souillé).
+**Total au départ = 2 + 2 + 7 + 6 + 4 = 21 ; score de détection = 100 %.** Relever d'abord les numéros avec `Nettoyeur.Score` (ils servent aux commandes). Lancer chaque scénario dans une **nouvelle** session PIE.
+
+| # | Geste | Attendu |
+|---|---|---|
+| Q0 | PIE, `Nettoyeur.Mission.Etat` | Risque **100 %**, total **21** ; `Nettoyeur.ListePreuves` : toutes `Emplacement=Scene … Evacuee=non`. (Sans les objets de test : 100 %, total 11, comme T007.) |
+| Q1 | Saisir le couteau (clic gauche), viser la zone, clic droit maintenu + clic gauche (lancer) | Le couteau entre dans la zone et **disparaît**. Log `Preuve evacuee dehors : Couteau_Test (Couteau), gravite 6.00`. Score **15 / 21 = 71,4 %**, total **21** (inchangé). `Nettoyeur.ListePreuves HorsZone` → couteau `Emplacement=HorsZone Contribution=0.00/6.00 Evacuee=oui`. |
+| Q2 | Nouvelle session : porter le couteau **dans** la zone (en Grab), puis clic gauche (simple lâcher) à l'intérieur | Pas évacué tant qu'il est tenu ; disparaît **≤ 0,2 s** après le lâcher. Mêmes valeurs que Q1. |
+| Q3 | Lancer la partie de corps dans la zone | **Refusée** : elle reste visible dans la zone, message « Il faut le mettre dans la housse » au-dessus de la ceinture, log `Evacuation refusee : PartieCorps_Test … il faut la housse`. Score inchangé (100 %, ou 71,4 % après Q1) ; `ListePreuves` : `Emplacement=Scene`, contribution 4.00/4.00. |
+| Q4 | Ramasser la serpillère (F), l'essuyer sur une tache (E) une fois → souillée. Puis `Nettoyeur.TestReduire <tache essuyée> 1` et `Nettoyeur.TestIntensite <serpillère> 1` | Tache 0/2 (Neutralisee), serpillère 3/3 : total **24**, score **(2 + 7 + 6 + 4 + 3) / 24 = 91,7 %**. |
+| Q5 | Suite de Q4 : traverser la zone serpillère **rangée**, puis serpillère **en main** | **Rien** : pas de log d'évacuation, score 91,7 %, `Nettoyeur.Inventaire` inchangé. |
+| Q6 | Suite : serpillère en main, se placer au bord de la zone face à elle, **G** (l'outil est posé ~70 cm devant, dans la zone) | Elle disparaît (une image plus tard). Score **(2 + 7 + 6 + 4) / 24 = 79,2 %**, total 24. `Nettoyeur.Inventaire` : son emplacement est **(vide)**. `ListePreuves` : serpillère `Evacuee=oui`. |
+| Q7 | Chiffon (propre) en main, **G** dans la zone | Il disparaît, sort de la ceinture ; log `Outil jete dehors : … (pas une preuve active, rien n'est compte)` ; score **inchangé**. |
+| Q8 | Lancer `BP_ObjetGrab_Test1` (caisse sans preuve) dans la zone ; entrer soi-même dans la zone | La caisse **reste** visible ; aucun log de la zone ; le joueur entre et sort librement. |
+| Q9 | Suite de Q6 : lancer aussi le couteau dehors (score **(2 + 7 + 4) / 24 = 54,2 %**), puis `Nettoyeur.Mission.FinChrono` | Ronde : vues = tache restante (2) + partie de corps (4) ; score final **6 / 24 = 25,0 %** → **SUCCES** (≤ seuil 25 %). `Nettoyeur.Mission.Etat` : `Vues = 2 | Restantes = 1 (empreinte) | Emportees = 0 | Evacuees = 2 | Traitees = 3 (1 nettoyée + 2 évacuées) | Traces du joueur = 1`. Écran : les mêmes valeurs. |
+| Q10 | Nouvelle session : éponge (F), essuyer une tache une fois, `Nettoyeur.TestReduire <tache> 1`, `Nettoyeur.TestIntensite <éponge> 1`, éponge **en ceinture**, **E sur le bouton** S'échapper | Total 24 ; vues = tache (2) + couteau (6) + partie (4) = 12 → **50,0 %**, ECHEC. `Vues = 3 | Restantes = 1 | Emportees = 1 (éponge) | Evacuees = 0 | Traitees = 1 | Traces = 1`. (Avant T008 : l'éponge comptait dans Restantes = 2.) |
+| Q11 | Nouvelle session : tenir le couteau (Grab) et taper `Nettoyeur.Mission.Echapper` | Le couteau est **emporté** : vues = 2 + 2 + 4 = 8 → **8 / 21 = 38,1 %**, `Emportees = 1`, `Restantes = 1`. |
+| Q12 | `Nettoyeur.TestEvacuer <numéro de la partie de corps>` ; `Nettoyeur.TestEvacuer <numéro d'un outil rangé>` | Refus (log + message) ; `… est porte par le joueur, il n'est pas evacue` puis `-> non evacue`. |
+
+**Cas extrêmes (fiche)** : lancer le couteau pour qu'il **rebondisse sur le bord** de la zone (s'il y est entré, même un instant, il est évacué ; s'il ne l'a pas touchée, rien) ; lancer **deux objets** à la suite (les deux évacués, deux logs) ; `Nettoyeur.Mission.Duree 3` puis lancer juste avant la fin (évacué si l'entrée a lieu pendant le Nettoyage, sinon ignoré : rien pendant la ronde) ; **écran de résultat affiché** : rien ne peut entrer (jeu en pause) et `Nettoyeur.TestEvacuer` renvoie `non evacue` (phase Résultat).
+**Non-régression** : nettoyage d'une tache, F / G / 1–4 / molette, Grab, Pull, lancer visé (D019), bouton S'échapper, fin du chrono, retour au menu. Aucun Warning / Error de `LogPreuves`, `LogMission`, `LogOutils` hors tests d'erreur volontaires.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

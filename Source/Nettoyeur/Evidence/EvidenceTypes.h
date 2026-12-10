@@ -53,7 +53,8 @@ enum class EEvidenceVisibilite : uint8
 
 /**
  * Ou se trouve la preuve (contenants T009, van et fosse T015).
- * Seule donnee en T005 : aucune regle de score ne l'utilise encore.
+ * T008 (D027) : HorsZone = evacuee dehors ; c'est la seule valeur lue par une
+ * regle de score (UEvidenceComponent::EstEvacuee). Les autres restent des donnees.
  */
 UENUM(BlueprintType)
 enum class EEvidenceEmplacement : uint8
@@ -66,6 +67,6 @@ enum class EEvidenceEmplacement : uint8
 	Van       UMETA(DisplayName = "Van"),
 	/** Enterree (fosse). */
 	Enterree  UMETA(DisplayName = "Enterrée"),
-	/** Sortie de la zone de mission. */
+	/** Sortie de la zone de mission (T008 : evacuee dehors, ne compte plus dans le score). */
 	HorsZone  UMETA(DisplayName = "Hors zone")
 };

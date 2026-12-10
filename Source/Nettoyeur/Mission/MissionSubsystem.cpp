@@ -1,12 +1,15 @@
 #include "MissionSubsystem.h"
 
+#include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "MissionDataAsset.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
+#include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY(LogMission);
@@ -182,6 +185,30 @@ FText UMissionSubsystem::FormaterTemps(float Secondes)
 	return FText::AsCultureInvariant(FString::Printf(TEXT("%02d:%02d"), Total / 60, Total % 60));
 }
 
+bool UMissionSubsystem::EstPorteParJoueur(const AActor* Objet, const AActor* Joueur)
+{
+	if (!Objet || !Joueur)
+	{
+		return false;
+	}
+
+	// 1. Attache au joueur : outil range dans la ceinture ou en main. Les outils sont
+	//    attaches a la CAMERA du joueur ; IsAttachedTo remonte toute la chaine des
+	//    parents (camera -> capsule -> joueur), la ou GetAttachParentActor ne regarde
+	//    que le parent direct. Pour les outils, les deux donnent le meme resultat.
+	if (Objet->IsAttachedTo(Joueur))
+	{
+		return true;
+	}
+
+	// 2. Tenu par le Physics Handle du joueur (Grab ou Pull) : l'objet n'est PAS
+	//    attache (il simule la physique, un ressort le tire), il faut donc demander
+	//    a la poignee quel composant elle tient (remarque 1 de la QA T007).
+	const UPhysicsHandleComponent* Poignee = Joueur->FindComponentByClass<UPhysicsHandleComponent>();
+	const UPrimitiveComponent* Tenu = Poignee ? Poignee->GrabbedComponent.Get() : nullptr;
+	return Tenu && Tenu->GetOwner() == Objet;
+}
+
 // ---------------------------------------------------------------------------
 // Fin de mission
 // ---------------------------------------------------------------------------
@@ -255,9 +282,9 @@ void UMissionSubsystem::SimulerRonde()
 			continue;
 		}
 
-		// Preuve attachee au joueur (outil range ou en main) : partie avec lui.
-		const AActor* Porteur = Preuve->GetOwner();
-		if (bJoueurParti && Joueur && Porteur && Porteur->GetAttachParentActor() == Joueur)
+		// Preuve portee par le joueur (outil range ou en main, T008 : objet tenu en
+		// Grab / Pull aussi) : partie avec lui. Regle unique : EstPorteParJoueur.
+		if (bJoueurParti && EstPorteParJoueur(Preuve->GetOwner(), Joueur))
 		{
 			continue;
 		}
@@ -325,6 +352,22 @@ void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 	{
 		Resultat.ScoreFinal = Registre->GetScoreVuParPolice();
 
+		// T008 : meme regle que SimulerRonde pour savoir ce que le joueur emporte
+		// (seulement s'il s'est echappe ; s'il reste ou est arrete, rien n'est emporte).
+		const APlayerController* Controleur = GetWorld()->GetFirstPlayerController();
+		const AActor* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
+		const bool bJoueurParti = (Raison == ERaisonFinMission::Echappe);
+
+		/*
+		 * Chaque preuve tombe dans UNE seule de ces cases (T008) :
+		 *   Vue        : vue par la police (Active, Directe, laissee dans la maison) ;
+		 *   Evacuee    : jetee ou posee dehors (emplacement HorsZone) ;
+		 *   Emportee   : Active, sur le joueur quand il s'echappe ;
+		 *   Restante   : Active, laissee dans la maison, pas vue (ex. « UV seulement ») ;
+		 *   Neutralisee: nettoyee.
+		 * (Masquee / Invalide : aucune case, comme en T007.)
+		 * Traitees = Neutralisees + Evacuees.
+		 */
 		for (const UEvidenceComponent* Preuve : Registre->GetPreuves())
 		{
 			if (!Preuve)
@@ -333,15 +376,26 @@ void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 			}
 
 			// Evacuee (T008) : sortie de la maison, traitee meme si elle est encore Active.
-			const bool bEvacuee = Preuve->Emplacement == EEvidenceEmplacement::HorsZone;
+			const bool bEvacuee = Preuve->EstEvacuee();
+			const bool bActive = Preuve->Etat == EEvidenceState::Active;
+			const bool bEmportee = bJoueurParti && bActive && !bEvacuee && !Preuve->bVueParPolice
+				&& EstPorteParJoueur(Preuve->GetOwner(), Joueur);
 
 			if (Preuve->bVueParPolice)
 			{
 				++Resultat.NombrePreuvesVues;
 			}
-			else if (Preuve->Etat == EEvidenceState::Active && !bEvacuee)
+			else if (bEvacuee)
 			{
-				// Active mais pas vue : « UV seulement », ou ronde interrompue (arrestation).
+				++Resultat.NombrePreuvesEvacuees;
+			}
+			else if (bEmportee)
+			{
+				++Resultat.NombrePreuvesEmportees;
+			}
+			else if (bActive)
+			{
+				// Active, dans la maison, pas vue : « UV seulement », ou ronde interrompue (arrestation).
 				++Resultat.NombrePreuvesRestantes;
 			}
 
@@ -400,13 +454,15 @@ void UMissionSubsystem::LoguerEtat() const
 	if (Phase == EPhaseMission::Resultat)
 	{
 		UE_LOG(LogMission, Display,
-			TEXT("  Resultat : %s | Raison = %s | Score final = %.1f %% (seuil %.1f %%) | Vues = %d | Restantes = %d | Traitees = %d | Traces du joueur = %d | Temps utilise = %.1f s"),
+			TEXT("  Resultat : %s | Raison = %s | Score final = %.1f %% (seuil %.1f %%) | Vues = %d | Restantes = %d | Emportees = %d | Evacuees = %d | Traitees = %d | Traces du joueur = %d | Temps utilise = %.1f s"),
 			Resultat.bSucces ? TEXT("SUCCES") : TEXT("ECHEC"),
 			*NomEnumMission(Resultat.Raison),
 			Resultat.ScoreFinal,
 			Resultat.SeuilReussite,
 			Resultat.NombrePreuvesVues,
 			Resultat.NombrePreuvesRestantes,
+			Resultat.NombrePreuvesEmportees,
+			Resultat.NombrePreuvesEvacuees,
 			Resultat.NombrePreuvesTraitees,
 			Resultat.NombreTracesJoueur,
 			Resultat.TempsUtilise);

@@ -159,7 +159,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Preuve|Suivi")
 	void DefinirEmplacement(EEvidenceEmplacement NouvelEmplacement);
 
-	/** Gravite x Intensite si Active, sinon 0 (Neutralisee, Masquee v1, Invalide). */
+	/**
+	 * T008 (D027) : vrai = la preuve a ete evacuee dehors (emplacement HorsZone).
+	 * Regle unique lue par le score, la ronde et le bilan : une preuve evacuee ne
+	 * compte plus dans le score (numerateur), n'est pas vue par la police, mais
+	 * garde sa gravite dans le total (comme une preuve detruite, D014).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|Suivi")
+	bool EstEvacuee() const { return Emplacement == EEvidenceEmplacement::HorsZone; }
+
+	/**
+	 * T008 : vrai si le type de la preuve autorise l'evacuation seule
+	 * (UEvidenceTypeDataAsset::bEvacuableSeul). Sans type : vrai.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|Suivi")
+	bool PeutEtreEvacueeSeule() const;
+
+	/**
+	 * Gravite x Intensite si Active, sinon 0 (Neutralisee, Masquee v1, Invalide).
+	 * T008 : 0 aussi si la preuve est evacuee (EstEvacuee).
+	 */
 	UFUNCTION(BlueprintPure, Category = "Preuve")
 	float GetContributionScore() const;
 
@@ -170,7 +189,8 @@ public:
 	/**
 	 * T007 : regle unique « la police peut-elle voir cette preuve ? » : Active,
 	 * visibilite Directe (les preuves « UV seulement » et Invisibles lui echappent)
-	 * et pas deja vue. Lue par la ronde simulee (T007) et par la vraie ronde (T010).
+	 * et pas deja vue. T008 : et pas evacuee dehors.
+	 * Lue par la ronde simulee (T007) et par la vraie ronde (T010).
 	 */
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
 	bool PeutEtreVueParPolice() const;
