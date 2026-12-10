@@ -153,3 +153,7 @@
 - « Porté par le joueur » inclut ce qui est **attaché à l'objet tenu** (contenu de la housse traînée = emporté si on s'échappe).
 - **Housse vide fermée dans la zone Dehors : refusée** (« La housse est vide ») — elle est unique.
 - **Limite connue (MVP) :** « R : Tirer » reste affiché sur un corps cloué.
+
+## D031 — Ronde de police : règles du MVP — 2026-12-10
+**Décision (orchestrateur, dans le cadre de D024) :** à la fin du chrono, les policiers du niveau partent de l'entrée et suivent chacun un **chemin de points** placé à la main (déplacement en ligne droite, sans IA ni NavMesh), s'arrêtent aux points marqués et balaient la pièce du regard. Leur **regard** est un cône (45°, 15 m) testé toutes les 0,2 s par des **rayons** vers chaque preuve visible (Active, Directe, non évacuée, non emportée ; la housse pour son contenu) et vers le joueur. Preuve touchée = **vue** ; joueur vu ≥ 0,5 s d'affilée = **arrestation** (échec immédiat). Fin de tous les chemins = fin de mission. S'échapper pendant la ronde → reste simulé. Niveau sans policier → ronde simulée (T007). Pas de lumière, bruit ni poursuite au MVP.
+**Raison :** règles du développeur (D024) ; une vraie ronde donne un sens à cacher et masquer les preuves ; rester simple et déterministe pour le MVP.
