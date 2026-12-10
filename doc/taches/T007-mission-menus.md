@@ -1,6 +1,6 @@
 # T007 — Mission MVP, menus et écran de résultat
 
-**Statut :** Validé QA — en attente du développeur (QA 2026-12-10, voir `doc/agents/qa.md` ; reste au développeur : Standalone M11, prompt M2, objet tenu M8, barre M12).
+**Statut :** ✅ Validé par le développeur (2026-12-10), après QA (validé du premier coup, 2026-12-10). Merge dans l'ordre D011.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T007-mission-menus`, depuis `tache/T006-outils-inventaire` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -287,4 +287,9 @@ Pré-requis : compilation OK, étapes A à J et K faites. Niveau réel (`Lvl_Fir
 - **M15 — Log** : aucun Warning / Error du jeu (en particulier pas `ActionUtiliser n'est pas renseignee`, `ClasseWidgetResultat n'est pas reglee`, `NiveauMenu n'est pas regle`, `BindWidget`), hors tests d'erreur volontaires (M4 variante).
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** le jeu s'ouvre sur un menu (Jouer / Quitter). Dans la maison, un chrono décompte en haut de l'écran et un tableau rappelle la mission et les objectifs. Quand le temps est écoulé, ou si on appuie sur le bouton « S'échapper », la police passe, puis un écran dit « MISSION RÉUSSIE » ou « MISSION ÉCHOUÉE » avec le bilan. « Retour au menu » permet de rejouer.
+- **L'idée en mots simples :** une partie, c'est comme un match : un coup d'envoi, un temps de jeu, un coup de sifflet final et un tableau des scores. Le jeu retient dans quelle « phase » il est (on nettoie, la police regarde, c'est fini), et chaque phase a ses règles. La police ne voit que ce qui se voit à l'œil nu, et ce que tu emportes en partant, elle ne le trouve pas.
+- **Ce qu'on apprend :** machine à états (`enum` de phases) ; sous-système de monde qui vit le temps d'un niveau ; minuterie qui se répète au lieu d'un Tick ; structure de données (`USTRUCT`) pour le résultat ; événements (delegates) pour prévenir l'interface ; widget dans le monde (`UWidgetComponent`) ; pause et modes d'entrée UI / jeu ; changer de niveau (`OpenLevel`, `TSoftObjectPtr`) ; PlayerController de menu ; boutons UMG reliés au C++. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) `UMissionDataAsset` (durée, seuil, objectifs) ; 2) `UMissionSubsystem` (phases, chrono, fin, résultat) ; 3) `AConfigMission` posé dans le niveau ; 4) indicateur « vue par la police » sur la preuve et score final ; 5) interaction Utiliser + bouton S'échapper ; 6) widgets C++ (HUD, tableau, résultat, menu) et leurs WBP ; 7) niveau du menu et carte de démarrage ; 8) retirer l'ancien « Mission terminée ». Détail : journaux `gameplay-cpp.md`, `editeur-contenu.md`, entrée T007.
+- **Pièges rencontrés :** le Concepteur d'un widget ne se remplit pas par script → le nom exact de chaque élément (`BindWidget`) fait le lien avec le code, une majuscule fausse suffit à le casser ; le mode « UI seulement » du menu survit au changement de niveau → il faut remettre le mode jeu au début de la mission ; si la mission se termine pendant qu'on vise un lancer, relâcher l'objet le lancerait → couper d'abord le mode lancer ; une règle oubliée (l'éponge sale qu'on emporte) se découvre en se demandant « et si… ? » avant d'écrire le code.
+- **Pour aller plus loin :** affiche le chrono en rouge sous 1 minute ; ajoute une note en étoiles (3 étoiles sous 10 %, 2 sous 25 %) sur l'écran de résultat ; ou ajoute un bouton « Rejouer » qui relance directement la mission.
