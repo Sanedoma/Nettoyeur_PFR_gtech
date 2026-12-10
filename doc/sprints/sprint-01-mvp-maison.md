@@ -43,8 +43,8 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 |---|---|---|---|---|---|
 | T006 | Outils et ceinture | Outils ramassables, ceinture de 4 emplacements, poids → vitesse, nettoyage filtré par l'outil, outil souillé = preuve (+ teinte). Les outils sont posés **au spawn** | gameplay-cpp, editeur-contenu | T005 ✅ | ✅ Validé (2026-12-09) |
 | T007 | Mission MVP et menus | `UMissionDataAsset` + `UMissionSubsystem` (phases : Nettoyage avec chrono → Ronde → Résultat) ; menu principal (niveau + widget) ; tableau des objectifs ; bouton S'échapper ; écran de résultat (succès / échec) ; retour au menu ; retrait du faux « Mission terminée » Blueprint | gameplay-cpp, editeur-contenu | T006 | ✅ Validé (2026-12-10) |
-| T008 | Évacuer dehors | Volume « Dehors » derrière les portes et fenêtres : une preuve portable qui y entre devient **traitée** (emplacement HorsZone, ne compte plus) puis disparaît. Règle par type : le corps et ses parties sont refusés hors housse. Comptage pour le résultat | gameplay-cpp, editeur-contenu | T007 | En cours |
-| T009 | Corps et housse | Corps proxy lourd (traîné avec R) ; états du corps en données (poignardé, décapité, démembré, cloué…) ; parties éparpillées saisissables (= preuves) ; sang qui coule sans housse (`CreerPreuve`, origine Joueur) ; housse unique : y mettre le corps et les parties, la fermer, la traîner dehors ; décrocher un corps cloué avec le pied-de-biche | gameplay-cpp, editeur-contenu | T008 | À faire |
+| T008 | Évacuer dehors | Volume « Dehors » derrière les portes et fenêtres : une preuve portable qui y entre devient **traitée** (emplacement HorsZone, ne compte plus) puis disparaît. Règle par type : le corps et ses parties sont refusés hors housse. Comptage pour le résultat | gameplay-cpp, editeur-contenu | T007 | ✅ Validé (2026-12-10) |
+| T009 | Corps et housse | Corps proxy lourd (traîné avec R) ; états du corps en données (poignardé, décapité, démembré, cloué…) ; parties éparpillées saisissables (= preuves) ; sang qui coule sans housse (`CreerPreuve`, origine Joueur) ; housse unique : y mettre le corps et les parties, la fermer, la traîner dehors ; décrocher un corps cloué avec le pied-de-biche | gameplay-cpp, editeur-contenu | T008 | En cours |
 | T010 | Ronde de police | Policiers (pion simple) qui suivent un chemin de points entre les pièces ; regard par rayons (cône) ; preuve visible vue = **vue par la police** (compte dans le résultat) ; joueur vu = échec ; démarrage à la fin du chrono ; fin de ronde = fin de mission ; ronde simulée si le joueur s'échappe | gameplay-cpp, editeur-contenu | T007, T009 | À faire |
 | T011 | La maison (greybox) | Niveau `L_Maison` : intérieur de quelques pièces en formes grises, portes et fenêtres avec volumes Dehors, zone de spawn (outils, tableau, bouton), chemin de ronde, preuves de crime placées (taches, empreintes, arme, objets déplacés, corps et parties) ; réglage du chrono | editeur-contenu (+ A003 si livrée) | T010 | À faire |
 | T012 | Exécutable du sprint | Réglages de packaging (carte par défaut = menu, cartes à inclure), build Windows, test de bout en bout, tag `sprint-01` | editeur-contenu, qa | T011 | À faire |
@@ -54,11 +54,16 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 ## Suivi
 | Date | Événement |
 |---|---|
+| 2026-12-10 | T008 validée (QA du premier coup, lancers réels). T009 démarrée. |
 | 2026-12-10 | T007 validée (QA du premier coup ; règle D026 « on emporte ce qu'on porte »). T008 démarrée. |
 | 2026-12-09 | T006 validée (après 3 re-vérifications QA). T007 démarrée. |
 | 2026-12-09 | Sprint ouvert : passage au MVP « maison » (D023, D024). T002b et T005 validées. T006 compilée (`c1cb991`) ; reste à créer les assets, QA, validation. |
 
 ## Journal du sprint
+### 2026-12-10 (suite)
+- T008 : zone Dehors, refus du corps hors housse, bilan Évacuées / Emportées. Compilée du premier coup (éditeur fermé d'avance par le développeur). QA validée du premier coup avec de vrais lancers ; 3 remarques de doc corrigées. **Validée.** Fil pédagogique rempli.
+- T009 démarrée (règles du corps et de la housse : D029).
+
 ### 2026-12-10
 - T007 : code (mission, chrono, ronde simulée, résultat, menu) compilé du premier coup ; assets par editeur-contenu ; Concepteurs des 4 widgets et retrait du faux « Mission terminée » par le développeur (G2 réécrit plus clairement à sa demande : ancres, couleurs, positions). QA validée du premier coup. **Validée.** Fil pédagogique rempli.
 - Question de règle tranchée (D026) : le joueur qui s'échappe emporte ce qu'il porte.

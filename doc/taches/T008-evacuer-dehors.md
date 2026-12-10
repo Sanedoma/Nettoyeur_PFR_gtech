@@ -1,6 +1,6 @@
 # T008 — Évacuer dehors
 
-**Statut :** Validé QA — en attente du développeur (qa, 2026-12-10 ; rapport dans `doc/agents/qa.md`, geste G1 et procédure de validation à faire)
+**Statut :** ✅ Validé par le développeur (2026-12-10), après QA (validé du premier coup, 2026-12-10). Merge dans l'ordre D011.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T008-evacuer-dehors`, depuis `tache/T007-mission-menus` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -209,4 +209,9 @@ Détail clic par clic dans `doc/agents/editeur-contenu.md` (entrée T008). En br
 **Non-régression** : nettoyage d'une tache, F / G / 1–4 / molette, Grab, Pull, lancer visé (D019), bouton S'échapper, fin du chrono, retour au menu. Aucun Warning / Error de `LogPreuves`, `LogMission`, `LogOutils` hors tests d'erreur volontaires.
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** une zone marquée « DEHORS ». On y lance le couteau : il disparaît et le risque baisse. On peut aussi y poser l'éponge sale avec G : elle sort de la ceinture et disparaît. En revanche, si on y jette un morceau de corps, il reste là et un message dit « Il faut le mettre dans la housse ». À la fin, le bilan sépare ce qui a été évacué, ce qu'on a emporté et ce qui est resté dans la maison.
+- **L'idée en mots simples :** la zone Dehors, c'est comme la poubelle de la classe : ce qu'on y jette n'est plus sur la table. Mais le jeu se souvient qu'il y a eu quelque chose (la gravité reste dans le total), sinon jeter un objet ferait paraître les autres plus graves. Et certaines choses ne se jettent pas en vrac : il faut d'abord un sac.
+- **Ce qu'on apprend :** volume déclencheur (`UBoxComponent`, profil Trigger) et événements de recouvrement (overlap) ; différer un appel (`SetTimerForNextTick`) ; une minuterie qui ne tourne que quand elle sert ; cacher un acteur au lieu de le détruire (pour garder ses données) ; une règle écrite à un seul endroit (`EstPorteParJoueur`) et réutilisée par trois systèmes ; une option dans les données (`bEvacuableSeul`) plutôt qu'un cas spécial dans le code ; `TActorIterator`, `Text Render`, dupliquer un Blueprint ou en créer un enfant. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) option `bEvacuableSeul` dans le type de preuve ; 2) emplacement HorsZone = contribution 0, total inchangé, non vue par la police ; 3) `AZoneDehors` : noter l'entrée, examiner juste après, surveiller les objets tenus ; 4) cacher l'acteur et le retirer de la ceinture ; 5) lignes Évacuées et Emportées dans le bilan ; 6) assets de test et zone dans le niveau. Détail : journaux `gameplay-cpp.md`, `editeur-contenu.md`, entrée T008.
+- **Pièges rencontrés :** quand on pose un outil, il entre dans la zone *au milieu* de la fonction qui le pose : le cacher tout de suite le faisait tomber sans fin → on attend que la fonction finisse ; un objet relâché alors qu'il est déjà dans la zone ne déclenche pas de nouvelle « entrée » → il faut le surveiller tant qu'on le tient ; une preuve détruite disparaissait du bilan → on la cache. « Une image plus tard » n'est pas tout à fait vrai : la doc a dû être corrigée, il faut vérifier ce qu'on affirme.
+- **Pour aller plus loin :** fais jouer un petit bruit et un nuage de poussière quand un objet est évacué ; ou ajoute un compteur « évacuées » sur le tableau des objectifs.
