@@ -1,6 +1,6 @@
 # T008 — Évacuer dehors
 
-**Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-10) — éditeur à fermer, puis `Build.bat`, puis `editeur-contenu` (procédure ci-dessous), puis `qa`
+**Statut :** Prêt pour QA (editeur-contenu, 2026-12-10) — E1 à E6 faits ; un seul contrôle visuel du développeur (G1), qui n'empêche pas la QA
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T008-evacuer-dehors`, depuis `tache/T007-mission-menus` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -165,6 +165,25 @@ Le bilan est un **seul** texte (`TexteDetails`) qui gagne 2 lignes : **aucun ges
 2. S'il **n'y a pas** de flèche jaune « Réinitialiser » à droite du champ : rien à faire, le nouveau texte du C++ (9 lignes, avec *Preuves emportées avec toi* et *Preuves évacuées dehors*) est déjà utilisé.
 3. S'il y a une flèche jaune (texte surchargé en T007) : cliquer la flèche → le texte du C++ revient → **Compiler** → **Enregistrer**.
 4. Contrôle visuel en PIE (développeur) : `Nettoyeur.Mission.Echapper` → les 9 lignes tiennent à l'écran (police 26). Si ce n'est pas le cas en 1080p : dans le Concepteur, `TexteDetails` → *Police* → *Taille* = **22**.
+
+## Réalisation editeur-contenu (2026-12-10)
+Détail clic par clic dans `doc/agents/editeur-contenu.md` (entrée T008). En bref :
+- **Assets** (`Content/Nettoyeur/Preuves/`) : `Types/DA_TypePreuve_Arme` (ObjetDeplace, 6, Directe, évacuable seul), `Types/DA_TypePreuve_PartieCorps_Test` (Corps, 4, Directe, **Evacuable Seul décoché**), `BP_Preuve_Couteau` (copie de la caisse : `SM_Cube` échelle 0,30 × 0,06 × 0,03, 0,5 kg, PhysicsActor, Generate Overlap Events ✓, CCD ✓, Grab + Launch, `Evidence` → Arme), `BP_Preuve_PartieCorps_Test` (sphère moteur échelle 0,25, 3 kg, mêmes réglages, `Evidence` → PartieCorps_Test).
+- **Niveau `Lvl_FirstPerson`** (positions en cm ; le joueur apparaît en (0 ; 0 ; 302), sur une plate-forme dont le dessus est à z = 210, le sol de l'arène à z = 0) :
+  - `ZoneDehors_Test` en **(620 ; −380 ; 150)**, Box Extent (100 ; 150 ; 150) par défaut : au pied de la plate-forme, devant-gauche du joueur, **7,3 m** du spawn, ≈ 2,5 m du bord de la plate-forme ;
+  - `Marquage_Dehors` : cube moteur en (620 ; −380 ; 1), échelle (2 ; 3 ; 0,01), NoCollision, `MI_FirstPersonColorway` (orange) ;
+  - `Texte_Dehors` : Text Render « DEHORS » en (620 ; −380 ; 200), lacet 148,5° (face au spawn), orange (255, 140, 0), World Size 50, centré ;
+  - `Couteau_Test` en (150 ; −100 ; 215) et `PartieCorps_Test` en (150 ; 100 ; 235), sur la plate-forme, hors zone (ils reposent à z = 210 en PIE).
+- **E6** : `WBP_Resultat` → *Format Details* **non surchargé** (identique au C++) : rien à faire.
+- **Contrôle en PIE** (logs dans le journal) : total **21**, 100 % ; `Nettoyeur.TestEvacuer 3` (couteau) → évacué, **71,4 %**, total 21, `Emplacement=HorsZone … Evacuee=oui`, acteur caché ; `Nettoyeur.TestEvacuer 4` (partie) → refus + log ; `Nettoyeur.Mission.Echapper` → `ECHEC | 38.1 % | Vues = 3 | Restantes = 1 | Emportees = 0 | Evacuees = 1 | Traitees = 1`. Aucun Warning / Error du jeu.
+- **Écarts** : le couteau garde le `SM_Cube` du gabarit (pivot dans un coin bas) hérité de la caisse, pas le `Cube` moteur ; le marquage au sol est caché par le rebord de la plate-forme depuis le spawn (le texte, lui, se voit) — voir le journal §7.
+
+## Gestes du développeur
+**G1 — Contrôle visuel de l'écran de résultat** (l'outil de capture du MCP ne voit pas l'interface UMG).
+1. Ouvrir `Lvl_FirstPerson` → **Jouer**.
+2. Touche **`** (console) → `Nettoyeur.Mission.Echapper` → Entrée.
+3. L'écran de résultat doit montrer **9 lignes** entières, dont *Preuves emportées avec toi : 0* et *Preuves évacuées dehors : 0*.
+4. Si le bas du texte est coupé (écran 1080p) : arrêter le jeu → ouvrir `WBP_Resultat` → onglet **Concepteur** → cliquer `TexteDetails` dans la **Hiérarchie** → **Détails** → *Apparence → Police → Taille* = **22** → **Compiler** → **Enregistrer**, puis refaire 1–3.
 
 ## Procédure de test (pour `qa`)
 **Niveau de référence** (après E5) : 2 taches de sang (gravité 2, Directe), empreinte (gravité 7, UV seulement), couteau (gravité 6, Directe), partie de corps de test (gravité 4, Directe, refusée seule), 3 outils (serpillère et éponge souillables, gravité 3 une fois souillées ; chiffon jamais souillé).

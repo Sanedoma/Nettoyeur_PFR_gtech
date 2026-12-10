@@ -109,6 +109,8 @@
 - **Collision personnalisée (Custom : Query Only, Object Type, réponses par canal)** — visable sans bloquer le joueur ni la physique → [explication](agents/editeur-contenu.md#notion-collision-custom)
 - **Valeur héritée ou surchargée (flèche jaune « Réinitialiser à la valeur par défaut »)** — cascade C++ → Blueprint parent → enfant → instance ; surcharge d'instance → [explication](agents/editeur-contenu.md#notion-valeur-surchargee)
 - **Propagation d'un défaut de Blueprint aux enfants et aux instances** — changer un défaut recopie la valeur partout où elle n'est pas surchargée et marque ces fichiers modifiés → [explication](agents/editeur-contenu.md#notion-propagation-defaut)
+- **Dupliquer un Blueprint (copie indépendante) vs Blueprint enfant** — la copie ne suit plus l'original ; l'enfant hérite du parent → [explication](agents/editeur-contenu.md#notion-dupliquer-blueprint)
+- **Text Render (texte 3D placé dans le niveau)** — panneau de repère : Text, World Size, couleur, alignement ; lisible de face → [explication](agents/editeur-contenu.md#notion-text-render)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)

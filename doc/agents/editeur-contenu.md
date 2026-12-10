@@ -4,6 +4,185 @@
 
 ---
 
+## T008 — Évacuer dehors : types de preuve de test, Blueprints de test, zone Dehors dans le niveau (éditeur) — 2026-12-10
+
+**Objectif :** donner au code de T008 son contenu de test : deux types de preuve (arme, partie de corps refusée), deux objets saisissables qui portent une preuve, et une zone « Dehors » signalée dans `Lvl_FirstPerson`, atteignable d'un lancer depuis le point d'apparition.
+**Étape du GDD :** §5 (preuves, emplacements) ; décisions D024, D026, D027, D028.
+**Branche :** `tache/T008-evacuer-dehors` (non changée, **aucun commit**, consigne de l'orchestrateur). C++ compilé au commit `7eed06a`, éditeur ouvert.
+
+> Les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`). Chacune est retraduite en clics ci-dessous (procédure E1 à E6 de la fiche, qui fait foi) ; le §8 donne la correspondance « appel MCP → geste manuel ». **Tout a pu être fait proprement par script** : aucun graphe, aucun Concepteur à toucher. Il reste au développeur un seul contrôle **visuel** (fiche, G1).
+
+### 1. Fichiers créés / modifiés
+**Créés**
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_Arme.uasset` — type de preuve « Couteau » : famille **ObjetDeplace** (D028), gravité 6, Directe, évacuable seul.
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_PartieCorps_Test.uasset` — type « Partie de corps (test) » : famille Corps, gravité 4, Directe, **Evacuable Seul décoché**.
+- `Content/Nettoyeur/Preuves/BP_Preuve_Couteau.uasset` — copie de `BP_ObjetGrab_Test1` (cube 30 × 6 × 3 cm, 0,5 kg, Grab + Launch) avec un composant `Evidence` → `DA_TypePreuve_Arme`.
+- `Content/Nettoyeur/Preuves/BP_Preuve_PartieCorps_Test.uasset` — copie de `BP_Preuve_Couteau` : sphère de 25 cm, 3 kg, `Evidence` → `DA_TypePreuve_PartieCorps_Test`.
+- Cinq acteurs posés dans `Lvl_FirstPerson` ([One File Per Actor](#notion-ofpa)), dans `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/` :
+  - `0/FU/VGXIXAO18EE52PQLKA7UZO.uasset` — `ZoneDehors_Test` ;
+  - `2/DI/WYEW79VY7A35K8XOTBC2P9.uasset` — `Marquage_Dehors` ;
+  - `D/FF/PEUBKY9B9IKQYACTZ4K15W.uasset` — `Texte_Dehors` ;
+  - `C/12/VD7GHWKMU94ZI72XW1FVQI.uasset` — `Couteau_Test` ;
+  - `E/O0/OG4HQ1TLVYGUBMG60BHRP5.uasset` — `PartieCorps_Test`.
+
+**Modifiés :** aucun (`WBP_Resultat` vérifié, pas touché ; le `.umap` n'est pas modifié grâce à One File Per Actor).
+
+Tous les `.uasset` passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune (code de `gameplay-cpp`, voir son journal, entrée T008).
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- Niveau ouvert : `Lvl_FirstPerson`, aucun PIE en cours, `git status` propre.
+- La classe C++ `ZoneDehors` est chargée et `EvidenceTypeDataAsset` a bien la case *Evacuable Seul* (C++ compilé pris en compte).
+- Inventaire de `Content/Nettoyeur/Preuves/` : 4 types (`Sang`, `Empreinte`, `TracePas`, `OutilSouille`), `BP_ObjetGrab_Test1`, `BP_ObjetPull_Test`, `BP_PreuveNettoyable`, `BP_TacheSang`. **Aucun** type « arme » ni « partie de corps », aucune preuve portable : on crée.
+- Repérage du niveau (positions en cm) : le joueur apparaît en **(0, 0, 302)**, regard vers **+X**. Il est sur une **plate-forme** dont le dessus est à **z = 210** (le disque `SM_Cylinder`, rayon 3,5 m) prolongée par des blocs (`SM_Cube13`…) jusqu'à x = 500 ; au-delà, le **sol de l'arène est à z = 0**. Le tableau des objectifs (T007) est en x = 320, droit devant, et masque la direction +X pile ; la rampe `SM_Ramp11` occupe x 500 → 900, y −200 → 200.
+
+#### 4.1 Type de preuve « arme » (E1)
+Voir [Data Asset](gameplay-cpp.md#notion-data-asset).
+1. **Navigateur de contenu** → `Content/Nettoyeur/Preuves/Types/` → clic droit dans le vide → **Divers (Miscellaneous)** → **Data Asset** → classe **EvidenceTypeDataAsset** → **Sélectionner** → nommer `DA_TypePreuve_Arme`.
+2. Double-clic → **Détails** :
+   - *Famille* = **Objet déplacé** ;
+   - *Nom Affiche* = `Couteau` ; *Description* = `L'arme du crime.` ;
+   - *Gravite Par Defaut* = **6** ; *Visibilite* = **Directe** ;
+   - *Classe A Apparaitre* : vide ; *Outils Compatibles* : vide ;
+   - catégorie **Evacuation** → *Evacuable Seul* = **coché** (déjà la valeur par défaut).
+3. **Enregistrer** (Ctrl+S).
+
+#### 4.2 Type de preuve refusé (E2)
+1. Même dossier, même méthode → `DA_TypePreuve_PartieCorps_Test`.
+2. *Famille* = **Corps** ; *Nom Affiche* = `Partie de corps (test)` ; *Description* : vide ; *Gravite Par Defaut* = **4** ; *Visibilite* = **Directe** ; **Evacuation → *Evacuable Seul* = décoché**.
+3. **Enregistrer**.
+
+#### 4.3 Blueprint du couteau (E3)
+Voir [Dupliquer un Blueprint](#notion-dupliquer-blueprint).
+1. `Content/Nettoyeur/Preuves/` → clic droit sur `BP_ObjetGrab_Test1` → **Dupliquer (Duplicate)** → nommer `BP_Preuve_Couteau` → double-clic.
+2. Panneau **Composants** → cliquer le mesh racine **StaticMesh** → **Détails** :
+   - *Static Mesh* : **inchangé** = `SM_Cube` (`/Game/LevelPrototyping/Meshes/`, hérité de la caisse ; la fiche dit « Cube moteur » : c'est en fait le cube du gabarit, 1 m de côté, pivot **dans un coin bas**, voir §7) ;
+   - **Transformation → Échelle** = **(0,30 ; 0,06 ; 0,03)** (30 × 6 × 3 cm) ;
+   - **Physique** : *Simulate Physics* ✓ (déjà) ; cocher la case devant *Mass (kg)* puis **0,5** ;
+   - **Collision** : *Collision Presets* = **PhysicsActor** (déjà) ; **Generate Overlap Events** = ✓ (déjà coché sur la caisse, vérifié) ; ouvrir la flèche des options avancées de *Collision* → *Use CCD* = **✓** ([CCD](gameplay-cpp.md#notion-ccd)).
+3. Composant **InteractionProfile** → *Allowed Interactions* = **[Grab, Launch]** (hérité, vérifié).
+4. **+ Ajouter (Add)** → taper `Evidence` → **Evidence** → il s'ajoute sous le mesh. **Détails** → catégorie *Preuve* → *Type Preuve* = `DA_TypePreuve_Arme`.
+5. **Compiler** (aucun message) → **Enregistrer**.
+
+#### 4.4 Blueprint de la partie de corps (E4)
+1. Clic droit sur `BP_Preuve_Couteau` → **Dupliquer** → `BP_Preuve_PartieCorps_Test` → double-clic.
+2. Mesh racine : *Static Mesh* = `Sphere` (moteur, `/Engine/BasicShapes/Sphere` : cocher **Afficher le contenu du moteur** dans les réglages du sélecteur s'il n'apparaît pas) ; **Échelle** = **(0,25 ; 0,25 ; 0,25)** (25 cm de diamètre) ; *Mass (kg)* = **3**. Le reste est hérité de la copie (PhysicsActor, Generate Overlap Events ✓, Use CCD ✓, Grab + Launch).
+3. Composant **Evidence** (déjà là, copié) → *Type Preuve* = `DA_TypePreuve_PartieCorps_Test`.
+4. **Compiler** → **Enregistrer**.
+
+#### 4.5 Zone, marquage, texte et objets dans `Lvl_FirstPerson` (E5)
+**Choix de l'emplacement.** Droit devant (+X), le tableau des objectifs et la rampe gênent. J'ai pris la direction **avant-gauche** du joueur (−31° par rapport au regard de départ), au pied de la plate-forme, sur le sol de l'arène : centre de la zone en **(620 ; −380)**. Distance au point d'apparition : **7,3 m**, et **≈ 2,5 m** depuis le bord de la plate-forme : un lancer moyen y arrive. La boîte (x 520 → 720, y −530 → −230, z 0 → 300) ne touche aucun décor (le quart de cylindre `SM_QuarterCylinder6` s'arrête à x = 500, la rampe `SM_Ramp11` à y = −200). Son haut (z = 300) dépasse le niveau de la plate-forme (210) : un objet lancé à plat depuis la plate-forme entre par le côté. Le mot « DEHORS » se voit depuis le point d'apparition (capture de contrôle en PIE, à gauche de l'écran).
+
+1. **Placer des acteurs (Place Actors)** (bouton **+** de la barre d'outils → *Placer des acteurs*) → champ de recherche → `ZoneDehors` → glisser **Zone Dehors** dans le viewport.
+2. **Détails** → **Transformation** → *Emplacement* = **(620 ; −380 ; 150)**, *Rotation* = (0 ; 0 ; 0). Le bas de la boîte est au sol (150 − 150 = 0). Libellé : sélectionner l'acteur dans l'**Organiseur (Outliner)** → **F2** → `ZoneDehors_Test`.
+3. Composant **Boite** : *Box Extent* = **(100 ; 150 ; 150)** (valeur par défaut, non modifiée) ; *Collision Presets* affiche **Trigger** et *Generate Overlap Events* ✓ (réglés par le C++, non modifiés).
+4. Marquage au sol : **Placer des acteurs** → **Formes (Shapes)** → **Cube** → glisser dans le viewport. **Détails** :
+   - *Emplacement* = **(620 ; −380 ; 1)** ; *Échelle* = **(2 ; 3 ; 0,01)** : une plaque de 2 × 3 m et 1 cm d'épaisseur dont le dessus est à 1,5 cm du sol (pas de [Z-fighting](#notion-z-fighting)) ;
+   - *Collision Presets* = **NoCollision** ;
+   - *Matériaux* → élément 0 = `MI_FirstPersonColorway` (`Content/FirstPerson/`, l'orange du gabarit, *Base Color* = 1 ; 0,33 ; 0) ;
+   - libellé (F2) `Marquage_Dehors`.
+5. Texte : **Placer des acteurs** → rechercher `Text Render` → glisser **Text Render** dans le viewport ([notion](#notion-text-render)). **Détails** :
+   - *Emplacement* = **(620 ; −380 ; 200)** ; *Rotation* Z (lacet, *Yaw*) = **148,5°** : le texte fait face au point d'apparition (angle de la direction zone → joueur, `atan2(380 ; −620)`) ;
+   - composant *TextRender* → *Text* = `DEHORS` ; *Text Render Color* = **R 255, G 140, B 0, A 255** ; *World Size* = **50** ; *Horizontal Alignment* = **Center** ;
+   - libellé `Texte_Dehors`.
+6. Objets de test : depuis le **Navigateur de contenu**, glisser `BP_Preuve_Couteau` dans le viewport → *Emplacement* = **(150 ; −100 ; 215)**, libellé `Couteau_Test` ; glisser `BP_Preuve_PartieCorps_Test` → *Emplacement* = **(150 ; 100 ; 235)**, libellé `PartieCorps_Test`. Tous deux sur la plate-forme, 1,5 m devant le joueur, 2 m l'un de l'autre, loin de la zone. Contrôlé en PIE : ils tombent de quelques millimètres et **reposent à z = 210** (la sphère ne roule pas).
+7. **Fichier → Enregistrer tout (Save All, Ctrl+Maj+S)** : cinq nouveaux fichiers d'acteurs.
+
+#### 4.6 Écran de résultat (E6) — vérification seulement
+1. Ouvrir `WBP_Resultat` → **Class Defaults** → *Resultat | Textes* → **Format Details**.
+2. Constat : **pas de flèche jaune** (« Réinitialiser à la valeur par défaut ») ; la valeur est **identique** au texte du C++ (9 lignes, dont *Preuves emportées avec toi : {Emportees}* et *Preuves évacuées dehors : {Evacuees}*). Rien à faire, rien enregistré.
+3. Le contrôle visuel des 9 lignes à l'écran reste au développeur (fiche, G1) : l'outil de capture du MCP ne photographie que le rendu 3D du viewport, pas l'interface UMG.
+
+### 5. Compilation et tests
+- **Compilation C++** : aucune (faite par l'orchestrateur, commit `7eed06a`).
+- **Compilation des Blueprints** : `BP_Preuve_Couteau`, `BP_Preuve_PartieCorps_Test` → sans erreur ni avertissement.
+- **Test 1 — inventaire (PIE)** : Jouer → console → `Nettoyeur.ListePreuves`. Attendu : 5 preuves, total **21**, 100 %. Obtenu :
+  ```
+  LogPreuves: Score de detection : 100.0 % (5 preuve(s)) | Total maximal = 21.00 ...
+  LogPreuves:   [3] Couteau_Test (Couteau) TypePreuve=DA_TypePreuve_Arme Famille=ObjetDeplace Gravite=6.00 ... Emplacement=Scene Contribution=6.00/6.00 VuePolice=non Evacuee=non
+  LogPreuves:   [4] PartieCorps_Test (Partie de corps (test)) TypePreuve=DA_TypePreuve_PartieCorps_Test Famille=Corps Gravite=4.00 ... Emplacement=Scene Contribution=4.00/4.00 VuePolice=non Evacuee=non
+  ```
+  **Conforme.**
+- **Test 2 — évacuation par commande** : `Nettoyeur.TestEvacuer 3` (couteau) puis `Nettoyeur.TestEvacuer 4` (partie de corps) puis `Nettoyeur.ListePreuves HorsZone`. Obtenu :
+  ```
+  LogPreuves: Preuve evacuee dehors : Couteau_Test (Couteau), gravite 6.00 : ne compte plus dans le score, reste dans le total.
+  LogPreuves: Nettoyeur.TestEvacuer : Couteau_Test -> evacue
+  LogPreuves: Score de detection : 71.4 % (5 preuve(s)) | Total maximal = 21.00 ...
+  LogPreuves: Evacuation refusee : PartieCorps_Test (Partie de corps (test), type DA_TypePreuve_PartieCorps_Test) ne peut pas sortir seul (bEvacuableSeul = faux) : il faut la housse.
+  LogPreuves: Nettoyeur.TestEvacuer : PartieCorps_Test -> non evacue
+  LogPreuves:   [3] Couteau_Test (Couteau) ... Emplacement=HorsZone Contribution=0.00/6.00 VuePolice=non Evacuee=oui
+  ```
+  **Conforme** : 15 / 21 = 71,4 %, total inchangé, refus + log. Lecture seule de l'état en PIE : le couteau a `bHidden` = vrai (caché), la partie de corps reste visible.
+- **Test 3 — bilan** : `Nettoyeur.Mission.Echapper` puis `Nettoyeur.Mission.Etat`. Obtenu :
+  ```
+  LogMission: Ronde simulee : 3 preuve(s) vue(s) par la police.
+  LogMission:   Resultat : ECHEC | Raison = Echappe | Score final = 38.1 % (seuil 25.0 %) | Vues = 3 | Restantes = 1 | Emportees = 0 | Evacuees = 1 | Traitees = 1 | Traces du joueur = 0 | Temps utilise = 4.7 s
+  ```
+  Calcul : vues = 2 taches (2 + 2) + partie de corps (4) = 8 → 8 / 21 = **38,1 %** ; restante = empreinte (UV) ; évacuée = couteau ; Traitées = 0 nettoyée + 1 évacuée = 1. **Conforme.**
+- Aucun Warning ni Error du jeu dans `Saved/Logs/Nettoyeur.log` pendant ces sessions (seulement les avertissements de démarrage de l'éditeur, sans rapport).
+- **Non testés ici** (gestes à la souris, relèvent de la QA) : lancer réel du couteau dans la zone, lâcher en Grab dans la zone, outils dans la zone, caisse sans preuve.
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur). Fichiers en attente : voir §1 ; tous en LFS.
+
+### 7. Résultat et points ouverts
+- **Fait :** E1 à E6 en entier.
+- **Geste du développeur** : **G1** (fiche) — contrôle visuel de l'écran de résultat (9 lignes lisibles).
+- Écarts à la fiche, sans conséquence :
+  - le mesh du couteau est `SM_Cube` du gabarit *LevelPrototyping* (hérité de la caisse), pas le `Cube` du moteur. Son **pivot est dans un coin bas**, pas au centre : l'objet « tourne » autour d'un coin quand on règle sa rotation. Sans effet sur la saisie (le Physics Handle prend le point visé) ;
+  - *Description* de `DA_TypePreuve_PartieCorps_Test` laissée vide (non demandée).
+- **Visibilité du marquage au sol** : depuis le point d'apparition, la plaque orange est **cachée par le bord de la plate-forme** (elle est 2 m plus bas). On la voit en s'avançant au bord. Le texte « DEHORS » (à hauteur de la plate-forme) se voit, lui, dès l'apparition. Si le développeur veut voir la plaque de loin, il suffit de monter le texte ou d'ajouter un panneau vertical ; la vraie maison (T011) remplacera tout cela.
+- Question pour l'orchestrateur : aucune.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `AssetRegistry.get_assets_by_path("/Game/Nettoyeur/Preuves", recursive=True)` | Navigateur de contenu → parcourir `Content/Nettoyeur/Preuves/` |
+| `AssetTools.create_asset(name, path, EvidenceTypeDataAsset, DataAssetFactory(data_asset_class=EvidenceTypeDataAsset))` ×2 | Clic droit → Divers → Data Asset → EvidenceTypeDataAsset → Sélectionner → nom |
+| `da.set_editor_property("famille" / "nom_affiche" / "description" / "gravite_par_defaut" / "visibilite" / "evacuable_seul", …)` | Double-clic sur le Data Asset → Détails → champs |
+| `EditorAssetLibrary.duplicate_asset(source, destination)` | Clic droit sur le Blueprint → Dupliquer → nom |
+| `SubobjectDataSubsystem.k2_gather_subobject_data_for_blueprint` + `get_associated_object` | Ouvrir le Blueprint → panneau Composants → cliquer un composant |
+| `StaticMeshComponent.set_editor_property("static_mesh" / "relative_scale3d" / "generate_overlap_events")`, `set_collision_profile_name("PhysicsActor")` | Détails du composant → Static Mesh, Transformation → Échelle, Collision |
+| `body_instance` : `simulate_physics`, `override_mass` + `mass_in_kg_override`, `use_ccd` | Détails → Physique → Simulate Physics, case + valeur *Mass (kg)* ; Collision (avancé) → Use CCD |
+| `SubobjectDataSubsystem.add_new_subobject(AddNewSubobjectParams(new_class=EvidenceComponent))` | Panneau Composants → **+ Ajouter** → Evidence |
+| `EvidenceComponent.set_editor_property("type_preuve", DA_…)` | Détails → Preuve → Type Preuve |
+| `BlueprintEditorLibrary.compile_blueprint` + `EditorAssetLibrary.save_loaded_asset` | **Compiler** puis **Enregistrer** |
+| `EditorActorSubsystem.spawn_actor_from_class(ZoneDehors / StaticMeshActor / TextRenderActor / BP_…, position, rotation)` | Glisser depuis Placer des acteurs ou le Navigateur de contenu ; Détails → Transformation |
+| `set_actor_label(...)` | Organiseur → F2 → nom |
+| `static_mesh_component.set_static_mesh(Cube)`, `set_actor_scale3d`, `set_material(0, MI_FirstPersonColorway)` | (déjà fait en glissant *Formes → Cube*) ; Détails → Échelle ; Matériaux → élément 0 |
+| `text_render.set_editor_property("text" / "text_render_color" / "world_size" / "horizontal_alignment")` | Détails du Text Render → Text, Text Render Color, World Size, Horizontal Alignment |
+| `SystemLibrary.line_trace_single(...)` vers le bas, `get_actor_bounds` | Regarder la scène, cliquer les acteurs et lire leurs positions et tailles (ou touche **End** pour poser un acteur sur le sol) |
+| `get_default_object(WBP_Resultat_C).get_editor_property("format_details")` comparé au CDO C++ | WBP_Resultat → Class Defaults → Format Details : flèche jaune ou non |
+| `ue_save_all` | Fichier → Enregistrer tout |
+| `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()` | bouton **Jouer** / **Échap** |
+| `SystemLibrary.execute_console_command(monde_PIE, "Nettoyeur.…")` | en PIE, touche **`** → taper la commande → Entrée |
+| lecture `get_actor_location`, `bHidden` des acteurs en PIE (lecture seule) | en PIE, **F8** (éjecter) → cliquer l'acteur → Détails |
+
+### 9. Pièges pour le fil pédagogique
+- **Generate Overlap Events doit être coché des deux côtés** : la zone l'a (C++), mais un objet qui ne l'a pas **traverse la zone sans que rien ne se passe**, sans aucun message d'erreur ([notion](gameplay-cpp.md#notion-overlap)). C'est la première chose à vérifier si « le couteau ne disparaît pas ».
+- **Dupliquer ≠ créer un enfant** : la copie est indépendante ; corriger la caisse plus tard ne corrige pas le couteau ([notion](#notion-dupliquer-blueprint)).
+- **Le pivot n'est pas toujours au centre** : `SM_Cube` du gabarit a son pivot dans un coin bas, le `Cube` du moteur au centre. Avant de placer « au sol » un objet, regarder où est son pivot (ici le couteau à z = 215 repose à 210 ; la sphère, pivot au centre, doit être posée à sol + rayon).
+- **Une plaque au sol se cache derrière un rebord** : poser un repère au sol 2 m plus bas que le joueur le rend invisible depuis le haut ; un repère **vertical** (texte, panneau) se voit de loin.
+- **Un Text Render n'est lisible que d'un côté** : il faut le tourner vers le joueur (lacet calculé = direction zone → joueur), sinon le mot est illisible de dos.
+- **Vérifier une surcharge** : dans *Class Defaults*, la petite **flèche jaune** à droite d'un champ signale une valeur changée par rapport au parent C++. Pas de flèche = le Blueprint suit le C++, et tout changement du texte dans le code arrive tout seul.
+
+<a id="notion-dupliquer-blueprint"></a>
+> **Notion nouvelle — Dupliquer un Blueprint (copie) vs Blueprint enfant**
+> Clic droit → **Dupliquer** fait une **copie complète et indépendante** : composants, réglages et graphe sont recopiés, puis les deux vivent leur vie. Un **Blueprint enfant** (clic droit → *Créer une classe Blueprint enfant*) **hérite** au contraire de son parent : ce qu'on change dans le parent se répercute dans l'enfant, sauf les valeurs surchargées. On duplique quand on veut un point de départ et rien de plus (ici : un objet de test qui ressemble à la caisse) ; on fait un enfant quand plusieurs objets doivent partager un même réglage dans la durée (ex. les outils de T006). (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-text-render"></a>
+> **Notion nouvelle — Text Render (texte en 3D dans le niveau)**
+> Un acteur **Text Render** affiche un texte **dans le monde**, comme un objet : il a une position, une rotation, une taille (*World Size*, hauteur des lettres en cm), une couleur (*Text Render Color*) et un alignement. Contrairement à un widget UMG, il ne suit pas l'écran : on le voit de loin, plus petit, et il est fait pour être lu **de face** (de dos, il disparaît ou se lit à l'envers). Il ne bloque rien et sert de panneau de repère pendant le prototypage. (Ajoutée à `doc/notions.md`.)
+
+---
+
 ## T007 — Mission, menus et résultat : Widget Blueprints, menu, Data Asset, réglages, niveau (éditeur) — 2026-12-09
 
 **Objectif :** donner au code de T007 son contenu : le Data Asset de la mission « maison », les quatre Widget Blueprints (chrono, tableau, résultat, menu), le niveau du menu principal avec son Game Mode, la carte de démarrage du jeu, les réglages du personnage, et le tableau des objectifs, le bouton « S'échapper » et la configuration de mission posés au départ du joueur.
