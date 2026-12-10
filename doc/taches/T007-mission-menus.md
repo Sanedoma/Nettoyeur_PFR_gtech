@@ -200,18 +200,32 @@ Ces gestes ne se scriptent pas proprement (arbre du Concepteur, nœuds d'un grap
 5. Compiler (aucun message) → Enregistrer.
 
 **G2 — `WBP_Tableau`** (le contenu de l'écran du tableau, 1000 × 700 pixels)
-1. En haut à droite du Concepteur, liste **Remplir l'écran (Fill Screen)** → **Personnalisé (Custom)** → largeur **1000**, hauteur **700** (taille d'aperçu = *Draw Size* de l'écran du tableau).
-2. Palette → **Canvas Panel** → sur `[WBP_Tableau]`.
-3. Palette → **Border** → sur *Canvas Panel*. Détails → Emplacement → **Ancres** → **plein écran** (dernière case, en bas à droite) ; **Décalage gauche / haut / droite / bas (Offset Left/Top/Right/Bottom)** = 0 / 0 / 0 / 0. Apparence → **Couleur du pinceau (Brush Color)** → R = G = B = 0,03, A = 1 (gris très foncé, opaque). Contenu → **Remplissage (Padding)** = 40 (marge intérieure).
-4. Palette → **Vertical Box** → sur *Border*.
-5. Dans la *Vertical Box*, dans cet ordre, glisser quatre **Text** et les renommer :
-   | Ordre | Nom (F2) | Taille de police | Autres réglages |
-   |---|---|---|---|
-   | 1 | **`TexteNomMission`** | 48 | Emplacement → Remplissage → Bas = 20 |
-   | 2 | **`TexteBriefing`** | 24 | **Retour à la ligne automatique (Auto Wrap Text)** ✓ ; Remplissage bas = 20 |
-   | 3 | **`TexteObjectifs`** | 28 | Remplissage bas = 20 |
-   | 4 | **`TexteChrono`** | 36 | — |
-6. Compiler (aucun message) → Enregistrer.
+
+Principe : un **cadre** (*Border*) qui remplit tout l'écran du tableau, une **boîte verticale** dedans, et 4 textes empilés dans la boîte. **Seul le cadre se place** ; la boîte et les textes se rangent tout seuls (pas de position à saisir pour eux).
+
+1. **Taille d'aperçu.** Barre en haut à droite du Concepteur : la liste déroulante qui affiche **Remplir l'écran (Fill Screen)** → choisir **Personnalisé (Custom)** → deux champs apparaissent à côté : **1000** et **700**. (Ne change que l'aperçu, pas le jeu.)
+2. **Canvas Panel.** Palette → rechercher `Canvas Panel` → le glisser sur la ligne `[WBP_Tableau]` de la Hiérarchie.
+3. **Le cadre (Border).** Palette → `Border` → le glisser **sur *Canvas Panel*** dans la Hiérarchie. Le sélectionner, puis dans **Détails** :
+   - **Emplacement (Slot) → Ancres (Anchors)** : cliquer sur la liste → une grille de 16 petits schémas s'ouvre → cliquer **le dernier, en bas à droite** (le carré qui s'étire dans les deux sens = « plein écran »).
+   - Juste en dessous, les champs deviennent **Décalage gauche / haut / droite / bas (Offset Left / Top / Right / Bottom)** → mettre **0** dans les quatre. Le cadre couvre maintenant tout l'aperçu.
+   - **Apparence (Appearance) → Couleur du pinceau (Brush Color)** : cliquer sur le rectangle de couleur → la *pipette de couleur* s'ouvre → dans les champs **R, G, B** taper **0.03** chacun, **A** = **1** → **OK**. (Résultat : gris très foncé. La valeur exacte n'a pas d'importance, il faut juste un fond sombre pour lire du texte blanc.)
+   - **Contenu (Content) → Remplissage (Padding)** : taper **40** dans le champ principal (les 4 côtés se remplissent). C'est la marge entre le bord du tableau et le texte.
+4. **La boîte verticale.** Palette → `Vertical Box` → la glisser **sur *Border*** dans la Hiérarchie. Aucun réglage : elle prend tout l'intérieur du cadre.
+5. **Les 4 textes.** Palette → `Text` → glisser **sur *Vertical Box***, quatre fois. Dans la Hiérarchie ils apparaissent l'un sous l'autre (l'ordre de la Hiérarchie = l'ordre à l'écran, de haut en bas). Les renommer avec **F2**, du haut vers le bas, puis régler chacun :
+
+   | Ordre (haut → bas) | Nom (F2) | Apparence → Police → Taille | Emplacement → Remplissage (Padding) | Autre |
+   |---|---|---|---|---|
+   | 1 | **`TexteNomMission`** | 48 | déplier la flèche → **Bas (Bottom)** = 20, le reste 0 | — |
+   | 2 | **`TexteBriefing`** | 24 | Bas = 20 | **Retour à la ligne automatique (Auto Wrap Text)** ✓ (catégorie *Retour à la ligne (Wrapping)*) |
+   | 3 | **`TexteObjectifs`** | 28 | Bas = 20 | — |
+   | 4 | **`TexteChrono`** | 36 | rien | — |
+
+   - **Couleur des textes** : ne rien changer (blanc par défaut, lisible sur le fond sombre).
+   - **Position** : rien à saisir ; le « Remplissage bas = 20 » crée simplement un espace sous le texte.
+   - Le texte affiché dans l'aperçu (« Text Block ») n'a pas d'importance : le C++ le remplace en jeu.
+6. **Compiler** → le Journal de compilation ne doit plus rien signaler → **Enregistrer**.
+
+Si un des 4 textes est mal placé (par exemple à côté de la boîte au lieu de dedans) : dans la Hiérarchie, il doit être **décalé sous *Vertical Box*** ; sinon, le glisser sur *Vertical Box*.
 
 **G3 — `WBP_Resultat`** (l'écran de fin)
 1. Palette → **Canvas Panel** → sur `[WBP_Resultat]`.
