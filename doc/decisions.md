@@ -135,3 +135,12 @@
 - Outil propre jeté dehors : disparaît et sort de la ceinture, sans compter comme preuve. Message de refus via le message de la ceinture (`OnMessageInventaire`).
 - Le couteau de test est de la famille **ObjetDeplace** (pas de famille Arme) ; **Corps** est réservé au corps et à ses parties (T009).
 - **Reporté :** rendre les outils lançables (profil Grab/Launch) — aujourd'hui on les pose dehors avec G ; à revoir avec T011 si le jeu le demande.
+
+## D029 — Corps et housse : règles du MVP — 2026-12-10
+**Décision (orchestrateur, dans le cadre de D024) :**
+- **Corps** = proxy simple (formes de base, un seul corps physique, pas de ragdoll — GDD §8), traîné avec R (Pull), preuve famille Corps gravité 10, non évacuable seul. **État en données** (`DA_EtatCorps_*` : poignardé, décapité, démembré, cloué) : apparence du proxy, cloué, gravité supplémentaire. La crucifixion est représentée par « cloué ».
+- **Parties du corps** = acteurs saisissables et lançables, gravité 4, non évacuables seuls, **placées à la main** par le level design (l'état du corps ne les fait pas apparaître).
+- **Sang** : un corps ou une partie hors housse qu'on déplace crée une tache de sang (preuve créée par le joueur, nettoyable) tous les 150 cm, plafonnée ; comportement écrit une seule fois (composant).
+- **Housse unique** au spawn : E l'ouvre / la ferme ; ouverte, elle range un corps (non cloué) ou une partie relâché dedans (caché, emplacement Contenant, ne saigne plus) ; fermée et pleine, elle se traîne plus lentement ; fermée dans la zone Dehors, elle **évacue tout son contenu** ; ouverte, elle est refusée. Une housse pleine **dans la maison reste vue** par la police (pas de cachette au MVP). Une fois sortie, les restes ne peuvent plus sortir (règle du développeur).
+- **Corps cloué** : immobile, refusé par la housse ; se décroche avec un nouvel outil **pied-de-biche** (≈ 3 kg) en 3 appuis sur E.
+**Raison :** règles données par le développeur (D024) ; proxy simple conforme au GDD ; données réglables ; réutilisation de la zone Dehors et de `CreerPreuve`.
