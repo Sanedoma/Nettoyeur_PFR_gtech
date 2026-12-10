@@ -1,6 +1,6 @@
 # T009 — Corps et housse mortuaire
 
-**Statut :** Prêt pour QA (editeur-contenu, 2026-12-10) — après le contrôle visuel G1 du développeur (aucun geste bloquant)
+**Statut :** Validé QA — en attente du développeur (QA 2026-12-10 : voir `doc/agents/qa.md`, remarque R1 à trancher ; G1 et contrôles au clavier au développeur)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T009-corps-housse`, depuis `tache/T008-evacuer-dehors` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -123,23 +123,23 @@ Pour faire sortir le corps, il y a **une seule housse** : on y met le corps et l
 - La traînée de sang continue sous forme de decal (Version B). Ici, ce sont des taches discrètes.
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Les 4 états du corps se distinguent à l'œil : entier, sans tête, sans membres, cloué. *(editeur-contenu : visibilité des formes vérifiée par script ; contrôle à l'œil = G1)*
-- [ ] **Traîner le corps hors housse** (R) laisse des taches de sang régulières au sol. Ce sont des preuves créées par le joueur ; elles sont nettoyables ; elles sont comptées dans le total et le score, avec un calcul dans le rapport.
-- [ ] Une partie lancée ou portée laisse aussi des taches. Le plafond est respecté.
-- [ ] **Corps cloué** :
+- [x] Compilation sans erreur ni avertissement. *(QA : Build.bat 19:54, `Result: Succeeded`, aucun warning dans le journal UBT ; Source inchangé depuis `7112d68`)*
+- [x] Les 4 états du corps se distinguent à l'œil : entier, sans tête, sans membres, cloué. *(editeur-contenu : visibilité des formes vérifiée par script ; contrôle à l'œil = G1)* *(QA : en PIE, corps cloué : 8 formes visibles dont 2 clous ; clous cachés après décrochage. Contrôle à l'œil laissé au développeur, G1)*
+- [x] **Traîner le corps hors housse** (R) laisse des taches de sang régulières au sol. Ce sont des preuves créées par le joueur ; elles sont nettoyables ; elles sont comptées dans le total et le score, avec un calcul dans le rapport. *(QA : 374 cm traînés → 2 taches à 159 cm d'écart, au sol, `Origine=Joueur`, total 45 → 49, 100 %)*
+- [x] Une partie lancée ou portée laisse aussi des taches. Le plafond est respecté. *(QA : portée et lancée → taches ; plafond relu dans le code, non rejoué en jeu → développeur)*
+- [x] **Corps cloué** :
   - R affiche « Il est cloué au sol » et le corps ne bouge pas ;
   - le pied-de-biche, en 3 appuis sur E avec la barre visible, le décroche, puis il se traîne ;
   - sans pied-de-biche, le message s'affiche.
-- [ ] **Housse** :
+- [x] **Housse** :
   - E l'ouvre et la ferme, avec le bon prompt ;
   - un corps ou une partie relâché dedans quand elle est ouverte y est rangé : il disparaît, son emplacement passe à Contenant et il ne saigne plus ;
   - fermée, elle n'accepte plus rien et se traîne plus lentement si elle est pleine.
-- [ ] **Housse fermée jetée dans la zone Dehors** : tout le contenu est évacué, la housse disparaît et le score baisse de la bonne valeur. Une housse **ouverte** est refusée avec un message.
-- [ ] Après la sortie de la housse, une partie restée dans la maison est **refusée** par la zone Dehors.
-- [ ] **Fin de mission** : corps ou parties dans la maison, au sol ou dans la housse, sont vus ; ceux de la housse sortie sont évacués. Le bilan est juste.
-- [ ] Aucune régression : nettoyage, outils (poids avec le pied-de-biche), Grab, Pull, lancer, mission et zone Dehors. Le log ne contient aucun Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] **Housse fermée jetée dans la zone Dehors** : tout le contenu est évacué, la housse disparaît et le score baisse de la bonne valeur. Une housse **ouverte** est refusée avec un message. *(QA : vrai Pull par la rampe → évacuée, 76,3 % = 45/59 ; voir remarque R1 : refermée sur place, elle n'est pas réexaminée)*
+- [x] Après la sortie de la housse, une partie restée dans la maison est **refusée** par la zone Dehors.
+- [x] **Fin de mission** : corps ou parties dans la maison, au sol ou dans la housse, sont vus ; ceux de la housse sortie sont évacués. Le bilan est juste.
+- [x] Aucune régression : nettoyage, outils (poids avec le pied-de-biche), Grab, Pull, lancer, mission et zone Dehors. Le log ne contient aucun Warning ni Error du jeu.
+- [x] Journaux, notions et **Fil pédagogique** conformes. *(QA : conformes ; 1 correction mineure de doc pour `gameplay-cpp` ; Fil pédagogique à remplir à la validation)*
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.

@@ -4,6 +4,155 @@
 
 ---
 
+## QA T009 — Corps et housse mortuaire — 2026-12-10
+**Verdict :** ✅ **Validé QA**, avec **une remarque de gameplay (R1) à trancher avant le merge** et une correction de doc mineure pour `gameplay-cpp`. Le contrôle visuel G1 et les essais au clavier sont laissés au développeur. Branche `tache/T009-corps-housse`, HEAD `09b502d`, éditeur ouvert, MCP Unreal joignable.
+
+**Méthode.** 8 sessions de PIE (`editor_request_begin_play()` / `editor_request_end_play()`). Pendant le PIE, je n'ai utilisé que :
+- les commandes console `Nettoyeur.*` ;
+- la téléportation du pion et de quelques objets (`set_actor_location`) et la visée (`set_control_rotation`) ;
+- des appels directs aux fonctions de jeu :
+  - `InteractionComponent` : `Pull`, `RelacherPull`, `Grab`, `ReleaseGrab`, `EntrerModeLancer`, `AjusterPuissanceLancer`, `SignalerChangementCible` ;
+  - `ACorps::Decrocher`, `AHousse::Utiliser` ;
+  - `UInventaireComponent` : `Ramasser`, `SelectionnerEmplacement` ;
+  - `UComposantNettoyage::TenterNettoyage` ;
+- des lectures : positions, `hidden`, collision, physique, chevauchements, textes de `WBP_Interaction` et de `WBP_Ceinture`.
+
+Aucun delegate Python, aucun `set_editor_property`. État final : `get_dirty_content_packages` = [] et `get_dirty_map_packages` = [] ; `git status` ne montre que ce rapport et la fiche.
+
+**Limite de méthode (nouveau par rapport à T008).** L'injection d'entrées (`inject_input_vector_for_action`) n'a **aucun effet** dans cette session de l'éditeur (déplacement, F, E, 1 : rien). C'est probablement parce que la fenêtre du PIE n'a pas le focus. J'ai donc appelé directement les fonctions que les touches déclenchent. Conséquence : le **routage de E** dans `APersonnageNettoyeur::EntreeUtiliser` (Décrocher, puis Utiliser) et l'appui réel sur **R** ne sont pas prouvés au clavier. `Pull()` est bien la fonction appelée par R, et le refus passe par le vrai délégué. Les essais au clavier sont donc laissés au développeur (procédure, étapes 2 à 5).
+
+### Compilation
+- C++ : `Build.bat` à 19:54 (commit `7112d68`). Le journal UBT (`%LOCALAPPDATA%/UnrealBuildTool/Log.txt`) indique 4 unités compilées, `Result: Succeeded`, **aucune ligne warning / error**. Le dossier `Source/` n'a pas changé depuis (`git diff 7112d68..HEAD -- Source` est vide). Je n'ai pas recompilé (éditeur ouvert).
+- Blueprints : tous se chargent et tournent en PIE sans message.
+
+### Critères d'acceptation
+- [x] **Compilation** — voir ci-dessus.
+- [x] **4 états** — Relus en PIE :
+  - `Corps_Decapite` : état `DA_EtatCorps_Decapite` ;
+  - `Corps_Cloue` : 8 formes visibles, dont `ClouGauche` et `ClouDroit` ; après le décrochage, les clous sont cachés et la physique est rallumée.
+  
+  Je n'ai pas pu voir le rendu à l'œil : **G1 au développeur**.
+- [x] **Traîner le corps hors housse** (session 1) — `Pull` sur `Corps_Decapite`, puis 11 pas de pion vers −Y. Le corps passe de y 319 à y −55, soit **374 cm**. Le log affiche `Saignement : Corps_Decapite laisse une tache de sang (1 / 20)` puis `(2 / 20)`.
+  - Taches en (395 ; 184 ; 201,25) et (395,6 ; 25,2 ; 201,25) : **159 cm d'écart** (mesure toutes les 0,1 s, donc un peu plus que 150), posées au sol (plate-forme z 200 + 1 cm).
+  - `ListePreuves joueur` : 2 lignes `Origine=Joueur … Emplacement=Scene Contribution=2.00/2.00`.
+  - `Score` : **100 %, total 49** (calcul : 45 + 2 × 2).
+  - **Nettoyables** (session 6) : éponge en main, focus sur `BP_TacheSang_1`, prompt « E : Nettoyer (Éponge) », 4 × `TenterNettoyage` → tache neutralisée, éponge souillée à 1,00. Score **95,8 %** = 100 × (45 − 2 + 3) / 48. C'est le même chemin pour une tache créée (même classe `BP_TacheSang`, créée par `CreerPreuve`).
+- [x] **Partie portée ou lancée** — Deux cas observés :
+  - `Bras_Corps` **porté** (Grab) sur environ 3 m : 2 taches (session 2) ;
+  - `Tete_Corps` **portée**, puis **lancée** : 4 taches au total, dont une pendant le vol (session 5).
+
+  **Plafond** : je ne l'ai pas rejoué. Il aurait fallu modifier *Max Taches Creees* sur une instance, ce qui est interdit en PIE. J'ai relu le code : au plafond, `Arreter()` est appelé et un log est écrit ; si la limite vaut 0, rien ne démarre. → **Développeur, étape 6.**
+- [x] **Corps cloué** (session 2) :
+  - Viser `Corps_Cloue` : prompt `R (maintenir) : Tirer / Il faut un pied-de-biche`. La barre est **visible à 0** (voir remarque R3).
+  - `Pull()` : rien n'est tenu, le corps reste à (−420 ; 0 ; 211,5) et `WBP_Ceinture.TexteMessage` = « **Il est cloué au sol** ». Cela passe par le vrai délégué `OnPullRefuse`.
+  - `Decrocher` sans outil : message « **Il faut un pied-de-biche** », log `il faut le pied-de-biche en main`, progression 0 %.
+  - Pied-de-biche ramassé et en main : prompt « **E : Décrocher (Pied-de-biche)** », barre visible à 0. Trois appuis donnent une barre à **0,34**, puis **0,68**, puis la ligne et la barre disparaissent ; les clous sont cachés et `IsSimulatingPhysics` = vrai.
+  - **R aussitôt** : le corps est tenu. Vitesse **492 cm/s** = 600 × (1 − 0,3 × 3/5), avec le pied-de-biche (3 kg) en ceinture.
+  - Traîné ensuite, il saigne : 1 tache.
+- [x] **Housse** :
+  - **E** (`Utiliser` + `SignalerChangementCible`, comme dans `EntreeUtiliser`) : le prompt passe de « E : Ouvrir la housse » à « E : Fermer la housse », puis revient ; la bande de fermeture se cache puis réapparaît.
+  - **Partie relâchée dedans** : `Bras_Corps` tenu dans la boîte verte (chevauchement vrai, rien ne se passe), puis `ReleaseGrab` → `Housse : Bras_Corps range (1 objet(s) dedans)`. Il est caché, sans collision, attaché à la housse, à l'emplacement `Contenant`, et ne saigne plus. Le score ne change pas (100 %, total 51).
+  - **Partie lancée dedans** : `Tete_Corps` lancée en mode lancer, à faible puissance → rangée.
+  - **Corps relâché dedans** : vrai Pull de `Corps_Decapite` jusqu'au-dessus de la housse, puis `RelacherPull` → `Corps_Decapite range`, caché, attaché.
+  - **Fermée** : `TestRanger Bras_Corps` → `Housse … fermee : Bras_Corps n'est pas range`. Le cas « lancer puis E très vite » est détaillé dans les cas limites.
+  - **Vitesse** : housse fermée et pleine tenue → **360 cm/s** ; relâchée → 600 ; le facteur vaut 0,60 dans `Nettoyeur.Housse`.
+- [x] **Housse fermée dans la zone Dehors : vrai Pull par le chemin de la fiche** (session 5) :
+  - Le trajet : plate-forme vers +X à y 150, descente de **`SM_Ramp11`** (la housse suit la pente : tangage jusqu'à −11°, z 222 → 9), rotation progressive de 15° par pas, puis −Y et −X jusqu'à la boîte.
+  - **Tenue** dans la zone, chevauchement vrai : rien ne se passe. **Relâchée** :
+    - `Preuve evacuee dehors (dans la housse) : Corps_Decapite (Corps), gravite 10.00`, puis `… Tete_Corps …, gravite 4.00` et `Housse evacuee dehors : Housse, 2 preuve(s)` ;
+    - la housse est cachée et sans collision ; `ListePreuves HorsZone` compte 2 lignes.
+  - **Score : 76,3 %** = 100 × (59 − 14) / 59. Total **59** inchangé (45 + 7 taches créées pendant les essais).
+  - Avec les valeurs de la fiche (Q6, par console, session 7) : 3 objets rangés ; fin de chrono, sans évacuation → 84,4 % (voir plus bas). Le chiffre de 60,0 % avait déjà été obtenu par `editeur-contenu`.
+  - **Housse ouverte** (session 6) : téléportée dans la zone → message « **Ferme la housse d'abord** », log `Evacuation refusee : la housse Housse est ouverte`. Elle reste visible.
+  - **Housse vide et fermée** (Q5b) : `TestEvacuer Housse`, puis housse téléportée dans la zone → « **La housse est vide** », log `Evacuation refusee : la housse Housse est vide`. Elle reste visible ; 100 %, total 45.
+- [x] **Partie restée dans la maison après la sortie** — Après l'évacuation de la housse : `TestEvacuer Bras_Corps` → `Evacuation refusee : Bras_Corps (…) ne peut pas sortir seul (bEvacuableSeul = faux) : il faut la housse`, message « Il faut le mettre dans la housse », `non evacue`.
+- [x] **Fin de mission** :
+  - **Housse sortie** (session 5), `FinChrono` → `ECHEC | 64.4 % | Vues = 12 | Restantes = 1 | Emportees = 0 | Evacuees = 2 | Traitees = 2 | Traces du joueur = 7`.
+    - Calcul : vues = 2 taches du crime (4) + couteau (6) + corps cloué (10) + bras (4) + 7 taches créées (14) = 38 ; 38 / 59 = **64,4 %**.
+    - Évacuées : corps et tête. Restante : l'empreinte (UV).
+  - **Q9, housse pleine laissée dans la maison** (3 objets) : `ECHEC | 84.4 % | Vues = 7 | Evacuees = 0`. Calcul : (4 + 6 + 10 + 18) / 45 = **84,4 %**, comme dans la fiche. Les objets à l'emplacement `Contenant` sont bien vus.
+  - **Q10, s'échapper en traînant la housse** (3 objets, 1 tache créée en plus) : `ECHEC | 46.8 % | Vues = 5 | Emportees = 3 | Evacuees = 0`. Calcul : (4 + 6 + 10 + 2) / 47 = **46,8 %** (44,4 % sans la tache en plus). Le contenu est bien **emporté**.
+  - **Q11, fin pendant un Pull du corps** : `Duree 2` → le corps est relâché (`IsHoldingObject` faux) et **vu** : `Vues = 6`, 33 / 48 = **68,8 %**.
+    - Les 33 points : tache 2 (2), les deux corps (20), tête et bras (8), éponge souillée en main (3).
+    - L'éponge est vue parce que c'est une fin de chrono, pas une fuite.
+- [x] **Non-régression** — voir plus bas.
+- [x] **Doc** — conforme ; une correction mineure (voir plus bas).
+
+### Non-régression
+- **Nettoyage** : éponge, 4 essuyages → tache neutralisée ; souillure de 0,25 par essuyage jusqu'à 1,00 (identique à T006–T008).
+- **Outils et ceinture** : ramasser, sélectionner ; poids du pied-de-biche (492 cm/s, ci-dessus) ; éponge seule pendant un Pull de la caisse de test : **589,2 cm/s** = 600 × (1 − 0,3 × 0,3/5), donc facteur 1 pour un objet tenu qui n'est pas la housse.
+- **Grab, lancer, Pull** : Grab et lancer de la tête ; Pull de `BP_ObjetPull_Test` puis relâché ; Pull du corps et de la housse.
+- **Zone Dehors T008** : `Couteau_Test` téléporté dans la boîte (non tenu) → `Preuve evacuee dehors : Couteau_Test (Couteau), gravite 6.00`, caché. Les 7 taches créées pendant mes essais n'ont jamais été « évacuées », même la housse passée dans la zone. Le filtre « transportables » fonctionne.
+- **Mission** : `Echapper`, `FinChrono`, `Duree` ; l'écran de résultat s'affiche (curseur affiché, capture souris coupée).
+- **Log** (20:53 → 21:10, heure locale) : **aucun Warning ni Error** de `LogCorps`, `LogPreuves`, `LogMission`, `LogOutils`, `LogBlueprint`. Les seuls messages sont du moteur au démarrage (`LogStreaming`, `LogAutomationTest`, avant mes sessions) et mes propres essais Python.
+
+### Cas limites testés
+- **Lancer une partie dans la housse puis E très vite** : `ReleaseGrab` puis `Utiliser` dans le même appel → `Housse … fermee : Bras_Corps n'est pas range`. La partie reste posée sur la housse, et l'état est cohérent (housse fermée, 1 objet). **Rouvrir** → `ExaminerObjetsPresents` → `Bras_Corps range (2 objet(s) dedans)`.
+- **Corps dans la housse fermée** : refus par `TestRanger` (même fonction `RangerSiPossible` que le dépôt).
+- **Décrocher puis R aussitôt** : traîné (ci-dessus).
+- **Double rangement** : `Contains` et `EstCandidat` (« déjà attaché au propriétaire ») ; l'objet rangé n'a plus de collision. Aucun double log observé.
+- **Housse traînée sur des objets** : la housse est restée à plat ; son contenu suit (attaché).
+- **Physique en cas d'abus** : en me téléportant sans balayage sur un corps tenu, le corps a été éjecté loin. Il a laissé des taches tout le long de sa trajectoire : c'est le comportement prévu (« lancé »). C'est un **artefact de ma méthode**, pas un défaut. De même, une rotation instantanée de 110° pendant un Pull a poussé le joueur hors de la plate-forme : à vérifier à la souris (étape 7), mais très probablement dû au saut de rotation.
+
+### Relecture code (piste code)
+- **Correct** :
+  - **`UComposantDepot`** : code de T008 déplacé tel quel. On a toujours : événement, puis examen différé, puis minuterie seulement si un objet tenu est dans la boîte ; `EndPlay` propre ; pointeurs faibles. La zone garde ses règles. `EvacuationPermise` est maintenant vérifiée **au dépôt** et non plus avant la mise en attente : même résultat.
+  - **Saignement** : minuterie de 0,1 s sans Tick ; seuil de mouvement de 1 cm ; recherche du sol qui ignore les objets physiques ; remise à 0 de la distance (pas de taches empilées) ; arrêt au plafond, à `Arreter()` et quand `CreerPreuve` échoue ; inactif pendant la ronde et le résultat.
+  - **Housse** :
+    - `RangerSiPossible` vérifie la phase, le type, « déjà rangé », fermée, cloué et « porté » ;
+    - ordre : `CacherActeur`, puis attacher (KeepWorld, sans soudure), puis `Arreter`, puis `Contenant` ;
+    - `EvacuerContenu` ne prend que les preuves Active et non évacuées ;
+    - le facteur de vitesse passe par la ceinture à chaque changement de tenue.
+  - **Corps** : gravité de l'état ajoutée **avant** `Super::BeginPlay` (surcharge) ; le Data Asset n'est pas modifié en jeu ; la tolérance en float à 3 × 0,34 est expliquée ; avertissement si le corps est cloué sans outil réglé.
+  - **`EstPorteParJoueur`** : remonte la chaîne des parents, donc le contenu de la housse traînée est « porté ». Effet vérifié en Q10.
+  - Pas de Tick, pas de DrawDebug ; commandes sous `#if !UE_BUILD_SHIPPING` ; `UPROPERTY` avec `Category` et Clamp ; `Decrocher` ajouté **à la fin** de l'enum.
+- **Remarques** :
+  - **R1 (gameplay, `gameplay-cpp`) — à trancher avant le merge.** Une housse déjà **dans** la zone Dehors n'est **jamais réexaminée** :
+    - **Reproduction** (session 6) : housse ouverte jetée dans la zone → message « Ferme la housse d'abord » → on la remplit et on la **ferme sur place** (`Utiliser`) → rien. Elle reste visible, chevauchement vrai, aucun log.
+    - **Cause** : `UComposantDepot` ne réagit qu'à une **entrée** dans le volume. Si on la retraîne (R) et qu'on la relâche sans être sortie, elle n'est pas non plus dans `ObjetsTenus`, puisqu'elle n'est pas « entrée en étant tenue ».
+    - **Effet** : le joueur suit le message et rien ne se passe. Il doit ressortir la housse de la zone puis la remettre.
+    - **Piste de correction** : `AHousse::Fermer` pourrait demander aux zones qu'elle chevauche de l'examiner. Autre piste : la zone examine les housses présentes quand elle reçoit un « Utiliser ». C'est le même mécanisme que `ExaminerObjetsPresents` à l'ouverture. Ce cas n'est pas prévu dans les critères (le refus et le message sont bien là) : je ne bloque pas, mais je recommande de corriger.
+  - **R2** : `UComposantDepot::ExaminerObjet` met en attente **tout** objet tenu qui entre (même une caisse sans preuve), puis le propriétaire trie. Le coût est négligeable (minuterie de 0,2 s seulement pendant le maintien). Avant, la zone triait d'abord. Simple remarque.
+  - **R3 (cosmétique)** : sur un corps cloué **sans** pied-de-biche, la barre de progression est visible à 0 sous « Il faut un pied-de-biche ». C'est cohérent avec le nettoyage (la barre s'affiche même avec un mauvais outil). Rien à faire, sauf si le développeur préfère la cacher.
+  - **R4 (à observer en jeu)** : la housse est un objet physique de 5 kg qui **bloque le joueur**. En traînant le corps vers elle, le joueur la pousse s'il marche dessus. Le corps tiré peut aussi « monter » sur une petite caisse, parce que la cible du Pull suit le sol sous elle. On l'a rangé sans difficulté en arrivant par le côté. À juger à la souris (étape 4).
+
+### Relecture documentation
+- **`gameplay-cpp`** (T009) :
+  - toutes les sections de `CONVENTION.md` sont présentes, et le pourquoi est expliqué (proxy, soudure, `OnPullRefuse` contre une seconde liaison de R, candidates « transportables ») ;
+  - les 4 notions nouvelles sont dans `notions.md`, avec des ancres valides ;
+  - « Pièges / gestes clés » est présent.
+  
+  **À corriger (mineur, même remarque qu'en T008)** : §5 dit « Compilation : **pas faite** » et §7 « Code écrit, **à compiler** ». Or le code a été compilé (Build.bat, `7112d68`, `Result: Succeeded`, 0 warning). Mettre le résultat à jour.
+- **`editeur-contenu`** (T009) :
+  - gestes clic par clic C1–C8 et positions dans le niveau ;
+  - tableau de correspondance MCP → geste manuel (§8) ;
+  - écarts justifiés (rotation du pied-de-biche, matériau) ;
+  - 2 notions ajoutées, ancres valides.
+- **Fiche** :
+  - procédure Q0–Q11 exacte : 45, 49, 492, 360, 84,4 % retrouvés ; 44,4 % et 60,0 % confirmés par le calcul ;
+  - le chemin par la rampe fonctionne pour une housse traînée ;
+  - le *Fil pédagogique* se remplit à la validation (normal).
+- **Périmètre Git** (`b4bb797..HEAD`) : uniquement des chemins autorisés par la fiche :
+  - `Source/Nettoyeur/Corps/*`, `Mission/*`, `InteractionComponent.*`, `InteractionTypes.h`, `WidgetInteraction.*`, `PersonnageNettoyeur.*`, `Outils/InventaireComponent.cpp` ;
+  - `Content/Nettoyeur/Corps/*`, `Preuves/Types/*`, `Outils/*` ;
+  - 6 acteurs externes ajoutés et 1 retiré (`PartieCorps_Test`) dans `Lvl_FirstPerson` ;
+  - la doc.
+  
+  Tous les `.uasset` sont en LFS. Rien dans `Saved/`, `Intermediate/` ni `Binaries/`.
+
+### Procédure de validation pour le développeur
+1. **G1 (visuel)** : suivre la fiche, « Gestes du développeur ». À vérifier : le décapité sans tête, le cloué avec ses deux clous, la housse noire avec sa bande grise ; Démembré et Poignardé en changeant *Etat Corps*, puis **remettre `DA_EtatCorps_Decapite`** avant d'enregistrer.
+2. **Jouer**. Viser le corps derrière le point d'apparition (`Corps_Cloue`) et appuyer sur **R** : le message « Il est cloué au sol » apparaît au-dessus de la ceinture et le corps ne bouge pas. Appuyer sur **E** les mains vides : « Il faut un pied-de-biche ».
+3. Ramasser le **pied-de-biche** (barre grise à côté des outils) avec **F**, puis **1**. Revenir sur le corps : « E : Décrocher (Pied-de-biche) » et la barre. **E ×3** : la barre avance (34 %, 68 %), puis les clous disparaissent. **R** : il se traîne ; une tache de sang apparaît tous les 1,5 m environ.
+4. **Housse** (boîte noire au spawn) : la viser, **E** affiche « Fermer la housse », **E** à nouveau affiche « Ouvrir la housse ». L'ouvrir. Traîner `Corps_Decapite` (devant à droite, sur la plate-forme) jusqu'au-dessus de la housse, en arrivant par le côté, puis **relâcher R** : il disparaît. Saisir la tête (en bas, sur le sol de l'arène) ou le bras et les lancer dedans : ils disparaissent. **E** pour fermer, puis **R** sur la housse : la marche est nettement plus lente (`Nettoyeur.Inventaire` → 360 cm/s sans outil).
+5. **Sortie** : traîner la housse vers +X, descendre la rampe, tourner à gauche vers le mot **DEHORS** et relâcher dans la zone. La housse disparaît. `Nettoyeur.Score` : 100 × (total − 18) / total (60,0 % sans tache créée).
+6. **Plafond (Q2)** : dans le niveau (hors PIE), sélectionner `Tete_Corps`, puis Détails → Saignement → *Max Taches Creees* = 2. Jouer, porter la tête sur 5 m : 2 taches, puis le log `plafond atteint`. **Remettre 20** (ou Ctrl+Z) avant d'enregistrer.
+7. **Remarque R1** : housse **ouverte** traînée dans la zone → message « Ferme la housse d'abord » → **E** pour la fermer sur place → constater que rien ne se passe ; il faut la ressortir et la remettre. Décider avec l'orchestrateur : corriger maintenant (recommandé) ou plus tard. Pendant un Pull, tourner vite la souris pour vérifier que le corps ne pousse pas le joueur (voir les cas limites).
+8. **Non-régression rapide** : bouton S'échapper (**E**) → écran de résultat ; lancer le couteau dans la zone → il disparaît.
+9. Si tout est conforme : valider T009 ; demander à `gameplay-cpp` la correction de doc (§5 / §7) et, selon la décision, R1 ; l'orchestrateur remplit le Fil pédagogique.
+
+---
+
 ## QA T008 — Évacuer dehors — 2026-12-10
 **Verdict :** ✅ **Validé QA** (3 corrections de doc mineures pour `gameplay-cpp`, non bloquantes ; contrôles visuels laissés au développeur). Branche `tache/T008-evacuer-dehors`, HEAD `b9620c8`, éditeur ouvert, MCP Unreal joignable.
 
