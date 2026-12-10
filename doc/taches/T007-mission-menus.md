@@ -1,6 +1,6 @@
 # T007 — Mission MVP, menus et écran de résultat
 
-**Statut :** Prêt pour QA **après les gestes du développeur** (G1 à G4 : Concepteurs des quatre WBP ; K : retrait du faux « Mission terminée » ; G5 : contrôle rapide). C++ compilé (`f3c2ad3`) ; `editeur-contenu` a fait A à J (sauf Concepteurs), non commité.
+**Statut :** Validé QA — en attente du développeur (QA 2026-12-10, voir `doc/agents/qa.md` ; reste au développeur : Standalone M11, prompt M2, objet tenu M8, barre M12).
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T007-mission-menus`, depuis `tache/T006-outils-inventaire` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -82,17 +82,17 @@ Donner au jeu **un début et une fin** : on part du menu principal, on lance la 
 - Les options, la sauvegarde, le QG.
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] En jeu packagé ou en *Standalone*, le jeu démarre sur le menu principal. **Jouer** lance la mission, **Quitter** ferme le jeu.
-- [ ] Le chrono s'affiche et décompte. Le tableau des objectifs au spawn affiche la mission, les objectifs et le chrono.
-- [ ] **Fin du chrono** (ou `Nettoyeur.Mission.FinChrono`) → ronde simulée → écran de résultat avec des valeurs justes, calcul écrit dans le rapport QA.
-- [ ] **S'échapper** (E sur le bouton, prompt « E : S'échapper ») → même chemin, raison `Echappe`.
-- [ ] `Nettoyeur.Mission.Arreter` → **échec** (raison `Arrete`) quel que soit le score.
-- [ ] Succès si toutes les preuves visibles sont nettoyées. Échec si on part sans rien faire. Les preuves « UV seulement » ne comptent pas dans les preuves vues.
-- [ ] **Retour au menu** fonctionne. Relancer une mission repart à zéro (chrono, preuves, ceinture).
-- [ ] Le faux « Mission terminée » a disparu.
-- [ ] Nettoyage, outils, Grab, Pull et lancer inchangés. Le log ne contient aucun Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Compilation sans erreur ni avertissement. *(Build.bat `f3c2ad3` ; Blueprints compilés sans erreur, PIE « No blueprints needed recompiling »)*
+- [ ] En jeu packagé ou en *Standalone*, le jeu démarre sur le menu principal. **Jouer** lance la mission, **Quitter** ferme le jeu. *(QA : vérifié en PIE — menu, Jouer, Quitter ; `GameDefaultMap` = `L_MenuPrincipal`. **Standalone à faire par le développeur**, M11.)*
+- [x] Le chrono s'affiche et décompte. Le tableau des objectifs au spawn affiche la mission, les objectifs et le chrono.
+- [x] **Fin du chrono** (ou `Nettoyeur.Mission.FinChrono`) → ronde simulée → écran de résultat avec des valeurs justes, calcul écrit dans le rapport QA.
+- [x] **S'échapper** (E sur le bouton, prompt « E : S'échapper ») → même chemin, raison `Echappe`.
+- [x] `Nettoyeur.Mission.Arreter` → **échec** (raison `Arrete`) quel que soit le score.
+- [x] Succès si toutes les preuves visibles sont nettoyées. Échec si on part sans rien faire. Les preuves « UV seulement » ne comptent pas dans les preuves vues.
+- [x] **Retour au menu** fonctionne. Relancer une mission repart à zéro (chrono, preuves, ceinture).
+- [x] Le faux « Mission terminée » a disparu. *(aucune trace de `MissionTerminee` / `AfficherMissionTerminee` / `TexteObjectifMission` dans les assets ; contrôle visuel M12 au développeur)*
+- [x] Nettoyage, outils, Grab, Pull et lancer inchangés. Le log ne contient aucun Warning ni Error du jeu.
+- [x] Journaux, notions et **Fil pédagogique** conformes. *(Fil pédagogique rempli à la validation ; M6/M7 corrigés pour D026 par l'orchestrateur)*
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
@@ -275,8 +275,8 @@ Pré-requis : compilation OK, étapes A à J et K faites. Niveau réel (`Lvl_Fir
 - **M3 — S'échapper à la 1ʳᵉ seconde, sans rien faire** : E sur le bouton tout de suite → log `Bouton S'echapper utilise par ...`, `Le joueur s'echappe`, `Phase de mission : Ronde`, `Ronde simulee : 2 preuve(s) vue(s)`, `Phase de mission : Resultat`, ligne `Resultat : ECHEC | Raison = Echappe | Score final = 36.4 % (seuil 25.0 %) | Vues = 2 | Restantes = 1 | Traitees = 0 | Traces du joueur = 0 | Temps utilise = 1.x s`. Calcul : 100 × (2×1 + 2×1) / 11 = 36,4 %. Écran : « MISSION ÉCHOUÉE », « Tu t'es échappé avant la fin. », mêmes nombres, `Temps utilisé : 00:01` (ou 00:02). Jeu en pause (un objet qui tombait reste figé), curseur visible, ZQSD / souris / E sans effet. `Nettoyeur.ListePreuves` : les 2 taches `VuePolice=oui (1.00)`, l'empreinte `VuePolice=non`.
 - **M4 — Fin du chrono** (relancer) : `Nettoyeur.Mission.Duree 10` → HUD `00:10`, log `Chrono regle a 10 s.` ; attendre → même bilan que M3 mais `Raison = RondeTerminee`, texte « La police a terminé sa ronde. », temps ≈ durée réelle écoulée. Variante : `Nettoyeur.Mission.FinChrono` → idem immédiatement ; la 2ᵉ fois → Warning `pas de Nettoyage en cours` (attendu, test d'erreur).
 - **M5 — Arrestation** (relancer) : `Nettoyeur.Mission.Arreter` → `ECHEC | Raison = Arrete | Score final = 0.0 % | Vues = 0 | Restantes = 3 | Traitees = 0 | Traces = 0` (pas de ronde) ; écran « Tu as été arrêté par la police. » — **échec bien que le score soit 0 %**.
-- **M6 — Succès** (relancer) : ramasser la serpillière, essuyer chaque tache 2 fois (1 → 0,5 → 0, les deux neutralisées ; serpillière souillée 0,25 × 4 = 1,0). `Nettoyeur.Mission.Etat` → `Total = 14.00`. S'échapper → `SUCCES | Vues = 1 | Restantes = 1 | Traitees = 2 | Traces du joueur = 1`, score = 100 × 3×1 / 14 = **21,4 %** ≤ 25. Écran « MISSION RÉUSSIE ». (Avec l'éponge : 8 essuyages, souillure plafonnée à 1 → même résultat.) Les preuves « UV seulement » ne sont jamais comptées comme vues (empreinte toujours `VuePolice=non`).
-- **M7 — Seuil exact** (relancer) : serpillière, essuyer **une** tache 2 fois (serpillière à 0,5), s'échapper → vues = tache 2 (2×1) + serpillière (3×0,5) = 3,5 / 14 = **25,0 %** → **SUCCES** (≤ seuil).
+- **M6 — Succès** (relancer) : ramasser la serpillière, essuyer chaque tache 2 fois (1 → 0,5 → 0, les deux neutralisées ; serpillière souillée 0,25 × 4 = 1,0). `Nettoyeur.Mission.Etat` → `Total = 14.00`. `Nettoyeur.Mission.FinChrono` (le joueur reste : la serpillière en ceinture est vue) → `SUCCES | Vues = 1 | Restantes = 1 | Traitees = 2 | Traces du joueur = 1`, score = 100 × 3×1 / 14 = **21,4 %** ≤ 25. **Variante D026** : s'échapper au lieu de FinChrono → la serpillière est emportée → `Vues = 0 | Restantes = 2`, **0,0 %**. Écran « MISSION RÉUSSIE ». (Avec l'éponge : 8 essuyages, souillure plafonnée à 1 → même résultat.) Les preuves « UV seulement » ne sont jamais comptées comme vues (empreinte toujours `VuePolice=non`).
+- **M7 — Seuil exact** (relancer) : serpillière, essuyer **une** tache 2 fois (serpillière à 0,5), `Nettoyeur.Mission.FinChrono` → vues = tache 2 (2×1) + serpillière (3×0,5) = 3,5 / 14 = **25,0 %** → **SUCCES** (≤ seuil). Variante D026 (s'échapper avec la serpillière en ceinture) : 2 / 14 = **14,3 %**.
 - **M8 — Fin du chrono en portant un objet** : `Nettoyeur.Mission.Duree 5`, porter une caisse (clic droit maintenu), armer le lancer (clic gauche) et attendre → la caisse est **lâchée, pas lancée** (pas de vitesse vers l'avant), l'arc disparaît, l'écran de résultat s'affiche.
 - **M9 — Retour au menu et relance** : clic « Retour au menu » → `L_MenuPrincipal` : menu, curseur visible, aucune touche de jeu. **Jouer** → `Lvl_FirstPerson` : curseur caché, souris qui tourne la caméra, ZQSD, `Mission demarree`, HUD `08:00`, `Nettoyeur.Score` = taches intactes (intensité 1.00), `Nettoyeur.Inventaire` = `0/4`, `Nettoyeur.Mission.Etat` = Nettoyage. Double-clic rapide sur « Retour au menu » ou « Jouer » : un seul chargement.
 - **M10 — Menu seul** : PIE directement sur `L_MenuPrincipal` : pas de personnage, pas de HUD, aucun Warning. **Quitter** → la partie s'arrête (PIE) / le jeu se ferme (Standalone).
