@@ -4,6 +4,51 @@
 
 ---
 
+## QA T009 (re-vérification R1) — Corps et housse mortuaire — 2026-12-10
+**Verdict :** ✅ **Validé QA — verdict final.** R1 est corrigée et la doc est à jour. Il reste au développeur le contrôle G1 et les essais au clavier (procédure de l'entrée ci-dessous, étapes 1 à 8 ; l'étape 7 devient : fermer la housse sur place dans la zone → elle disparaît).
+
+### Compilation
+- `58770b9` ne modifie que `Source/Nettoyeur/Corps/Housse.cpp` (`git diff 108529b..58770b9 -- Source`). Ni `.h` ni `UPROPERTY` ne changent, donc Live Coding suffit.
+- Le log indique `Live coding succeeded` à 20:14:33 (heure du log). Aucun Warning ni Error du jeu depuis ; le seul avertissement est un raccourci Slate de l'éditeur.
+
+### Relecture du correctif
+- À la fin de `AHousse::Fermer()` : `GetOverlappingActors(Zones, AZoneDehors::StaticClass())`, puis `EvacuerSiPossible(this)` sur chaque zone, avec `break` dès que la housse est évacuée.
+- Les règles de la zone sont réutilisées sans être dupliquées : phase, porté par le joueur, collision, vide ou ouverte. Le cast est vérifié. Pas de Tick.
+- `Nettoyeur.Housse fermer` passe aussi par `Fermer()` : il déclenche donc le même réexamen.
+
+### Q5c (PIE, mêmes consignes que la première fois)
+- [x] **(a) pleine, fermée dans la zone.**
+  - Housse ouverte avec 3 objets, téléportée dans la zone → « Ferme la housse d'abord », elle reste.
+  - `Utiliser` (E) → dans le même appel : `fermee (3 objet(s))`, 3 × `Preuve evacuee dehors (dans la housse)`, `Housse evacuee dehors : Housse, 3 preuve(s)`. Housse cachée, sans collision.
+  - Score **60,0 %**, total 45.
+- [x] **(b) vide.** Ouverte dans la zone → refus « ouverte ». Fermée → message « **La housse est vide** », log `Evacuation refusee : la housse Housse est vide.` La housse reste visible.
+- [x] **(c) tenue.**
+  - Vrai Pull (le joueur recule et la housse le suit dans la zone), la housse reste ouverte et tenue. Fermée pendant qu'elle est tenue → log `Evacuation : Housse est porte par le joueur, il n'est pas evacue.`, elle reste visible.
+  - `RelacherPull` → les 3 preuves et la housse sont évacuées, et la housse est cachée. Score 60,0 %.
+- [x] **(d) hors zone.** Fermée sur la plate-forme → uniquement `Housse Housse fermee (0 objet(s) dedans).`
+
+### Non-régression
+- `Couteau_Test` posé dans la zone (non tenu) → `Preuve evacuee dehors : Couteau_Test (Couteau), gravite 6.00`, couteau caché.
+- Fin de PIE : aucun paquet modifié (dirty). Pour le reste, pas de changement par rapport à l'entrée précédente (aucun autre fichier source modifié).
+
+### Relecture documentation
+- [x] Journal `gameplay-cpp` :
+  - §5 : compilation par Build.bat sur `7112d68`, Succeeded, 0 warning ; correctif à compiler par Live Coding ;
+  - §7 : « compilé » ;
+  - nouvelle §2.10 : problème, code, pourquoi, alternative écartée, renvoi vers la notion de chevauchement.
+- [x] Fiche : test Q5c ajouté.
+
+### Remarque restante (hors critères, non bloquante)
+Ce cas est déduit du code et je ne l'ai pas rejoué :
+1. une housse **ouverte et pleine** est posée dans la zone, puis refusée ;
+2. le joueur la **reprend** (R) sans la sortir ;
+3. il la ferme **pendant qu'il la tient** (refus « porté ») ;
+4. il la relâche sur place.
+
+Résultat : rien ne se passe, parce que la housse n'est pas « entrée en étant tenue ». Il suffit de la rouvrir puis de la refermer sans la tenir, ou de la sortir puis de la remettre. C'est un cas rare et la limite vient du mécanisme de dépôt de T008 : à noter, pas à corriger maintenant.
+
+---
+
 ## QA T009 — Corps et housse mortuaire — 2026-12-10
 **Verdict :** ✅ **Validé QA**, avec **une remarque de gameplay (R1) à trancher avant le merge** et une correction de doc mineure pour `gameplay-cpp`. Le contrôle visuel G1 et les essais au clavier sont laissés au développeur. Branche `tache/T009-corps-housse`, HEAD `09b502d`, éditeur ouvert, MCP Unreal joignable.
 

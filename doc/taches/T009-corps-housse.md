@@ -1,6 +1,6 @@
 # T009 — Corps et housse mortuaire
 
-**Statut :** Validé QA — en attente du développeur (QA 2026-12-10 : voir `doc/agents/qa.md`, remarque R1 à trancher ; G1 et contrôles au clavier au développeur)
+**Statut :** Validé QA — en attente du développeur (QA 2026-12-10 : voir `doc/agents/qa.md` ; R1 corrigée (`58770b9`) et revérifiée (Q5c a–d) ; G1 et contrôles au clavier au développeur)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T009-corps-housse`, depuis `tache/T008-evacuer-dehors` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -135,7 +135,7 @@ Pour faire sortir le corps, il y a **une seule housse** : on y met le corps et l
   - E l'ouvre et la ferme, avec le bon prompt ;
   - un corps ou une partie relâché dedans quand elle est ouverte y est rangé : il disparaît, son emplacement passe à Contenant et il ne saigne plus ;
   - fermée, elle n'accepte plus rien et se traîne plus lentement si elle est pleine.
-- [x] **Housse fermée jetée dans la zone Dehors** : tout le contenu est évacué, la housse disparaît et le score baisse de la bonne valeur. Une housse **ouverte** est refusée avec un message. *(QA : vrai Pull par la rampe → évacuée, 76,3 % = 45/59 ; voir remarque R1 : refermée sur place, elle n'est pas réexaminée)*
+- [x] **Housse fermée jetée dans la zone Dehors** : tout le contenu est évacué, la housse disparaît et le score baisse de la bonne valeur. Une housse **ouverte** est refusée avec un message. *(QA : vrai Pull par la rampe → évacuée, 76,3 % = 45/59 ; R1 corrigée en `58770b9` : refermée sur place dans la zone, elle est évacuée (Q5c a–d vérifiés))*
 - [x] Après la sortie de la housse, une partie restée dans la maison est **refusée** par la zone Dehors.
 - [x] **Fin de mission** : corps ou parties dans la maison, au sol ou dans la housse, sont vus ; ceux de la housse sortie sont évacués. Le bilan est juste.
 - [x] Aucune régression : nettoyage, outils (poids avec le pied-de-biche), Grab, Pull, lancer, mission et zone Dehors. Le log ne contient aucun Warning ni Error du jeu.
@@ -250,6 +250,8 @@ Clic droit → **Divers** → **Data Asset** → classe `EtatCorpsDataAsset`.
 
 ## Limites connues (MVP, D030)
 - Sur un corps cloué, le prompt affiche toujours la ligne « R : Tirer » (le profil du corps contient Pull). Appuyer sur R donne le message « Il est cloué au sol ». Accepté pour le MVP par l'orchestrateur : rien à corriger.
+
+- Housse **ouverte et pleine** déjà refusée dans la zone, reprise, fermée **en la tenant**, puis relâchée sur place : rien ne se passe (le mécanisme de dépôt ne réagit qu'à l'entrée et au relâchement d'un objet entré tenu). Contournement : la rouvrir et la refermer sans la tenir, ou la ressortir de la zone. Signalé par la QA (revérification R1), accepté pour le MVP (orchestrateur).
 
 ## Réalisation editeur-contenu (2026-12-10)
 Détail : `doc/agents/editeur-contenu.md`, entrée T009. C1 à C8 faits par le MCP Unreal, tout enregistré, **aucun commit** (consigne).
