@@ -144,3 +144,12 @@
 - **Housse unique** au spawn : E l'ouvre / la ferme ; ouverte, elle range un corps (non cloué) ou une partie relâché dedans (caché, emplacement Contenant, ne saigne plus) ; fermée et pleine, elle se traîne plus lentement ; fermée dans la zone Dehors, elle **évacue tout son contenu** ; ouverte, elle est refusée. Une housse pleine **dans la maison reste vue** par la police (pas de cachette au MVP). Une fois sortie, les restes ne peuvent plus sortir (règle du développeur).
 - **Corps cloué** : immobile, refusé par la housse ; se décroche avec un nouvel outil **pied-de-biche** (≈ 3 kg) en 3 appuis sur E.
 **Raison :** règles données par le développeur (D024) ; proxy simple conforme au GDD ; données réglables ; réutilisation de la zone Dehors et de `CreerPreuve`.
+
+## D030 — T009 : choix d'implémentation du corps et de la housse — 2026-12-10
+**Décision (orchestrateur, sur proposition de gameplay-cpp) :**
+- **Proxy du corps** : racine = boîte physique invisible (≈ 162 × 60 × 22 cm, 70 kg), seul corps physique ; formes de base décoratives sans collision attachées (tronc, tête, bras, jambes, clous), cachées selon l'état.
+- **`UComposantDepot`** : mécanisme de dépôt extrait de `AZoneDehors` (2 cas concrets : zone et housse) ; la zone Dehors ne prend plus que les preuves **transportables** (profil Grab ou Pull), pour ne pas « évacuer » une tache.
+- Interaction **`Decrocher`** (nouvelle valeur, ligne de prompt propre) ; refus du Pull signalé par le délégué `OnPullRefuse` (« Il est cloué au sol »).
+- « Porté par le joueur » inclut ce qui est **attaché à l'objet tenu** (contenu de la housse traînée = emporté si on s'échappe).
+- **Housse vide fermée dans la zone Dehors : refusée** (« La housse est vide ») — elle est unique.
+- **Limite connue (MVP) :** « R : Tirer » reste affiché sur un corps cloué.

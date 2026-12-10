@@ -73,6 +73,7 @@
 - **Machine à états (enum de phase + transitions gardées)** — une seule variable d'étape, chaque transition vérifie la phase, une seule fonction change la phase et prévient → [explication](agents/gameplay-cpp.md#notion-machine-etats)
 - **`SetTimerForNextTick` : différer un appel** — sortir une action de l'événement qui l'a déclenchée (la fonction en cours finit d'abord ; pas forcément une image plus tard) → [explication](agents/gameplay-cpp.md#notion-next-tick)
 - **`TActorIterator<T>`** — parcourir tous les acteurs d'une classe dans un monde (commandes de test, pas à chaque image) → [explication](agents/gameplay-cpp.md#notion-tactoriterator)
+- **`OnConstruction` (*Construction Script* en C++)** — appelée dans l'éditeur à chaque placement / modification des Détails (et à l'apparition) : montrer l'apparence d'un état tout de suite → [explication](agents/gameplay-cpp.md#notion-onconstruction)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -90,6 +91,8 @@
 - **Composant de forme `UBoxComponent` (`BoxExtent` = demi-taille, `InitBoxExtent`, `ShapeColor`, caché en jeu)** — volume invisible qui sert de déclencheur → [explication](agents/gameplay-cpp.md#notion-box-component)
 - **Cacher plutôt que détruire un acteur (`SetSimulatePhysics(false)`, `SetActorEnableCollision`, `SetActorHiddenInGame`, `TInlineComponentArray`)** — l'objet disparaît du jeu mais reste en mémoire, donc reste compté → [explication](agents/gameplay-cpp.md#notion-cacher-detruire)
 - **Savoir si le joueur porte un objet (`IsAttachedTo`, `UPhysicsHandleComponent::GrabbedComponent`)** — attaché (ceinture, main) ou tenu par le ressort (Grab / Pull) → [explication](agents/gameplay-cpp.md#notion-porte-par-joueur)
+- **Composant réutilisable qui prévient son propriétaire (délégué)** — comportement commun à deux acteurs dans un `UActorComponent` qui diffuse un événement ; chaque propriétaire applique ses règles ; seulement au 2e cas concret → [explication](agents/gameplay-cpp.md#notion-composant-reutilisable)
+- **L'échelle d'un parent est transmise à ses enfants** — racine à l'échelle 1 (taille par *Box Extent*), formes visibles en enfants avec leur propre échelle → [explication](agents/gameplay-cpp.md#notion-echelle-heritee)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)
@@ -98,6 +101,7 @@
 - **Masse d'un corps physique (calculée ou imposée, *Mass (kg)*)** — masse déduite du volume, ou imposée par la case *Mass (kg)* pour un comportement prévisible → [explication](agents/editeur-contenu.md#notion-masse-override)
 - **`SetPhysicsLinearVelocity` vs `AddImpulse`** — imposer une vitesse (prévisible) ou en ajouter une → [explication](agents/gameplay-cpp.md#notion-setphysicslinearvelocity)
 - **`UGameplayStatics::PredictProjectilePath`** — simuler à l'avance le vol balistique d'une sphère (gravité, sweeps par pas) : points du vol et impact → [explication](agents/gameplay-cpp.md#notion-predictprojectilepath)
+- **Formes « soudées » à un corps physique (*weld*, `bAutoWeld`)** — un enfant avec collision physique s'ajoute au corps du parent ; NoCollision / QueryOnly (Trigger) ne sont jamais soudés, ils suivent seulement → [explication](agents/gameplay-cpp.md#notion-soudure-physique)
 
 ## Éditeur (Content Browser, Blueprints, Details…)
 - **Blueprint enfant (classe parente)** — un Blueprint hérite de sa classe parente C++ ; reparentage → [explication](agents/editeur-contenu.md#notion-blueprint-enfant)

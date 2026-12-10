@@ -1,6 +1,6 @@
 # T009 — Corps et housse mortuaire
 
-**Statut :** En cours (gameplay-cpp)
+**Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-10) — compilation par l'orchestrateur éditeur fermé, puis `editeur-contenu`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T009-corps-housse`, depuis `tache/T008-evacuer-dehors` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -93,7 +93,7 @@ Pour faire sortir le corps, il y a **une seule housse** : on y met le corps et l
    - notions (attacher un acteur à un autre, composant réutilisable, etc., si elles sont nouvelles) ;
    - **procédure éditeur pas à pas** pour `editeur-contenu`. Si un geste n'est pas scriptable, l'écrire clic par clic pour le **développeur**, avec les ancres, tailles, couleurs et positions ;
    - **procédure de test QA** avec les valeurs attendues (total, score, taches créées, bilan) ;
-   - statut de la fiche : « Code écrit, à compiler ».
+   - statut de la fiche : « Code écrit, à compiler ». ✅ (voir « Réalisation gameplay-cpp »)
 
 ### `editeur-contenu`
 - **Assets.** Créer :
@@ -152,6 +152,126 @@ Pour faire sortir le corps, il y a **une seule housse** : on y met le corps et l
   - s'échapper en traînant la housse : elle est emportée (D028), et son contenu aussi ;
   - décrocher puis retraîner tout de suite ;
   - plafond de taches.
+
+## Réalisation gameplay-cpp (2026-12-10)
+Détail : `doc/agents/gameplay-cpp.md`, entrée T009. Résumé des choix :
+- **Proxy** : `ACorps` = une boîte physique invisible (`CorpsPhysique`, 162 × 60 × 22 cm, 70 kg, racine) + 8 formes de base **NoCollision** créées par le C++ avec leurs tailles et positions (tronc, tête, 2 bras, 2 jambes, 2 clous). L'état (`DA_EtatCorps_*`) cache tête / bras / jambes ; les clous sont visibles tant que le corps est cloué. Visible **dans l'éditeur** dès qu'on choisit l'état (`OnConstruction`).
+- **Saignement** : `UComposantSaignement`, ajouté au corps et aux parties : une tache (`CreerPreuve`, `DA_TypePreuve_Sang`, origine Joueur) tous les 150 cm parcourus, plafond 20 par objet, arrêt dans la housse.
+- **Dépôt partagé** : la mécanique de la zone Dehors (T008) est **extraite** dans `UComposantDepot` (Mission/), utilisée par `AZoneDehors` et `AHousse`. Comportement de la zone inchangé ; elle n'accepte plus que les preuves **transportables** (profil Grab ou Pull), pour qu'une tache créée dans la zone ne soit pas « évacuée » (remarque 3 QA T008).
+- **Housse** : `AHousse` (Pull + Utiliser), fermée au départ ; ouverte, range corps non cloué et parties (caché, attaché, `Contenant`, ne saigne plus) ; fermée et pleine : vitesse × 0,6 ; fermée et pleine dans la zone Dehors : contenu `HorsZone`, housse cachée ; ouverte : « Ferme la housse d'abord » ; vide (D030) : refusée, « La housse est vide » (elle est unique, la perdre bloquerait la partie).
+- **Routage de E** : nouvelle interaction **`Decrocher`** (fin de l'enum) ; `EntreeUtiliser` essaie Décrocher puis Utiliser (bouton, housse).
+- **Refus du Pull cloué** : délégué `UInteractionComponent::OnPullRefuse` (seule ligne ajoutée à `Pull`) → le personnage affiche « Il est cloué au sol ».
+- **Emporté** : `EstPorteParJoueur` compte aussi un objet attaché à l'objet tenu (contenu de la housse traînée).
+- **Compilation : à faire éditeur fermé** (nouvelles classes, `UPROPERTY`, valeur d'enum, `UPROPERTY` déplacée).
+
+## Procédure éditeur (pour `editeur-contenu`)
+> Pré-requis : code compilé (Build.bat, éditeur fermé). Toutes les classes ci-dessous apparaissent alors dans **Toutes les classes (All Classes)**. Les formes du corps et de la housse sont **déjà créées par le C++** avec leurs tailles : il n'y a ni forme à ajouter ni taille à régler. Les couleurs sont facultatives (voir C3).
+
+### C1 — Types de preuve (`Content/Nettoyeur/Preuves/Types/`)
+Clic droit → **Divers (Miscellaneous)** → **Data Asset** → classe `EvidenceTypeDataAsset` → **Sélectionner**.
+
+| Champ (*Type de preuve*) | `DA_TypePreuve_Corps` | `DA_TypePreuve_PartieCorps` |
+|---|---|---|
+| Famille | Corps | Corps |
+| Nom Affiche | Corps | Partie de corps |
+| Description | Un corps sans vie. | Un morceau de corps. |
+| Gravite Par Defaut | **10** | **4** |
+| Visibilite | Directe | Directe |
+| Creation en jeu → Classe A Apparaitre | (vide) | (vide) |
+| Outils → Outils Compatibles | (vide) | (vide) |
+| Evacuation → Evacuable Seul | **décoché** | **décoché** |
+
+### C2 — États du corps (`Content/Nettoyeur/Corps/`, dossier nouveau)
+Clic droit → **Divers** → **Data Asset** → classe `EtatCorpsDataAsset`.
+
+| Champ (*Etat du corps*) | `DA_EtatCorps_Poignarde` | `DA_EtatCorps_Decapite` | `DA_EtatCorps_Demembre` | `DA_EtatCorps_Cloue` |
+|---|---|---|---|---|
+| Nom Affiche | Poignardé | Décapité | Démembré | Cloué |
+| Description | Plusieurs coups de couteau. | La tête a été tranchée. | Bras et jambes tranchés. | Cloué au sol par les mains. |
+| Cloue | ☐ | ☐ | ☐ | **☑** |
+| Gravite Supplementaire | 0 | 0 | **2** | 0 |
+| Apparence → Tete Visible | ☑ | **☐** | ☑ | ☑ |
+| Apparence → Bras Visibles | ☑ | ☑ | **☐** | ☑ |
+| Apparence → Jambes Visibles | ☑ | ☑ | **☐** | ☑ |
+
+### C3 — `BP_Corps` (`Content/Nettoyeur/Corps/`)
+1. Clic droit → **Classe Blueprint** → **Toutes les classes** → `Corps` → **Sélectionner** → `BP_Corps`. Ouvrir.
+2. Panneau **Composants** : constater `CorpsPhysique` (racine, boîte rouge dans le viewport), `Tronc`, `Tete`, `BrasGauche`, `BrasDroit`, `JambeGauche`, `JambeDroite`, `ClouGauche`, `ClouDroit`, `ProfilInteractions`, `ComposantPreuve`, `Saignement` (tous hérités). Ne rien déplacer.
+3. **ComposantPreuve** → **Détails** → *Preuve* → *Type Preuve* = `DA_TypePreuve_Corps`.
+4. **Saignement** → *Saignement* → *Type Preuve Sang* = `DA_TypePreuve_Sang` (laisser 150 cm, 20, 0,1 s, 1 cm, 300 cm).
+5. **Class Defaults** → *Corps* → *Masse Kg* = 70 ; *Corps | Decrocher* → *Outil Decrocher* = `DA_Outil_PiedDeBiche` (créé en C5 : faire C5 d'abord ou revenir ici) ; *Progression Par Appui* = 0,34. *Etat Corps* : laisser vide dans le Blueprint (réglé sur chaque corps du niveau).
+6. ProfilInteractions : *Allowed Interactions* = [Tirer, Décrocher] (vérifier, ne pas modifier).
+7. Couleurs (facultatif, pour lire le proxy) : sélectionner `Tete`, `BrasGauche`, `BrasDroit` → **Détails** → *Matériaux* → élément 0 = une instance de `BasicShapeMaterial` couleur peau (ex. `MI_Corps_Peau`, *Color* = 0,8 ; 0,6 ; 0,5) ; `Tronc`, `JambeGauche`, `JambeDroite` → vêtements (ex. `MI_Corps_Vetements`, 0,15 ; 0,2 ; 0,35) ; `ClouGauche`, `ClouDroit` → gris métal (0,3 ; 0,3 ; 0,3). Sans cela, tout reste gris (formes du moteur), conforme au GDD §8.
+8. **Compiler**, **Enregistrer**.
+
+### C4 — Parties du corps (`Content/Nettoyeur/Corps/`)
+1. Clic droit → **Classe Blueprint** → **Toutes les classes** → `PartieCorps` → `BP_PartieCorps_Tete`. Ouvrir.
+2. **ComposantPreuve** → *Type Preuve* = `DA_TypePreuve_PartieCorps` ; **Saignement** → *Type Preuve Sang* = `DA_TypePreuve_Sang`.
+3. **MeshPartie** (racine) → *Static Mesh* et *Échelle* selon le tableau ; matériau couleur peau facultatif (C3.7).
+4. **Class Defaults** → *Partie du corps* → *Masse Kg* selon le tableau. *Allowed Interactions* = [Saisir, Lancer] (vérifier).
+5. Compiler, Enregistrer. Puis **clic droit → Dupliquer** pour `_Bras` et `_Jambe` et changer mesh, échelle, masse :
+
+| | `BP_PartieCorps_Tete` | `BP_PartieCorps_Bras` | `BP_PartieCorps_Jambe` |
+|---|---|---|---|
+| Static Mesh | `/Engine/BasicShapes/Sphere` (défaut) | `/Engine/BasicShapes/Cylinder` | `/Engine/BasicShapes/Cylinder` |
+| Échelle de MeshPartie | 0,22 ; 0,22 ; 0,22 | 0,10 ; 0,10 ; 0,60 | 0,14 ; 0,14 ; 0,85 |
+| Masse Kg | 5 | 4 | 10 |
+
+(Un cylindre posé debout tombe et se couche au début de la partie ; on peut aussi le poser couché dans le niveau avec *Rotation* Y = 90.)
+
+### C5 — Pied-de-biche (`Content/Nettoyeur/Outils/`)
+1. Clic droit → **Divers** → **Data Asset** → `ToolDataAsset` → `DA_Outil_PiedDeBiche` : *Nom Affiche* = **Pied-de-biche** ; *Poids* = **3** ; *Progression Par Essuyage* = 0,25 (sans effet : il n'est compatible avec aucune preuve) ; *Devient Souille* = **décoché**.
+2. Ne l'ajouter à **aucune** liste *Outils Compatibles*.
+3. Dupliquer `BP_Outil_Chiffon` → `BP_Outil_PiedDeBiche` ; **MeshOutil** : *Static Mesh* = `/Engine/BasicShapes/Cylinder`, *Échelle* = (0,03 ; 0,03 ; 0,6) (barre de 60 cm, Ø 3 cm), matériau gris foncé facultatif ; **Class Defaults** → *Donnees Outil* = `DA_Outil_PiedDeBiche` ; *Decalage En Main* = (60 ; 30 ; −35), *Rotation En Main* = (−60 ; 0 ; 0) (comme la serpillière, tenu penché).
+4. Revenir à `BP_Corps` (C3.5) pour *Outil Decrocher*. Compiler, Enregistrer.
+
+### C6 — Housse (`Content/Nettoyeur/Corps/`)
+1. Clic droit → **Classe Blueprint** → **Toutes les classes** → `Housse` → `BP_Housse`. Ouvrir.
+2. Constater les composants : `CorpsPhysique` (racine, boîte bleue), `MeshHousse`, `MeshFermeture`, `ZoneDepot` (boîte verte au-dessus), `Depot`, `ProfilInteractions` [Tirer, Utiliser].
+3. **Class Defaults** → *Housse* : *Ouverte Au Depart* = décoché ; *Masse Kg* = 5 ; *Facteur Vitesse Pleine* = 0,6 ; textes par défaut.
+4. Couleurs facultatives : `MeshHousse` noir (0,02 ; 0,02 ; 0,02), `MeshFermeture` gris clair (0,6 ; 0,6 ; 0,6).
+5. Compiler, Enregistrer.
+
+### C7 — `WBP_Interaction` : ligne Décrocher
+1. Ouvrir `WBP_Interaction` → **Class Defaults** → *Interaction | Prompt* → *Textes Interactions* → **+** → clé **Décrocher**, valeur `E : Décrocher`.
+2. Compiler, Enregistrer. (Sans cette ligne, le C++ affiche quand même « E : Décrocher » à la fin du prompt : c'est un secours, la ligne garde l'ordre voulu.)
+
+### C8 — `Lvl_FirstPerson`
+1. **Retirer** l'acteur `PartieCorps_Test` (sélection dans l'**Organiseur** → Suppr). Les assets `DA_TypePreuve_PartieCorps_Test` et `BP_Preuve_PartieCorps_Test` restent dans le Content Browser.
+2. Glisser `BP_Corps` sur le sol de l'arène, **3 à 4 m** devant le point d'apparition, loin de la zone Dehors et de la rampe ; *Rotation* = 0 ; Z tel que le bas de la boîte rouge touche le sol (centre à sol + 11 cm). Détails → *Corps* → *Etat Corps* = `DA_EtatCorps_Decapite` (la tête disparaît dans le viewport). Libellé `Corps_Decapite`.
+3. Glisser `BP_PartieCorps_Tete` à **2 à 3 m** du corps décapité (libellé `Tete_Corps`) et `BP_PartieCorps_Bras` encore ailleurs (libellé `Bras_Corps`), sur le sol, au moins 1 m de tout décor.
+4. Glisser un deuxième `BP_Corps`, à l'écart (≥ 3 m des autres), *Etat Corps* = `DA_EtatCorps_Cloue` (clous visibles). Libellé `Corps_Cloue`.
+5. Au point d'apparition, sur la plate-forme ou à côté : `BP_Housse` (libellé `Housse`, posée à plat, rien dans sa boîte verte) et `BP_Outil_PiedDeBiche` (libellé `PiedDeBiche`).
+6. Vérifier qu'aucun corps, partie ou housse n'est dans la zone Dehors.
+7. **Enregistrer tout**. Noter les coordonnées choisies dans le journal.
+8. Contrôle PIE : `Nettoyeur.Score` → total **45**, score 100 % ; `Nettoyeur.Corps` → 4 lignes ; `Nettoyeur.Housse` → fermée, vide ; aucun Warning `LogCorps`.
+
+**Valeurs du total de référence (à signaler) :** avant T009 : 2 taches (2 + 2) + empreinte 7 + couteau 6 + partie de test 4 = **21**. Après : 2 + 2 + 7 + 6 + corps décapité 10 + corps cloué 10 + tête 4 + bras 4 = **45**. Chaque tache de sang créée ajoute 2.
+
+## Limites connues (MVP, D030)
+- Sur un corps cloué, le prompt affiche toujours la ligne « R : Tirer » (le profil du corps contient Pull). Appuyer sur R donne le message « Il est cloué au sol ». Accepté pour le MVP par l'orchestrateur : rien à corriger.
+
+## Gestes du développeur
+Aucun geste non scriptable : pas de Concepteur de widget, pas de graphe Blueprint. Seule vérification visuelle : les 4 états (placer temporairement un `BP_Corps` de chaque état côte à côte dans l'éditeur, ou changer *Etat Corps* d'un corps et regarder le viewport).
+
+## Procédure de test (pour `qa`)
+Niveau `Lvl_FirstPerson` après C8. Noms des acteurs selon C8. Valeurs pour les états proposés (C2).
+
+- **Q0 — Départ** : `Nettoyeur.Score` → 100 %, total **45** (8 preuves). `Nettoyeur.Corps` : `Corps_Decapite` Etat = DA_EtatCorps_Decapite, Cloue non, Gravite 10 ; `Corps_Cloue` Cloue oui (0 %) ; tête et bras Gravite 4 ; Taches 0 / 20. `Nettoyeur.Housse` : fermée, vide, facteur 1. Visuel : décapité sans tête, cloué avec deux clous. Log : aucun Warning.
+- **Q1 — Traîner hors housse** : viser `Corps_Decapite`, R maintenu, reculer ≈ 4 m. Attendu : 2 taches (log `Saignement : Corps_Decapite laisse une tache de sang (1 / 20)`, puis 2) ; `Nettoyeur.ListePreuves joueur` → 2 taches `Origine=Joueur` ; total 49 ; score 100 %. Nettoyer une des taches (éponge) → elle passe Neutralisée, score = 100 × 47 / 49 = **95,9 %**.
+- **Q2 — Partie portée / lancée** : Grab sur `Tete_Corps`, marcher 3 m → 2 taches ; lancer → éventuellement une de plus à l'atterrissage. Plafond : dans `BP_PartieCorps_Tete` (instance), *Max Taches Creees* = 2 → après 2 taches, log `plafond atteint`, plus aucune tache. (Remettre 20.)
+- **Q3 — Corps cloué** : R sur `Corps_Cloue` → message « Il est cloué au sol » au-dessus de la ceinture, le corps ne bouge pas. Prompt sans outil : « Il faut un pied-de-biche » ; E → même message, `Nettoyeur.Corps` → 0 %. Ramasser `PiedDeBiche` (F), le prendre en main (1) : prompt « E : Décrocher (Pied-de-biche) », barre visible à 0 ; E ×3 → 34 %, 68 %, puis log `Corps Corps_Cloue decroche`, clous cachés, barre et ligne disparaissent. R → il se traîne (et saigne). `Nettoyeur.Inventaire` avec le seul pied-de-biche : 3 kg → 600 × (1 − 0,3 × 0,6) = **492 cm/s**.
+- **Q4 — Housse** : viser la housse → « E : Ouvrir la housse » ; E → « E : Fermer la housse » (sans bouger la visée), bande grise cachée. Lancer `Bras_Corps` dedans → disparaît, `Nettoyeur.Corps` : Dans la housse = oui, Emplacement = Contenant, « ne saigne plus » ; score inchangé. Traîner `Corps_Decapite` dans la boîte verte et relâcher R → rangé. E → fermée. Lancer `Tete_Corps` sur la housse fermée → reste posée (log `Housse … fermee`). Traîner la housse (R) : `Nettoyeur.Inventaire` → vitesse **360 cm/s** sans outil (600 × 0,6) ; relâcher → 600.
+- **Q5 — Housse ouverte dans la zone** : ouvrir la housse, la traîner dans la zone Dehors, relâcher → message « Ferme la housse d'abord », rien ne disparaît.
+- **Q5b — Housse vide fermée dans la zone (D030)** : nouvelle partie, housse fermée et vide, la traîner (R) dans la zone Dehors, relâcher → message « La housse est vide », log `Evacuation refusee : la housse Housse est vide.`, la housse reste visible et se traîne encore ; score et total inchangés (100 %, 45). Même chose avec `Nettoyeur.TestEvacuer Housse`.
+- **Q6 — Housse fermée dans la zone (valeurs sans taches créées)** : nouvelle partie ; `Nettoyeur.Housse ouvrir` ; `Nettoyeur.TestRanger Corps_Decapite`, `Nettoyeur.TestRanger Tete_Corps`, `Nettoyeur.TestRanger Bras_Corps` ; `Nettoyeur.Housse fermer` ; `Nettoyeur.TestEvacuer Housse` → 3 logs `Preuve evacuee dehors (dans la housse)`, `Housse evacuee dehors : Housse, 3 preuve(s)` ; score = 100 × (45 − 18) / 45 = **60,0 %**, total 45 ; `ListePreuves HorsZone` → 3 lignes `Evacuee=oui`. (Même chose avec un vrai Pull de la housse dans la zone.)
+- **Q7 — Une seule housse** : après Q6, `Nettoyeur.TestDecrocher`, traîner `Corps_Cloue` dans la zone et relâcher → refus « Il faut le mettre dans la housse ».
+- **Q8 — Bilan, housse sortie** : après Q6, `Nettoyeur.Mission.FinChrono` → `Vues = 4` (2 taches, couteau, corps cloué), `Evacuees = 3`, `Restantes = 1` (empreinte UV), `Traitees = 3` ; score final = 100 × (2 + 2 + 6 + 10) / 45 = **44,4 %** → ÉCHEC.
+- **Q9 — Housse pleine laissée dans la maison** : nouvelle partie ; Q6 sans `TestEvacuer` ; `FinChrono` → `Vues = 7`, score final = 100 × (4 + 6 + 10 + 18) / 45 = **84,4 %** ; les 3 objets de la housse `VuePolice=oui`.
+- **Q10 — S'échapper en traînant la housse** : housse fermée et pleine (Q6 sans TestEvacuer), R maintenu sur elle, `Nettoyeur.Mission.Echapper` → `Emportees = 3`, `Vues = 4`, score final **44,4 %**.
+- **Q11 — Fin de mission pendant un Pull du corps** : traîner `Corps_Decapite`, `Nettoyeur.Mission.Duree 2` → le corps est relâché, il est **vu**.
+- **Cas extrêmes** (fiche) : traîner le corps dans la housse fermée (rien) ; lancer une partie dans la housse puis E très vite (rangée si l'examen a lieu avant la fermeture, sinon posée dessus : les deux sont acceptables, l'état doit être cohérent dans `Nettoyeur.Housse` et `Nettoyeur.Corps`) ; décrocher puis R aussitôt (traîné) ; plafond (Q2).
+- **Non-régression** : nettoyage (éponge / serpillière), outils (F, G, 1–4, poids), Grab / lancer du couteau, Pull de `BP_ObjetPull_Test`, couteau évacué dehors (score comme T008 avec le nouveau total : 100 × 39 / 45 = 86,7 %), bouton S'échapper, écran de résultat. Log : aucun Warning ni Error de `LogCorps`, `LogPreuves`, `LogMission`, `LogOutils`.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
