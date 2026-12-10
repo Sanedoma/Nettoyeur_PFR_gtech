@@ -15,7 +15,7 @@
 - `Source/Nettoyeur/Corps/Corps.h/.cpp` — **créés** — `ACorps` : proxy (boîte physique + 8 formes décoratives), état, cloué, `Decrocher`, gravité de l'état ; catégorie de log `LogCorps` ; commandes `Nettoyeur.Corps`, `Nettoyeur.TestDecrocher`.
 - `Source/Nettoyeur/Corps/PartieCorps.h/.cpp` — **créés** — `APartieCorps` : objet physique [Grab, Launch], preuve, saignement, masse réglable.
 - `Source/Nettoyeur/Corps/ComposantSaignement.h/.cpp` — **créés** — `UComposantSaignement` : une tache de sang (preuve créée par le joueur) tous les 150 cm parcourus, plafond 20, arrêt dans la housse.
-- `Source/Nettoyeur/Corps/Housse.h/.cpp` — **créés** — `AHousse` : ouvrir / fermer (E), ranger un corps ou une partie déposé dedans, facteur de vitesse pleine, `EvacuerContenu` ; commandes `Nettoyeur.Housse [ouvrir|fermer]`, `Nettoyeur.TestRanger <nom>`.
+- `Source/Nettoyeur/Corps/Housse.h/.cpp` — **créés** — `AHousse` : ouvrir / fermer (E), ranger un corps ou une partie déposé dedans, facteur de vitesse pleine, `EvacuerContenu` ; commandes `Nettoyeur.Housse [ouvrir|fermer]`, `Nettoyeur.TestRanger <nom>`. **Correctif R1 (après QA)** : `Housse.cpp` seul — `Fermer()` redemande aux zones Dehors chevauchées d'appliquer leurs règles (voir 2.10).
 - `Source/Nettoyeur/Mission/ComposantDepot.h/.cpp` — **créés** — `UComposantDepot` : **la mécanique de dépôt de T008, extraite de `AZoneDehors`** (entrée examinée au passage suivant des minuteries, surveillance des objets tenus, `CacherActeur`), partagée par la zone Dehors et la housse.
 - `Source/Nettoyeur/Mission/ZoneDehors.h/.cpp` — **modifiés** — la détection passe par `UComposantDepot` (code déplacé, comportement identique) ; la propriété `IntervalleVerification` de la zone est maintenant sur le composant `Depot` ; housse fermée → contenu évacué, housse ouverte → refus « Ferme la housse d'abord » (`TexteHousseOuverte`) ; housse vide → refus « La housse est vide » (`TexteHousseVide`, D030) ; une preuve n'est candidate que si elle est **transportable** (profil Grab ou Pull).
 - `Source/Nettoyeur/Mission/MissionSubsystem.h/.cpp` — **modifiés** — `EstPorteParJoueur` compte aussi un objet **attaché à l'objet tenu** (contenu de la housse traînée) ; nouvelle règle commune `ActionsJoueurPermises` (phase Aucune ou Nettoyage).
@@ -109,6 +109,26 @@ Ce qui change pour la zone : rien de visible. La seule différence de code est l
 #### 2.8 Zone Dehors : candidates transportables (remarque 3 de la QA T008)
 Le corps traîné **à travers** la zone y crée des taches (preuves avec collision). En T008, toute preuve qui entrait était candidate : une tache créée dans la zone aurait été « évacuée ». `EstCandidat` exige maintenant une preuve **transportable** (profil Grab ou Pull), ce qui est la définition de D027 (« preuve portable »). Couteau (Grab), outils, corps (Pull, refusé), parties (Grab, refusées), housse : inchangés. Seules les preuves fixes (taches, empreintes) ne sont plus candidates : aucun test validé ne les jetait dehors.
 
+#### 2.10 Correctif R1 (QA T009) : fermer la housse dans la zone Dehors
+**Problème (rapport QA).** Une housse ouverte traînée dans la zone est refusée (« Ferme la housse d'abord »). Le joueur la ferme sur place avec E… et rien ne se passe : `UComposantDepot` ne réagit qu'à une **entrée** dans la boîte (ou au relâchement d'un objet tenu entré dedans), et la housse est déjà dedans. Il fallait la ressortir et la remettre.
+
+**Correctif (dans `AHousse::Fermer()`, `Housse.cpp` seulement).** Après la fermeture, la housse demande la liste des zones Dehors qu'elle chevauche, puis appelle pour chacune `AZoneDehors::EvacuerSiPossible(this)`, la fonction publique **déjà existante** (celle qu'utilisent `OnObjetDepose` et `Nettoyeur.TestEvacuer`) :
+```cpp
+TArray<AActor*> Zones;
+GetOverlappingActors(Zones, AZoneDehors::StaticClass());
+for (AActor* Acteur : Zones)
+{
+    AZoneDehors* Zone = Cast<AZoneDehors>(Acteur);
+    if (Zone && Zone->EvacuerSiPossible(this)) { break; }
+}
+```
+- `AActor::GetOverlappingActors(Liste, Classe)` remplit la liste des acteurs **de cette classe** dont un composant chevauche **en ce moment** un composant de la housse (voir [chevauchements](#notion-overlap) : c'est le geste « chercher ce qui est déjà là » quand aucun événement d'entrée n'arrivera). Aucune requête physique en plus : le moteur tient déjà cette liste à jour, puisque les deux côtés génèrent les événements de chevauchement.
+- **Aucune règle dupliquée** : c'est la zone qui décide, avec ses règles habituelles. Housse pleine → contenu `HorsZone`, housse cachée. Housse vide → refus « La housse est vide ». Housse tenue (fermée pendant un Pull) → `EstPorteParJoueur` refuse, sans message, et la zone l'examinera quand le joueur relâchera R (surveillance du composant de dépôt, comme en T008). Mission en phase Ronde ou Résultat → rien.
+- `break` après une évacuation réussie : la housse est cachée, la donner à une deuxième zone n'aurait pas de sens.
+- Appel direct, sans attendre l'image suivante : `EvacuerSiPossible` est faite pour être appelée n'importe quand (déjà le cas avec `TestEvacuer`). La commande `Nettoyeur.Housse fermer` passe par le même `Fermer()` : elle déclenche aussi le réexamen.
+- Pas de `.h` modifié (l'include de `ZoneDehors.h` est dans le `.cpp`), aucune `UPROPERTY` ni `UFUNCTION` nouvelle : **Live Coding suffit**.
+- Alternative écartée : faire réexaminer **toute** la boîte de la zone (`Depot->ExaminerObjetsPresents()`) à chaque fermeture. Elle aurait aussi traité les autres objets posés dans la zone, ce qui dépasse ce qu'on demande.
+
 #### 2.9 Commandes console (hors Shipping)
 - `Nettoyeur.Corps` : une ligne par corps et par partie (état, cloué + %, dans la housse, gravité, emplacement, taches créées / plafond, distance depuis la dernière).
 - `Nettoyeur.Housse [ouvrir|fermer]` : état (ouverte / fermée, contenu, facteur de vitesse, cachée).
@@ -123,7 +143,7 @@ Aucune (`UBoxComponent`, `UPhysicsHandleComponent`, `EngineUtils.h` sont dans le
 Aucune faite par moi. La procédure pour `editeur-contenu` (Data Assets, Blueprints, placement, ligne Décrocher de `WBP_Interaction`) et la procédure de test sont dans la fiche `doc/taches/T009-corps-housse.md`. **Aucun geste non scriptable** pour le développeur : pas de Concepteur de widget à remplir (la barre et le texte existent déjà), pas de graphe Blueprint.
 
 ### 5. Compilation et tests
-- Compilation : **pas faite** — l'éditeur est ouvert (consigne de l'orchestrateur : ne pas lancer Build.bat). La tâche ajoute des classes (`ACorps`, `APartieCorps`, `AHousse`, `UComposantSaignement`, `UComposantDepot`, `UEtatCorpsDataAsset`), des `UPROPERTY`/`UFUNCTION`, une valeur d'enum et **retire** une `UPROPERTY` (`AZoneDehors::IntervalleVerification`, déplacée sur `Depot`) : Live Coding ne suffit pas, **fermer l'éditeur** puis `Build.bat` (`CLAUDE.md` §7). Vérifié dans les sources du moteur 5.7 : `WeldToImplementation` (NoCollision / QueryOnly jamais soudés), `FBodyInstance::bAutoWeld`, `AActor::OnConstruction`, `UPrimitiveComponent::SetMassOverrideInKg`, `WakeRigidBody`, `CanCharacterStepUpOn`, `FAttachmentTransformRules::KeepWorldTransform`.
+- Compilation : **compilé par l'orchestrateur avec `Build.bat` sur le commit `7112d68`, `Succeeded`, 0 erreur / 0 warning** (vérifié aussi par la QA dans le journal UBT). Le correctif R1 (2.10) ne touche que `Housse.cpp` : il est **à compiler par Live Coding** (`Ctrl+Alt+F11`, éditeur ouvert), car aucun `.h` ne change. Au moment de l'écriture du code, la compilation n'était pas faite : l'éditeur était ouvert (consigne : ne pas lancer Build.bat). La tâche ajoute des classes (`ACorps`, `APartieCorps`, `AHousse`, `UComposantSaignement`, `UComposantDepot`, `UEtatCorpsDataAsset`), des `UPROPERTY`/`UFUNCTION`, une valeur d'enum et **retire** une `UPROPERTY` (`AZoneDehors::IntervalleVerification`, déplacée sur `Depot`) : Live Coding ne suffit pas, **fermer l'éditeur** puis `Build.bat` (`CLAUDE.md` §7). Vérifié dans les sources du moteur 5.7 : `WeldToImplementation` (NoCollision / QueryOnly jamais soudés), `FBodyInstance::bAutoWeld`, `AActor::OnConstruction`, `UPrimitiveComponent::SetMassOverrideInKg`, `WakeRigidBody`, `CanCharacterStepUpOn`, `FAttachmentTransformRules::KeepWorldTransform`.
 - Fichiers sources normalisés en UTF-8, fins de ligne CRLF comme le reste du dépôt.
 - Tests : à faire par `qa` (procédure et valeurs attendues dans la fiche).
 
@@ -131,7 +151,7 @@ Aucune faite par moi. La procédure pour `editeur-contenu` (Data Assets, Bluepri
 - Branche `tache/T009-corps-housse`. Pas de commit de ma part (consigne de l'orchestrateur).
 
 ### 7. Résultat et points ouverts
-- Code écrit, **à compiler** (éditeur fermé).
+- Code **compilé** (Build.bat sur `7112d68`, Succeeded, 0 warning) et **validé QA**. Le correctif R1 (`Housse.cpp`) est à compiler par Live Coding puis à vérifier (test Q5c de la fiche).
 - **Comportement validé préservé** : score d'un niveau sans corps identique (aucune règle de score modifiée) ; nettoyage, outils, Grab / Pull / lancer (D019) inchangés hors l'accroche `OnPullRefuse` ; zone Dehors identique sauf les preuves non transportables (2.8) ; bouton S'échapper inchangé.
 - **Pour l'orchestrateur :**
   1. Proposition D : « dépôt = `UComposantDepot` partagé (zone, housse) ; corps = boîte physique + formes NoCollision ; E sur un corps cloué = nouvelle interaction `Decrocher` ; refus du Pull signalé par `OnPullRefuse` ; housse pleine = facteur appliqué par la ceinture ; zone : seules les preuves transportables (Grab / Pull) sont candidates ; un objet attaché à l'objet tenu est porté. »
@@ -139,6 +159,7 @@ Aucune faite par moi. La procédure pour `editeur-contenu` (Data Assets, Bluepri
   3. Une partie ou un corps relâché sur la housse **fermée** reste posé ; il sera rangé si on rouvre la housse pendant qu'il est encore dans `ZoneDepot`.
   4. Le préréglage de la ligne Pull « R (maintenir) : Tirer » reste affiché sur un corps cloué (appuyer donne le message). **Tranché (D030)** : accepté pour le MVP, rien changé ; noté en « Limites connues » dans la fiche.
   5. Valeurs de référence : voir la fiche (total 21 → 45 avec les états proposés).
+  6. **R1 (QA)** : housse fermée sur place dans la zone Dehors → **corrigé** (2.10), test Q5c.
 
 ### Pièges / gestes clés (pour le Fil pédagogique)
 - **Piège (conception)** : une racine mise à l'échelle déforme tous ses enfants. Geste : racine = boîte de collision à l'échelle 1 (taille par *Box Extent*), formes visibles en enfants avec leur propre échelle.
@@ -147,6 +168,7 @@ Aucune faite par moi. La procédure pour `editeur-contenu` (Data Assets, Bluepri
 - **Piège** : une forme attachée **avec** collision à un corps qui simule est soudée à lui (masse, contacts). Geste : formes décoratives en NoCollision, volumes en Trigger.
 - **Geste clé** : deux cas concrets → on extrait un composant qui prévient son propriétaire par un délégué ; un seul cas → on attend.
 - **Geste clé** : pour qu'un prompt suive un changement d'état de la cible sans que la visée bouge, on rediffuse l'événement de visée (`SignalerChangementCible`).
+- **Piège (R1)** : un volume qui ne réagit qu'aux **entrées** ne voit pas un objet qui **change d'état** alors qu'il est déjà dedans (housse fermée sur place). Geste : au moment où l'état change, l'objet demande ce qu'il chevauche (`GetOverlappingActors`) et rappelle la règle existante (`EvacuerSiPossible`), sans la copier. C'est le même geste que `Ouvrir()` → `ExaminerObjetsPresents()` dans l'autre sens.
 
 ---
 

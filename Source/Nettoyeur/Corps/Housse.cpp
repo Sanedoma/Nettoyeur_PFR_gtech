@@ -18,6 +18,7 @@
 #include "Nettoyeur/InteractionTypes.h"
 #include "Nettoyeur/Mission/ComposantDepot.h"
 #include "Nettoyeur/Mission/MissionSubsystem.h"
+#include "Nettoyeur/Mission/ZoneDehors.h"
 #include "PartieCorps.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -172,6 +173,21 @@ void AHousse::Fermer()
 	bOuverte = false;
 	MettreAJourApparence();
 	UE_LOG(LogCorps, Display, TEXT("Housse %s fermee (%d objet(s) dedans)."), *GetActorNameOrLabel(), Contenu.Num());
+
+	// Correctif R1 (QA T009) : une housse deja DANS une zone Dehors (refusee car ouverte)
+	// n'enverra pas de nouvel evenement d'entree. On redemande a chaque zone qu'elle
+	// chevauche d'appliquer ses regles, comme a l'entree : pleine -> evacuee, vide ->
+	// refusee, tenue par le joueur -> rien (la zone l'examinera quand il la relachera).
+	TArray<AActor*> Zones;
+	GetOverlappingActors(Zones, AZoneDehors::StaticClass());
+	for (AActor* Acteur : Zones)
+	{
+		AZoneDehors* Zone = Cast<AZoneDehors>(Acteur);
+		if (Zone && Zone->EvacuerSiPossible(this))
+		{
+			break; // evacuee : cachee, plus rien a examiner
+		}
+	}
 }
 
 bool AHousse::EstVide() const
