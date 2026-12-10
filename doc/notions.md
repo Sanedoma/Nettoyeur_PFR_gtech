@@ -115,6 +115,8 @@
 - **Propagation d'un défaut de Blueprint aux enfants et aux instances** — changer un défaut recopie la valeur partout où elle n'est pas surchargée et marque ces fichiers modifiés → [explication](agents/editeur-contenu.md#notion-propagation-defaut)
 - **Dupliquer un Blueprint (copie indépendante) vs Blueprint enfant** — la copie ne suit plus l'original ; l'enfant hérite du parent → [explication](agents/editeur-contenu.md#notion-dupliquer-blueprint)
 - **Text Render (texte 3D placé dans le niveau)** — panneau de repère : Text, World Size, couleur, alignement ; lisible de face → [explication](agents/editeur-contenu.md#notion-text-render)
+- **Dictionnaire (TMap) hérité du C++ dans un Blueprint : seules les différences sont enregistrées** — une clé ajoutée plus tard dans le C++ apparaît toute seule dans le Blueprint, même si celui-ci a modifié d'autres clés → [explication](agents/editeur-contenu.md#notion-tmap-delta)
+- **Chemin praticable pour un objet traîné (pente, marche, passage)** — vérifier hauteurs du sol, largeur des passages et pente d'une rampe avant de poser un objet à traîner → [explication](agents/editeur-contenu.md#notion-chemin-praticable)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)

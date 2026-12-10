@@ -1,6 +1,6 @@
 # T009 — Corps et housse mortuaire
 
-**Statut :** Code écrit, à compiler (gameplay-cpp, 2026-12-10) — compilation par l'orchestrateur éditeur fermé, puis `editeur-contenu`
+**Statut :** Prêt pour QA (editeur-contenu, 2026-12-10) — après le contrôle visuel G1 du développeur (aucun geste bloquant)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T009-corps-housse`, depuis `tache/T008-evacuer-dehors` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -124,7 +124,7 @@ Pour faire sortir le corps, il y a **une seule housse** : on y met le corps et l
 
 ## Critères d'acceptation
 - [ ] Compilation sans erreur ni avertissement.
-- [ ] Les 4 états du corps se distinguent à l'œil : entier, sans tête, sans membres, cloué.
+- [ ] Les 4 états du corps se distinguent à l'œil : entier, sans tête, sans membres, cloué. *(editeur-contenu : visibilité des formes vérifiée par script ; contrôle à l'œil = G1)*
 - [ ] **Traîner le corps hors housse** (R) laisse des taches de sang régulières au sol. Ce sont des preuves créées par le joueur ; elles sont nettoyables ; elles sont comptées dans le total et le score, avec un calcul dans le rapport.
 - [ ] Une partie lancée ou portée laisse aussi des taches. Le plafond est respecté.
 - [ ] **Corps cloué** :
@@ -251,8 +251,34 @@ Clic droit → **Divers** → **Data Asset** → classe `EtatCorpsDataAsset`.
 ## Limites connues (MVP, D030)
 - Sur un corps cloué, le prompt affiche toujours la ligne « R : Tirer » (le profil du corps contient Pull). Appuyer sur R donne le message « Il est cloué au sol ». Accepté pour le MVP par l'orchestrateur : rien à corriger.
 
+## Réalisation editeur-contenu (2026-12-10)
+Détail : `doc/agents/editeur-contenu.md`, entrée T009. C1 à C8 faits par le MCP Unreal, tout enregistré, **aucun commit** (consigne).
+- **Assets** : `DA_TypePreuve_Corps` (Corps, 10, non évacuable seul), `DA_TypePreuve_PartieCorps` (Corps, 4, non évacuable seul) ; `DA_EtatCorps_Poignarde / _Decapite / _Demembre / _Cloue` (valeurs C2) ; `DA_Outil_PiedDeBiche` (3 kg, non souillable) ; `BP_Corps`, `BP_PartieCorps_Tete / _Bras / _Jambe`, `BP_Housse`, `BP_Outil_PiedDeBiche` (valeurs C3–C6) ; couleurs facultatives faites : `MI_Corps_Peau`, `MI_Corps_Vetements`, `MI_Corps_Metal`, `MI_Housse_Noir`, `MI_Housse_Fermeture` (instances de `BasicShapeMaterial`, dans `Content/Nettoyeur/Corps/`).
+- **C7** : rien à faire, la ligne *Decrocher → E : Décrocher* de `WBP_Interaction` est **héritée du C++** (le Blueprint n'enregistre que la ligne Grab qu'il a changée).
+- **Écarts sans conséquence** : *Rotation En Main* du pied-de-biche = Pitch −60 (comme la serpillière ; la fiche écrivait « (−60 ; 0 ; 0) ») ; le pied-de-biche utilise `MI_Corps_Metal` ; le corps décapité est à l'avant-droite (devant : tableau puis rampe).
+- **Niveau** (`Lvl_FirstPerson`, positions en cm, sols : plate-forme z 200 / disque z 210, arène z 0) :
+
+| Libellé | Asset (état) | Emplacement | Rotation |
+|---|---|---|---|
+| `Corps_Decapite` | `BP_Corps` (`DA_EtatCorps_Decapite`) | (380 ; 300 ; 211) | 0 |
+| `Tete_Corps` | `BP_PartieCorps_Tete` | (650 ; 420 ; 11,5) — sol de l'arène | 0 |
+| `Bras_Corps` | `BP_PartieCorps_Bras` | (−100 ; 420 ; 205,5) | Pitch 90 (couché) |
+| `Corps_Cloue` | `BP_Corps` (`DA_EtatCorps_Cloue`) | (−420 ; 0 ; 211,5) — derrière le spawn | Yaw 90 |
+| `Housse` | `BP_Housse` | (−60 ; 130 ; 218,5) — au spawn | 0 |
+| `PiedDeBiche` | `BP_Outil_PiedDeBiche` | (250 ; 100 ; 212) — à côté des outils | Pitch 90 (couché) |
+
+  `PartieCorps_Test` retiré du niveau (assets conservés). Rien dans la zone Dehors (x 520 → 720, y −530 → −230) ni dans la boîte verte de la housse.
+- **Chemin de la housse vers la zone Dehors** : traîner vers +X en restant vers y ≈ 130 (à droite du tableau), descendre **`SM_Ramp11`** (x 500 → 900, 4 m de large, pente 27°), tourner à gauche vers (620 ; −380). Autre voie : la pousser du bord gauche de la plate-forme (chute de 2 m près de la zone). Vérifié par relevé des hauteurs, **à confirmer à la souris par la QA** (Q4–Q6).
+- **Contrôle PIE** : total **45** (8 preuves), 100 % ; `Nettoyeur.Corps` 4 lignes, cloué 0 % ; `Nettoyeur.Housse` fermée, vide ; aucune tache créée à la mise en place ; `TestDecrocher` → décroché ; `Housse ouvrir` + `TestRanger` ×3 + `Housse fermer` → 3 objets, Contenant, ne saignent plus, facteur 0,60 ; `TestEvacuer Housse` → 3 évacuées, **60,0 %** ; `Mission.Echapper` → ÉCHEC, **44,4 %**, Vues 4, Évacuées 3, Restantes 1. Aucun Warning / Error de `LogCorps`, `LogPreuves`, `LogMission`, `LogOutils`.
+- **Total de référence** : 21 → **45** (comme prévu).
+
 ## Gestes du développeur
-Aucun geste non scriptable : pas de Concepteur de widget, pas de graphe Blueprint. Seule vérification visuelle : les 4 états (placer temporairement un `BP_Corps` de chaque état côte à côte dans l'éditeur, ou changer *Etat Corps* d'un corps et regarder le viewport).
+Aucun geste non scriptable : pas de Concepteur de widget, pas de graphe Blueprint.
+- **G1 — Contrôle visuel (non bloquant)** : la capture du viewport a échoué (éditeur en arrière-plan). L'état des formes a été lu par script (décapité : tête cachée ; démembré : bras et jambes cachés ; cloué : clous visibles ; poignardé : entier). À regarder dans l'éditeur :
+  1. Organiseur → double-clic sur `Corps_Decapite` (le viewport s'y place) : corps à plat, tronc et jambes **bleu foncé**, bras **couleur peau**, **pas de tête**.
+  2. Double-clic sur `Corps_Cloue` : corps entier, deux petits **clous gris** sur les mains.
+  3. Pour voir Poignardé et Démembré : sélectionner `Corps_Decapite` → Détails → *Etat Corps* = `DA_EtatCorps_Demembre` (bras et jambes disparaissent), puis `DA_EtatCorps_Poignarde` (entier), puis **remettre `DA_EtatCorps_Decapite`** (ou Ctrl+Z jusqu'au retour) **avant d'enregistrer**.
+  4. Double-clic sur `Housse` : boîte noire plate à droite du point d'apparition, bande gris clair dessus ; `PiedDeBiche` : barre grise couchée à côté des trois outils.
 
 ## Procédure de test (pour `qa`)
 Niveau `Lvl_FirstPerson` après C8. Noms des acteurs selon C8. Valeurs pour les états proposés (C2).
