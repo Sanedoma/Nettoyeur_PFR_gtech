@@ -71,7 +71,7 @@
 - **Temps de jeu (`UWorld::GetTimeSeconds`) et minuterie qui se répète (`bLoop`, `GetTimerRemaining`)** — secondes de jeu (s'arrêtent en pause) ; mesurer une durée ; temps avant le prochain appel → [explication](agents/gameplay-cpp.md#notion-temps-de-jeu)
 - **`USTRUCT(BlueprintType)`** — structure de données (`F…`) exposée : se copie, passe dans un événement, *Break* en Blueprint → [explication](agents/gameplay-cpp.md#notion-ustruct)
 - **Machine à états (enum de phase + transitions gardées)** — une seule variable d'étape, chaque transition vérifie la phase, une seule fonction change la phase et prévient → [explication](agents/gameplay-cpp.md#notion-machine-etats)
-- **`SetTimerForNextTick` : attendre une image** — différer une action hors de l'événement qui l'a déclenchée (la fonction en cours finit d'abord) → [explication](agents/gameplay-cpp.md#notion-next-tick)
+- **`SetTimerForNextTick` : différer un appel** — sortir une action de l'événement qui l'a déclenchée (la fonction en cours finit d'abord ; pas forcément une image plus tard) → [explication](agents/gameplay-cpp.md#notion-next-tick)
 - **`TActorIterator<T>`** — parcourir tous les acteurs d'une classe dans un monde (commandes de test, pas à chaque image) → [explication](agents/gameplay-cpp.md#notion-tactoriterator)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)

@@ -1,6 +1,6 @@
 # T008 — Évacuer dehors
 
-**Statut :** Prêt pour QA (editeur-contenu, 2026-12-10) — E1 à E6 faits ; un seul contrôle visuel du développeur (G1), qui n'empêche pas la QA
+**Statut :** Validé QA — en attente du développeur (qa, 2026-12-10 ; rapport dans `doc/agents/qa.md`, geste G1 et procédure de validation à faire)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T008-evacuer-dehors`, depuis `tache/T007-mission-menus` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -84,15 +84,15 @@ Une preuve qu'on peut porter (outil souillé, arme, objet…) jetée ou posée *
 - L'enterrement (`Enterree`).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Lancer le couteau (preuve gravité 6) dans la zone Dehors → il disparaît. `ListePreuves` le montre HorsZone et évacué. Le score de détection baisse de la bonne valeur ; le total ne change pas.
-- [ ] Le déposer, ou le relâcher pendant un Grab, dans la zone → même effet.
-- [ ] Traverser la zone avec un outil souillé en ceinture → rien n'est évacué. Le poser ou le jeter dans la zone → évacué, et il sort de la ceinture.
-- [ ] Partie de corps de test (`bEvacuableSeul` = faux) jetée dans la zone → **refusée** : elle reste visible, le message s'affiche, un log est écrit, et elle compte toujours.
-- [ ] Fin de mission : une preuve évacuée n'est pas vue par la ronde. L'écran de résultat affiche Évacuées, Emportées, Restantes et Traitées avec des valeurs justes (calcul dans le rapport QA).
-- [ ] Un objet sans preuve n'est pas touché par la zone.
-- [ ] Aucune régression : nettoyage, outils, Grab, Pull, lancer et mission. Le log ne contient aucun Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Compilation sans erreur ni avertissement. *(QA : Build.bat 0 / 0 au commit `7eed06a` ; classe `ZoneDehors` chargée et fonctionnelle en PIE.)*
+- [x] Lancer le couteau (preuve gravité 6) dans la zone Dehors → il disparaît. `ListePreuves` le montre HorsZone et évacué. Le score de détection baisse de la bonne valeur ; le total ne change pas. *(QA : lancer réel, 100 % → 71,4 %, total 21.)*
+- [x] Le déposer, ou le relâcher pendant un Grab, dans la zone → même effet. *(QA : tenu dans la zone = pas évacué ; lâché → évacué à l'image suivante.)*
+- [x] Traverser la zone avec un outil souillé en ceinture → rien n'est évacué. Le poser ou le jeter dans la zone → évacué, et il sort de la ceinture. *(QA : posé avec G ; le lancer d'un outil n'existe pas, D028.)*
+- [x] Partie de corps de test (`bEvacuableSeul` = faux) jetée dans la zone → **refusée** : elle reste visible, le message s'affiche, un log est écrit, et elle compte toujours. *(QA : affichage du message à contrôler à l'œil par le développeur.)*
+- [x] Fin de mission : une preuve évacuée n'est pas vue par la ronde. L'écran de résultat affiche Évacuées, Emportées, Restantes et Traitées avec des valeurs justes (calcul dans le rapport QA).
+- [x] Un objet sans preuve n'est pas touché par la zone.
+- [x] Aucune régression : nettoyage, outils, Grab, Pull, lancer et mission. Le log ne contient aucun Warning ni Error du jeu.
+- [x] Journaux, notions et **Fil pédagogique** conformes. *(QA : 3 corrections mineures de doc demandées à gameplay-cpp, non bloquantes ; le Fil se remplit à la validation.)*
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
@@ -108,7 +108,7 @@ Une preuve qu'on peut porter (outil souillé, arme, objet…) jetée ou posée *
 Détail et justification dans `doc/agents/gameplay-cpp.md` (entrée T008). En bref :
 - **Évacuée = emplacement `HorsZone`** (règle `UEvidenceComponent::EstEvacuee`) : contribution 0 au score, pas vue par la police, gravité gardée au total. Le score avant toute évacuation est identique.
 - **L'acteur est caché, pas détruit** (physique, collision, visibilité coupées) : la preuve reste dans le registre, donc dans le bilan.
-- **Détection** : `AZoneDehors` (`Source/Nettoyeur/Mission/`), boîte profil *Trigger*, événement d'entrée examiné **une image plus tard** ; un objet entré en étant tenu est surveillé par une minuterie de 0,2 s (seulement tant qu'il y en a un) et évacué s'il est relâché ou lancé dans la boîte. `InteractionComponent` n'est pas modifié.
+- **Détection** : `AZoneDehors` (`Source/Nettoyeur/Mission/`), boîte profil *Trigger*, événement d'entrée examiné **juste après** (`SetTimerForNextTick`, une fois la fonction en cours terminée) ; un objet entré en étant tenu est surveillé par une minuterie de 0,2 s (seulement tant qu'il y en a un) et évacué s'il est relâché ou lancé dans la boîte. `InteractionComponent` n'est pas modifié.
 - **« Porté par le joueur »** = attaché (ceinture, main) **ou** tenu par le Physics Handle (Grab / Pull) : règle unique `UMissionSubsystem::EstPorteParJoueur`, utilisée par la zone, la ronde et le bilan.
 - **Question 1** : un outil propre jeté dehors disparaît et sort de la ceinture, sans compter comme une preuve.
 - **Question 2** : le message réutilise la zone de message de la ceinture via `UInventaireComponent::AfficherMessage` (aucun Concepteur à modifier).
@@ -197,7 +197,7 @@ Détail clic par clic dans `doc/agents/editeur-contenu.md` (entrée T008). En br
 | Q3 | Lancer la partie de corps dans la zone | **Refusée** : elle reste visible dans la zone, message « Il faut le mettre dans la housse » au-dessus de la ceinture, log `Evacuation refusee : PartieCorps_Test … il faut la housse`. Score inchangé (100 %, ou 71,4 % après Q1) ; `ListePreuves` : `Emplacement=Scene`, contribution 4.00/4.00. |
 | Q4 | Ramasser la serpillère (F), l'essuyer sur une tache (E) une fois → souillée. Puis `Nettoyeur.TestReduire <tache essuyée> 1` et `Nettoyeur.TestIntensite <serpillère> 1` | Tache 0/2 (Neutralisee), serpillère 3/3 : total **24**, score **(2 + 7 + 6 + 4 + 3) / 24 = 91,7 %**. |
 | Q5 | Suite de Q4 : traverser la zone serpillère **rangée**, puis serpillère **en main** | **Rien** : pas de log d'évacuation, score 91,7 %, `Nettoyeur.Inventaire` inchangé. |
-| Q6 | Suite : serpillère en main, se placer au bord de la zone face à elle, **G** (l'outil est posé ~70 cm devant, dans la zone) | Elle disparaît (une image plus tard). Score **(2 + 7 + 6 + 4) / 24 = 79,2 %**, total 24. `Nettoyeur.Inventaire` : son emplacement est **(vide)**. `ListePreuves` : serpillère `Evacuee=oui`. |
+| Q6 | Suite : serpillère en main, se placer au bord de la zone face à elle, **G** (l'outil est posé ~70 cm devant, dans la zone) | Elle disparaît (aussitôt). Score **(2 + 7 + 6 + 4) / 24 = 79,2 %**, total 24. `Nettoyeur.Inventaire` : son emplacement est **(vide)**. `ListePreuves` : serpillère `Evacuee=oui`. |
 | Q7 | Chiffon (propre) en main, **G** dans la zone | Il disparaît, sort de la ceinture ; log `Outil jete dehors : … (pas une preuve active, rien n'est compte)` ; score **inchangé**. |
 | Q8 | Lancer `BP_ObjetGrab_Test1` (caisse sans preuve) dans la zone ; entrer soi-même dans la zone | La caisse **reste** visible ; aucun log de la zone ; le joueur entre et sort librement. |
 | Q9 | Suite de Q6 : lancer aussi le couteau dehors (score **(2 + 7 + 4) / 24 = 54,2 %**), puis `Nettoyeur.Mission.FinChrono` | Ronde : vues = tache restante (2) + partie de corps (4) ; score final **6 / 24 = 25,0 %** → **SUCCES** (≤ seuil 25 %). `Nettoyeur.Mission.Etat` : `Vues = 2 | Restantes = 1 (empreinte) | Emportees = 0 | Evacuees = 2 | Traitees = 3 (1 nettoyée + 2 évacuées) | Traces du joueur = 1`. Écran : les mêmes valeurs. |
