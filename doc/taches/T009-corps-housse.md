@@ -1,6 +1,6 @@
 # T009 — Corps et housse mortuaire
 
-**Statut :** Validé QA — en attente du développeur (QA 2026-12-10 : voir `doc/agents/qa.md` ; R1 corrigée (`58770b9`) et revérifiée (Q5c a–d) ; G1 et contrôles au clavier au développeur)
+**Statut :** ✅ Validé par le développeur (2026-12-10), après QA (validé QA, R1 corrigé et revérifié). Merge dans l'ordre D011.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T009-corps-housse`, depuis `tache/T008-evacuer-dehors` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -307,4 +307,9 @@ Niveau `Lvl_FirstPerson` après C8. Noms des acteurs selon C8. Valeurs pour les 
 - **Non-régression** : nettoyage (éponge / serpillière), outils (F, G, 1–4, poids), Grab / lancer du couteau, Pull de `BP_ObjetPull_Test`, couteau évacué dehors (score comme T008 avec le nouveau total : 100 × 39 / 45 = 86,7 %), bouton S'échapper, écran de résultat. Log : aucun Warning ni Error de `LogCorps`, `LogPreuves`, `LogMission`, `LogOutils`.
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** un corps gris par terre (sans tête, ou cloué au sol), sa tête et un bras plus loin. Si on traîne le corps avec R, il laisse des taches de sang. Le corps cloué ne bouge pas : il faut le pied-de-biche, trois coups de E. On ouvre la housse noire avec E, on y met le corps et les morceaux, on la ferme, on la traîne (plus lentement, c'est lourd) jusqu'à la zone DEHORS : tout disparaît d'un coup.
+- **L'idée en mots simples :** la housse, c'est un sac de sport : tant qu'on y met des choses, elles ne salissent plus ; une fois le sac fermé, on l'emporte en un seul voyage. Mais il n'y a qu'un sac : ce qu'on oublie dedans reste dans la maison. Le corps lui-même n'est qu'une grosse boîte invisible qui porte des formes grises, comme un mannequin en carton sur un chariot.
+- **Ce qu'on apprend :** un Data Asset qui décrit un « état » (décapité, cloué…) ; `OnConstruction` pour voir le résultat dans l'éditeur ; formes décoratives sans collision attachées à un seul corps physique (et pourquoi l'échelle se transmet aux enfants) ; un composant réutilisable (saignement) branché sur plusieurs acteurs ; extraire un mécanisme commun quand il sert à deux endroits (`UComposantDepot`) ; attacher un acteur à un autre ; un délégué pour signaler un refus ; un nouvel outil avec une interaction et une barre de progression. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) types de preuve Corps et PartieCorps ; 2) `UEtatCorpsDataAsset` et 4 états ; 3) `ACorps` (boîte physique + formes) et `APartieCorps` ; 4) `UComposantSaignement` ; 5) extraire `UComposantDepot` de la zone Dehors ; 6) `AHousse` (ouvrir, fermer, ranger, évacuer, refus) ; 7) pied-de-biche et interaction Décrocher ; 8) placer le tout dans le niveau. Détail : journaux `gameplay-cpp.md`, `editeur-contenu.md`, entrée T009.
+- **Pièges rencontrés :** mettre le tronc à l'échelle comme racine aurait déformé la tête et les bras (l'échelle se transmet aux enfants) → une boîte invisible comme racine ; une tache de sang créée en traînant le corps dans la zone aurait été « évacuée » → la zone ne prend que les objets transportables ; une housse refusée puis fermée sur place ne réagissait pas (on ne regardait que l'entrée dans la zone) → la housse demande à la zone de la réexaminer quand on la ferme. Leçon : un événement « entrer » ne suffit pas quand l'état de l'objet change une fois dedans.
+- **Pour aller plus loin :** ajoute un état « brûlé » (corps noirci, gravité +3) en créant seulement un nouveau Data Asset ; ou fais apparaître une flaque de sang sous le corps au début de la mission.
