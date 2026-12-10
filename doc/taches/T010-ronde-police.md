@@ -1,6 +1,6 @@
 # T010 — Ronde de police
 
-**Statut :** En cours (gameplay-cpp)
+**Statut :** Code écrit, à compiler (gameplay-cpp) — éditeur à fermer puis `Build.bat` ; ensuite `editeur-contenu`, puis `qa`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T010-ronde-police`, depuis `tache/T009-corps-housse` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -109,6 +109,98 @@ Aucun changement de formule : le score final reste celui de T007, calculé sur l
   - preuve nettoyée **pendant** la ronde, avant ou après que le policier l'a vue ;
   - housse évacuée pendant la ronde (rien ne doit s'évacuer : phase Ronde, T008) ;
   - policier bloqué par un objet sur son chemin.
+
+## Réalisation `gameplay-cpp` (code écrit, à compiler)
+Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T010.
+- **Nouveaux :** `Source/Nettoyeur/Police/CheminRonde.h/.cpp` (`ACheminRonde`, `FPointRonde`), `Source/Nettoyeur/Police/Policier.h/.cpp` (`APolicier`, `EEtatPolicier`, `LogPolice`, commandes `Nettoyeur.Ronde.*`).
+- **Modifiés :** `Mission/MissionSubsystem.h/.cpp` (départ des policiers, `SignalerFinChemin`, arrêt à la fin), `Mission/WidgetHudMission.h/.cpp` (`TexteRonde`), `Evidence/EvidenceComponent.h/.cpp` (`GetActeurVisible`).
+- **Compilation :** éditeur **fermé** puis `Build.bat` (nouvelles classes et `UPROPERTY` : Live Coding ne suffit pas).
+- **Choix à valider par l'orchestrateur :** chemin = liste de points (pas de spline) ; policiers posés dans le niveau et cachés jusqu'à la ronde ; regard penché de `InclinaisonRegard` = 15° ; `HauteurMarche` = 20 cm (plus bas = enjambé) ; bloqué → attend 1 s et réessaie, renonce au point après `DureeMaxBloque` = 8 s (la ronde finit toujours).
+
+### Réglages (Détails de `BP_Policier` ou de l'instance)
+| Catégorie | Propriété | Défaut |
+|---|---|---|
+| Policier \| Chemin | *Chemin* (instance seulement) | — (obligatoire) |
+| | *Vitesse Marche* | 150 cm/s |
+| | *Vitesse Rotation* | 360 °/s |
+| | *Duree Arret* | 3 s |
+| | *Angle Balayage* | 60° |
+| | *Hauteur Marche* | 20 cm |
+| | *Duree Attente Bloque* / *Duree Max Bloque* | 1 s / 8 s |
+| Policier \| Regard | *Intervalle Regard* | 0,2 s |
+| | *Demi Angle Vision* / *Portee Vision* | 45° / 1500 cm |
+| | *Inclinaison Regard* | 15° vers le bas |
+| | *Marge Au Dessus Preuve* | 3 cm |
+| | *Temps Avant Arrestation* | 0,5 s |
+| Policier \| Debug | *Afficher Debug Vision* | non |
+
+## Procédure éditeur pour `editeur-contenu`
+Pré-requis : C++ compilé (éditeur fermé, `Build.bat`), puis éditeur rouvert ; `Lvl_FirstPerson` ouvert ; aucun PIE ; `git status` propre. Repères du niveau : entrées T008 / T009 de `doc/agents/editeur-contenu.md` (spawn (0 ; 0 ; 302) regard +X ; disque central z = 210, rayon 350 ; blocs z = 200 jusqu'à ~500 cm ; rampe `SM_Ramp11` x 500 → 900, y −200 → 200, de z 200 à 0 ; tableau des objectifs (320 ; 0 ; 360), bas à z 285 ; socle du bouton (200 ; −180), 40 × 40 × 95 cm ; zone Dehors x 520 → 720, y −530 → −230 ; housse (−60 ; 130)).
+
+### P1. Matériaux bleus
+1. **Navigateur de contenu** → créer le dossier `Content/Nettoyeur/Police/`.
+2. Clic droit → **Matériau** → **Instance de matériau** → `MI_Policier_Bleu` ; double-clic → *Parent* = `BasicShapeMaterial` (moteur) → *Vector Parameter Values* → cocher **Color** = **(0,05 ; 0,15 ; 0,6)** → **Enregistrer**.
+3. Même chose : `MI_Policier_BleuFonce`, *Color* = **(0,02 ; 0,04 ; 0,15)** (casquette, pour que le regard se lise).
+
+### P2. `BP_Policier`
+1. `Content/Nettoyeur/Police/` → clic droit → **Classe Blueprint** → **Toutes les classes** → chercher `Policier` → **Sélectionner** → nommer `BP_Policier`. Double-clic.
+2. Panneau **Composants** : constater `Capsule` (racine), `MeshCorps`, `PivotRegard` → `MeshTete`, `MeshCasquette` (tous hérités du C++, déjà à la bonne taille : corps cylindre Ø 60 × 145 cm, tête sphère Ø 30 à 160 cm du sol, casquette 40 × 32 × 8 cm qui dépasse vers l'avant).
+3. **MeshCorps** et **MeshTete** → *Matériaux* → *Élément 0* = `MI_Policier_Bleu`. **MeshCasquette** → `MI_Policier_BleuFonce`.
+4. Vérifier dans le viewport du Blueprint : la visière de la casquette pointe vers la **flèche X** (avant), la tête est légèrement penchée vers le bas (15°, inclinaison du regard).
+5. Ne rien changer d'autre (valeurs du C++). **Compiler** → **Enregistrer**.
+
+### P3. Chemin et policier dans `Lvl_FirstPerson`
+1. **Placer des acteurs** → chercher « Chemin Ronde » → glisser dans le niveau → *Emplacement* = **(0 ; 0 ; 210)**, rotation 0, échelle 1 → Organiseur → **F2** → `Chemin_Ronde1`. (Origine au centre de la plate-forme : les points sont relatifs à elle.)
+2. **Détails** → *Ronde* → *Points* → **+** six fois, puis remplir (X ; Y ; Z relatifs ; Z sans importance, le policier reste au sol) :
+
+| Index | Position (X ; Y ; Z) | Arrêt | Rôle |
+|---|---|---|---|
+| 0 | (950 ; 0 ; −210) | non | pied de la rampe (sol de l'arène) |
+| 1 | (430 ; −120 ; −10) | **oui** | haut de la rampe : regarde vers −X (tache 2, couteau) |
+| 2 | (330 ; −280 ; −10) | non | contourne le socle du bouton par le bas (−Y) |
+| 3 | (−150 ; −280 ; 0) | **oui** | côté gauche : corps cloué (balayage) |
+| 4 | (−280 ; 250 ; −10) | **oui** | côté droit, devant le mur-cachette |
+| 5 | (150 ; 220 ; 0) | **oui** | fin : tache 1, corps décapité |
+
+   Les losanges apparaissent dans le viewport quand `Chemin_Ronde1` est sélectionné ; on peut aussi les déplacer à la souris (W).
+3. Glisser `BP_Policier` → *Emplacement* = **(1400 ; 0 ; 92)** (sol de l'arène + 92 : la capsule fait 180 cm), *Rotation* Z = **180** (face à la maison) → Organiseur → **F2** → `Policier_1` → **Détails** → *Policier \| Chemin* → *Chemin* = `Chemin_Ronde1` (liste déroulante ou pipette).
+4. Contrôles (traces ou à l'œil) : aucun segment ne passe à moins de 35 cm (rayon de la capsule) d'un obstacle plus haut que 20 cm — en particulier le **socle du bouton** (x 180 → 220, y −200 → −160), le **tableau** (x ≈ 320, y −105 → 105, de z 285 à 435 : la tête du policier monte à 380), la **housse** (x −155 → 35, y 95 → 165), le **corps cloué** et le **corps décapité** ; tous les points sont sur la plate-forme ou l'arène (pas dans le vide). Si un point est mal placé, le déplacer et le noter dans le journal.
+   Longueur ≈ 26 m à 150 cm/s + 4 arrêts de 3 s ≈ **30 s** de ronde.
+
+### P4. Mur-cachette (preuve masquée + cachette du joueur)
+1. **Placer des acteurs** → *Formes de base* → **Cube** → libellé `Mur_Cachette` ; *Emplacement* = **(−100 ; 360 ; 300)**, *Échelle* = **(3 ; 0,2 ; 2)** → mur de 300 × 20 × 200 cm, de x −250 à 50, posé sur les blocs (z 200 → 400) ; matériau `BasicShapeMaterial`. Collision par défaut du cube (*BlockAll* : bloque le canal Visibility et le policier).
+2. Il cache `Bras_Corps` (−100 ; 420 ; 205,5), qui est derrière lui vu de tout le chemin : c'est la **preuve masquée**. Ne pas déplacer `Bras_Corps`.
+3. Il sert de **cachette** : le joueur debout derrière (y ≈ 420 à 470, x −200 → 0) n'est vu d'aucun point du chemin (la tête du policier, à z 360, est sous le haut du mur, z 400).
+4. **Fichier → Enregistrer tout (Ctrl+Maj+S)**. `DA_Mission_Maison` inchangé.
+
+### P5. Contrôle rapide (PIE)
+`Nettoyeur.Ronde.Etat` → `1 policier(s)`, `Policier_1 | Etat = Cache | Point 1/6`. `Nettoyeur.Ronde.Debug 1`, `Nettoyeur.Mission.FinChrono` → le policier apparaît, cône jaune, chemin cyan ; vérifier qu'il ne reste bloqué nulle part (log `passage bloque`) et que `Bras_Corps` n'est **pas** vu, `Tete_Corps` (en contrebas dans l'arène) non plus. Noter le résultat dans le journal.
+
+## Gestes pour le développeur
+Aucun geste non scriptable : pas de graphe Blueprint, pas de Concepteur de widget (`WBP_HudMission` garde son texte `TexteChrono`, rempli par le C++). Seule action : **fermer l'éditeur** pour la compilation `Build.bat`.
+
+## Procédure de test QA
+Préparation : PIE dans `Lvl_FirstPerson` ; `Nettoyeur.ListePreuves` → **8 preuves, total 45,00** ; `Nettoyeur.Ronde.Debug 1`. Sauf mention, le joueur reste caché derrière `Mur_Cachette` pendant la ronde. `Nettoyeur.Ronde.Vitesse 3` permet d'accélérer (les arrêts durent alors 1 s).
+
+| # | Procédure | Attendu |
+|---|---|---|
+| Q1 | `Nettoyeur.Ronde.Etat` avant la ronde | `phase = Nettoyage`, `Policier_1 | Etat = Cache`, policier invisible, on traverse sa position sans le heurter |
+| Q2 | Se cacher derrière le mur, `Nettoyeur.Mission.FinChrono` | log `Ronde de police : 1 policier(s) en route.` ; le policier apparaît en (1400 ; 0), monte la rampe ; HUD : **« La police inspecte… »** à la place du chrono ; aux points 1, 3, 4, 5 : log `arret au point N (3.0 s)`, la tête tourne à gauche puis à droite |
+| Q3 | Pendant la ronde, `Nettoyeur.Ronde.Etat` | état Marche / Arret, point courant, lignes `Vue : ...` |
+| Q4 | Laisser finir | log `voit la preuve` pour **`BP_TacheSang_1` (2), `BP_TacheSang_2` (2), `Couteau_Test` (6), `Corps_Decapite` (10), `Corps_Cloue` (10)** ; **jamais** `Bras_Corps` (masqué), ni `BP_PreuveNettoyable` (UV), ni `Tete_Corps` (sous la plate-forme, hors vue) ; puis `Tous les policiers ont fini leur chemin.` ; résultat **ECHEC**, raison `RondeTerminee`, **Vues = 5**, score final **66,7 %** (100 × 30 / 45), **Restantes = 3**, Évacuées 0, Emportées 0 |
+| Q5 | Rejouer : nettoyer `BP_TacheSang_1` et `BP_TacheSang_2`, ranger `Tete_Corps` dans la housse fermée laissée à sa place (ou `Nettoyeur.Housse ouvrir`, `Nettoyeur.TestRanger Tete_Corps`, `Nettoyeur.Housse fermer`), se cacher, FinChrono | taches non vues (Neutralisées) ; `voit la preuve Tete_Corps (...) , dans Housse` (la housse pleine est vue) ; Vues = 4 (Couteau, deux corps, Tête), score **66,7 %** (100 × (6 + 10 + 10 + 4) / 45), Restantes 2 (Bras, Empreinte), Traitées 2 |
+| Q6 | Rester **à découvert** sur le chemin (ex. au centre du disque) | `voit le joueur` puis, ≥ 0,5 s après, `joueur vu depuis 0.6x s, arrestation` ; **ECHEC**, raison `Arrete`, tout de suite ; le policier s'immobilise |
+| Q7 | Traverser le cône en courant (< 0,5 s visible) puis se cacher | `voit le joueur` puis `le joueur est sorti de sa vue`, **pas** d'arrestation |
+| Q8 | Pendant la ronde, appuyer sur **S'échapper** (E sur le bouton) | log `le reste de la ronde est simule` ; raison `Echappe` ; Vues = tout ce qui restait visible (comme T007, sans ce que le joueur porte) ; le policier s'immobilise |
+| Q9 | S'échapper **avant** la fin du chrono (sans rien porter) | policier jamais visible ; ronde simulée immédiate comme en T007 : Vues = 7 − ce qui a été traité, raison `Echappe` (rien touché : 38/45 = 84,4 %) |
+| Q10 | Niveau sans policier : dans l'éditeur, sélectionner `Policier_1` → **Suppr** (sans enregistrer), PIE, `Nettoyeur.Ronde.Etat` puis FinChrono ; ensuite **Ctrl+Z** et ne pas enregistrer | `0 policier(s) dans le niveau (ronde simulee, T007)` ; `Ronde simulee : N preuve(s) vue(s)` et résultat immédiat, identiques à T007 (tout le visible vu, si rien n'a été touché : Vues = 7, 38/45 = 84,4 %, Restantes = 1, l'empreinte UV) |
+| Q11 | Poser une caisse (`BP_ObjetGrab_Test1`) sur le chemin pendant le Nettoyage, puis FinChrono | `passage bloque vers le point N, il attend` ; il réessaie chaque seconde ; après 8 s `il renonce au point N` et continue ; la ronde se termine |
+| Q12 | Nettoyer une tache **après** que le policier l'a vue (pendant la ronde) | reste vue, intensité figée (`Ronde.Etat` : intensite 1.00) ; nettoyée **avant** son passage : jamais vue |
+| Q13 | Housse fermée et pleine jetée dans la zone Dehors **pendant** la ronde | rien ne s'évacue (phase Ronde, T008) ; si le policier la voit, son contenu est vu |
+| Q14 | `Nettoyeur.Ronde.Debug 0` | plus de cône ni de rayons |
+| Q15 | Non-régression | nettoyage, outils, Grab / Pull / lancer, zone Dehors, corps, housse comme en T009 ; log sans Warning ni Error du jeu |
+
+Calcul du score : total 45 = 2 + 2 + 7 + 6 + 10 + 10 + 4 + 4 (inchangé depuis T009) ; score final = 100 × Σ(gravité × intensité au moment vu) / 45.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

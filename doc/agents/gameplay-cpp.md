@@ -4,6 +4,167 @@
 
 ---
 
+## T010 — Ronde de police (code) — 2026-12-11
+
+**Objectif :** remplacer la ronde simulée de T007 par de **vrais policiers** qui suivent un chemin dans la maison, s'arrêtent, balaient du regard, voient les preuves (score final) et le joueur (arrestation), puis terminent la mission au bout de leur chemin.
+**Étape du GDD :** §9 (inspection) ; D024, D025, D026, D031 ; Sprint 1.
+**Branche :** `tache/T010-ronde-police`
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Police/CheminRonde.h/.cpp` — **créés** — `ACheminRonde` : liste de points (`FPointRonde` : position relative + case « arrêt ») déplaçables à la souris dans le viewport ; icône d'éditeur ; dessin de debug.
+- `Source/Nettoyeur/Police/Policier.h/.cpp` — **créés** — `APolicier` (pion) : capsule + formes de base (corps, tête, casquette), marche au sol point par point, arrêts et balayage, regard (cône + rayons) vers les preuves et le joueur, tolérance avant arrestation ; catégorie de log `LogPolice` ; enum `EEtatPolicier` ; commandes `Nettoyeur.Ronde.Etat`, `Nettoyeur.Ronde.Debug [0|1]`, `Nettoyeur.Ronde.Vitesse <x>`.
+- `Source/Nettoyeur/Mission/MissionSubsystem.h/.cpp` — **modifiés** — `LancerRonde` fait partir les policiers du niveau (sinon ronde simulée T007) ; nouveaux `SignalerFinChemin`, `GetNombrePoliciersEnRonde`, `ArreterPoliciers` (appelé par `Terminer`) ; liste `PoliciersEnRonde`.
+- `Source/Nettoyeur/Mission/WidgetHudMission.h/.cpp` — **modifiés** — visible aussi pendant la Ronde ; le texte du chrono affiche alors `TexteRonde` (« La police inspecte… »).
+- `Source/Nettoyeur/Evidence/EvidenceComponent.h/.cpp` — **modifiés** — `GetActeurVisible()` : l'acteur à regarder pour voir la preuve (la housse pour son contenu).
+- **Non modifiés :** `PersonnageNettoyeur.*` (le joueur est visé par `GetPawnViewLocation` / `GetActorLocation`, rien à ajouter), `SimulerRonde`, `CalculerResultat`, `EstPorteParJoueur`, `PeutEtreVueParPolice`, `MarquerVueParPolice`, `Corps/*`, `Nettoyeur.Build.cs`, aucun asset, aucun `.ini`.
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+Fin du chrono -> UMissionSubsystem::LancerRonde (phase Ronde)
+   ├ joueur déjà échappé, ou aucun APolicier prêt -> SimulerRonde + TerminerRonde (T007, inchangé)
+   └ sinon : chaque APolicier::DemarrerRonde() -> apparaît, se pose au sol, Tick allumé, minuterie du regard
+APolicier::Tick       : Marche -> Arret (balayage) -> Marche ... ; Bloque -> attend -> réessaie
+APolicier::Regarder   : (toutes les 0,2 s)
+   preuves : PeutEtreVueParPolice && !EstPorteParJoueur -> GetActeurVisible -> cône + rayons -> MarquerVueParPolice
+   joueur  : cône + rayons (tête, centre), vu >= 0,5 s d'affilée -> SignalerArrestation
+Fin du dernier chemin -> SignalerFinChemin -> TerminerRonde (raison RondeTerminee)
+S'échapper pendant la ronde -> SimulerRonde (le reste) + TerminerRonde (raison Echappe)
+Terminer (toute fin) -> ArreterPoliciers
+```
+
+#### 2.2 Choix 1 — le chemin : une liste de points, pas une spline
+`ACheminRonde::Points` est un `TArray<FPointRonde>` ; chaque point a une `Position` (relative à l'acteur) et une case `bArret`. La position porte la méta **`MakeEditWidget`** : quand le chemin est sélectionné, chaque point apparaît dans le viewport comme un losange qu'on déplace à la souris (voir la notion ci-dessous).
+Pourquoi pas une spline (`USplineComponent`) ? Le policier marche **en ligne droite** d'un point à l'autre (règle de la fiche) : une spline dessine des courbes qui ne correspondraient pas au trajet réel, et marquer un point « arrêt » demanderait une liste d'index à part. Avec la liste, la case « arrêt » est **sur le point** : on la coche dans les Détails à côté de sa position. Inconvénient accepté : le trait du chemin ne se voit qu'en jeu, avec `Nettoyeur.Ronde.Debug 1` (lignes cyan, sphères orange aux arrêts) ; dans l'éditeur, on voit les losanges quand le chemin est sélectionné.
+J'ai vérifié dans le moteur 5.7 (`LegacyEdModeWidgetHelpers.cpp`, fonction `RecursiveGet`) que `MakeEditWidget` fonctionne **dans une structure rangée dans un tableau** : le moteur descend dans les tableaux de structures pour chercher les vecteurs marqués.
+
+<a id="notion-make-edit-widget"></a>
+> **Notion nouvelle — `meta = (MakeEditWidget = true)` : un vecteur qu'on déplace dans le viewport**
+> Sur une propriété `FVector` (ou `FTransform`) d'un acteur, `UPROPERTY(EditAnywhere, meta = (MakeEditWidget = true))` dessine, quand l'acteur est sélectionné, un **losange** à cette position, avec son nom, qu'on attrape et déplace avec le gizmo habituel (W). La valeur est **relative à l'acteur** : déplacer l'acteur déplace tous ses points. En C++, on la convertit en position monde avec `GetActorTransform().TransformPosition(Position)`. Marche aussi pour un tableau de vecteurs ou un champ d'une structure dans un tableau (un losange par élément). (Ajoutée à `doc/notions.md`.)
+
+`ACheminRonde` a aussi une icône **seulement dans l'éditeur** (`UBillboardComponent`) pour cliquer l'acteur dans le viewport : sinon un acteur sans forme ne se sélectionne que dans l'Organiseur.
+
+<a id="notion-editor-only"></a>
+> **Notion nouvelle — Composant « éditeur seulement » (`WITH_EDITORONLY_DATA`, `CreateEditorOnlyDefaultSubobject`)**
+> Certaines choses ne servent qu'à l'éditeur (une icône, un repère). On les déclare entre `#if WITH_EDITORONLY_DATA` … `#endif` et on les crée avec `CreateEditorOnlyDefaultSubobject<T>()`, qui rend `nullptr` dans le jeu exporté : il faut donc tester le pointeur. Le jeu final ne contient ni la variable ni le composant. (Ajoutée à `doc/notions.md`.)
+
+#### 2.3 Choix 2 — policiers posés dans le niveau et cachés, plutôt qu'apparus
+Le policier est **posé à la main** à l'entrée de la maison : c'est son point de départ, visible dans le viewport (le level designer voit où il partira). Au `BeginPlay`, il se cache (`SetActorHiddenInGame(true)`) et coupe ses collisions (`SetActorEnableCollision(false)`) — voir [cacher plutôt que détruire](#notion-cacher-detruire). `DemarrerRonde()` le remontre, rallume ses collisions et le pose au sol.
+Pourquoi pas le faire apparaître (`SpawnActor`) à la ronde ? Il faudrait une référence de classe (`BP_Policier`) dans chaque chemin ou dans la mission, et le départ deviendrait une donnée de plus (un point sans corps). Posé et caché : aucune classe à référencer, chaque instance se règle dans les Détails (son chemin, sa vitesse…), et le départ est exactement là où on le voit.
+`AutoPossessAI = EAutoPossessAI::Disabled` : un pion posé dans le niveau reçoit sinon un contrôleur d'IA par défaut, inutile ici (pas d'IA au MVP).
+
+<a id="notion-apawn"></a>
+> **Notion nouvelle — `APawn` (pion) et `AutoPossessAI`**
+> Un **pion** (`APawn`) est un acteur qui peut être **contrôlé** (par le joueur ou par une IA) ; `ACharacter` (le joueur) en est une version avec Character Movement. Le policier est un `APawn` simple : il se déplace lui-même (Tick), personne ne le contrôle. `AutoPossessAI` dit si le moteur lui donne un contrôleur d'IA tout seul (`PlacedInWorld` par défaut : à chaque pion posé dans le niveau) ; on le met à `Disabled`. `GetPawnViewLocation()` donne la position des yeux d'un pion (position + `BaseEyeHeight`) : c'est le point « tête » visé sur le joueur. (Ajoutée à `doc/notions.md`.)
+
+#### 2.4 Choix 3 — le déplacement : Tick (justifié) et balayage de capsule
+**Pourquoi un Tick ?** Un déplacement fluide se calcule à **chaque image** (position = vitesse × temps de l'image). Une minuterie qui se répèterait toutes les 0,016 s serait un Tick déguisé, sans être synchronisée avec l'affichage. Le Tick est [allumé à la demande](#notion-tick-a-la-demande) : éteint au départ (`bStartWithTickEnabled = false`), allumé par `DemarrerRonde`, éteint à la fin du chemin ou de la mission. Le **regard**, lui, n'a pas besoin de chaque image : une [minuterie](#notion-timer) toutes les `IntervalleRegard` (0,2 s).
+
+**Machine à états** ([notion](#notion-machine-etats)) : `Cache → Marche ⇄ Arret`, `Marche ⇄ Bloque`, `→ Fini`. Le Tick ne fait que l'état courant.
+
+**Marcher « au sol, sans traverser les objets »** (`Avancer`, à chaque pas) — le geste classique « monter, glisser, redescendre » :
+1. On **soulève** la capsule de `HauteurMarche` (20 cm), puis on la fait **glisser à l'horizontale** du pas voulu avec `SweepSingleByChannel` (voir [Line Trace vs Sweep](#notion-line-trace-sweep)), sur le canal et avec les réponses de la capsule elle-même (profil *Pawn*) : murs, caisses, corps, joueur la bloquent ; les volumes *Trigger* (zone Dehors, dépôt de la housse) non. Le sol, une marche ou une rampe **plus basse que 20 cm** passent dessous ; ce qui est plus haut bloque.
+2. Si rien ne bloque, on **redescend** la capsule (second balayage vers le bas, 120 cm au plus) : pour un balayage, `Hit.Location` est **le centre de la forme au moment du contact**, donc exactement la position « posée sur le sol ». Le policier suit ainsi les rampes (la rampe `SM_Ramp11` monte de 1,3 cm par pas de 2,5 cm) et la marche de 10 cm du disque central.
+3. Si quelque chose bloque : rien ne bouge, état **Bloque** ; il attend `DureeAttenteBloque` (1 s), réessaie, etc. Bloqué plus de `DureeMaxBloque` (8 s) sur le même point, **il renonce à ce point** et passe au suivant (log `il renonce au point N`). Sans pathfinding, c'est ce qui garantit que la ronde **se termine toujours** (le joueur qui bloque le passage ne gèle pas la mission).
+- Seuls X et Y des points comptent : la hauteur vient du sol. On peut poser les points n'importe où au-dessus du sol.
+- Un trajet d'une image est découpé en pas de 25 cm au plus (`PasMaximal`) : à vitesse ×20 (commande), on ne saute pas par-dessus un mur fin.
+- Au départ, `PoserAuSol` descend la capsule sur le sol (de 100 cm au-dessus à 300 cm en dessous) : un policier posé un peu en l'air ou un peu enfoncé démarre bien.
+
+**Se tourner** : `SetActorRotation(FMath::RInterpConstantTo(Actuelle, Cap, Dt, VitesseRotation))`, 360 °/s.
+
+<a id="notion-rinterp"></a>
+> **Notion nouvelle — Interpolation d'une rotation (`FMath::RInterpConstantTo` / `RInterpTo`)**
+> Même idée que [`FInterpConstantTo`](#notion-finterpconstantto) / [`FInterpTo`](#notion-vinterpto), mais pour un `FRotator` : `RInterpConstantTo` tourne d'**au plus** `Vitesse × DeltaTime` degrés par image vers la cible (rotation régulière, durée connue), `RInterpTo` d'une fraction de l'écart restant (rapide puis lent). L'intérêt par rapport à une interpolation « à la main » des angles : elle prend **le plus court chemin** (de 350° vers 10°, elle tourne de 20°, pas de 340°). (Ajoutée à `doc/notions.md`.)
+
+**Balayage aux arrêts** : pendant `DureeArret`, la tête tourne de `AngleBalayage × sin(2π × t / DureeArret)` : 0 → +60° → 0 → −60° → 0. Elle commence et finit en regardant devant elle, sans à-coup. Seul `PivotRegard` (tête + casquette) tourne ; le corps garde son cap. Le regard est aussi penché de `InclinaisonRegard` (15°) vers le bas, en permanence : c'est l'axe X de `PivotRegard` qui **est** la direction du regard, et la casquette (enfant du pivot) la montre.
+
+#### 2.5 Choix 4 — le regard : cône, rayons, cibles
+`Regarder()` (minuterie) ne fait rien hors phase Ronde. Pour chaque cible, `VoitActeur(Cible, Points)` :
+1. **Portée** : distance yeux → point ≤ `PorteeVision` (1500 cm).
+2. **Cône** : `DotProduct(direction vers le point, direction du regard) ≥ cos(DemiAngleVision)`.
+3. **Rayon** : `LineTraceSingleByChannel(yeux → point, ECC_Visibility)` en ignorant le policier ([canaux](#notion-canaux-collision)). Le rayon est **libre** s'il ne touche rien, ou s'il touche la cible elle-même, ou un acteur attaché à elle (outil en main du joueur). Un seul rayon libre suffit.
+
+<a id="notion-produit-scalaire"></a>
+> **Notion nouvelle — Produit scalaire (*dot product*) et cône de vision**
+> Le produit scalaire de deux vecteurs `A·B = Ax·Bx + Ay·By + Az·Bz`. Si les deux sont de **longueur 1**, il vaut le **cosinus de l'angle** entre eux : 1 = même direction, 0 = à angle droit, −1 = opposés. Un point est dans un cône de demi-angle 45° si l'angle entre « devant moi » et « vers le point » est ≤ 45°, donc si `cos(angle) ≥ cos(45°) ≈ 0,707`. En code : `FVector::DotProduct(VersPoint / Distance, Regard) >= FMath::Cos(FMath::DegreesToRadians(45))`. Pas d'angle à calculer (pas d'`acos`), et la même formule marche en 3D (haut / bas compris). Exemple : un point devant à droite à 30° donne 0,866 ≥ 0,707 → vu ; à 60°, 0,5 → pas vu. (Ajoutée à `doc/notions.md`.)
+
+**Cibles « preuves »** — une seule source pour chaque règle, pas de copie de `SimulerRonde` :
+- « la police peut-elle la voir ? » : `UEvidenceComponent::PeutEtreVueParPolice()` (Active, Directe, pas évacuée, pas déjà vue) — UV seulement : jamais vue ;
+- « le joueur la porte-t-il ? » : `UMissionSubsystem::EstPorteParJoueur` (D028/D030) — ce qu'il porte n'est **pas** vu à part : on voit le joueur, et cela suffit ;
+- « quel acteur regarder ? » : nouveau `UEvidenceComponent::GetActeurVisible()` — le propriétaire, sauf s'il est **caché et attaché** : on remonte jusqu'au premier parent visible. Un corps rangé dans la housse (caché, attaché à elle) → la housse (D029 : la housse pleine dans la maison est vue). Placée dans la preuve parce que c'est une règle sur **où se trouve** la preuve, que la fiche autorise (« aide à la visée ») ;
+- « vue » : `MarquerVueParPolice()` (intensité figée, T007).
+Deux points visés : le **centre** de la forme principale (la racine de la cible, ses [`Bounds`](#notion-bounds)), et un point **au-dessus** d'elle (`Bounds.Origin.Z + BoxExtent.Z + MargeAuDessusPreuve`, 3 cm). Pour une tache plate : le rayon vers le centre touche la tache elle-même (libre), celui du dessus s'arrête 3 cm au-dessus du sol (le sol ne le bloque pas). Une tache recouverte d'un objet (tapis, caisse) est cachée : l'objet arrête les deux rayons. On prend la **racine** et pas tout l'acteur : la housse a une grande boîte de dépôt invisible au-dessus d'elle qui fausserait le « dessus ».
+
+**Cible « joueur »** : deux points, la tête (`GetPawnViewLocation`) et le centre (`GetActorLocation`). Vu → on note l'heure de jeu (`GetTimeSeconds`) du premier regard ; vu à chaque regard suivant jusqu'à `TempsAvantArrestation` (0,5 s) d'affilée → `SignalerArrestation()` ; un seul regard sans le voir remet à zéro. Avec un regard toutes les 0,2 s : vu à 0 ; 0,2 ; 0,4 ; 0,6 → arrêté à 0,6 s. Le temps est mesuré en secondes (pas en nombre de regards) : changer `IntervalleRegard` ne change pas la tolérance. Chaque policier a sa propre tolérance.
+
+**Debug** (`bAfficherDebugVision`, commande `Nettoyeur.Ronde.Debug`) : à chaque regard, cône jaune (`DrawDebugCone` : origine, direction, longueur, demi-angles en **radians**, nombre de côtés), rayons verts (libres) ou rouges (bloqués, jusqu'au point touché), et chemin ; durée de vie = `IntervalleRegard`, donc rien de permanent. Voir [`DrawDebugLine`](#notion-ue-log-drawdebug).
+
+Pas de lumière, d'ombre, de bruit ni de poursuite (hors MVP).
+
+#### 2.6 Choix 5 — branchement sur la mission
+- `LancerRonde` : phase Ronde, puis si le joueur **ne** s'est **pas** échappé, `DemarrerRonde()` sur chaque `APolicier` du niveau ([`TActorIterator`](#notion-tactoriterator), une seule fois par partie) ; ceux qui démarrent (un chemin avec au moins un point) vont dans `PoliciersEnRonde` ([pointeurs faibles](#notion-tweakobjectptr)). **Aucun** policier prêt → `SimulerRonde()` + `TerminerRonde()`, **exactement** le code de T007 : un niveau sans policier se comporte comme avant. S'échapper **avant** la ronde : ronde simulée entière, comme en T007 (les policiers ne partent pas).
+- `SignalerFinChemin(Policier)` : retire ce policier (et ceux qui n'existent plus) ; liste vide → `TerminerRonde()` → raison `RondeTerminee`.
+- Arrestation : `SignalerArrestation()` (inchangé) → `Terminer(Arrete)`.
+- S'échapper **pendant** la ronde : `Echapper()` (inchangé) → `SimulerRonde()` fait voir ce que les policiers n'ont pas encore vu, sans ce que le joueur emporte → `TerminerRonde()` → `Echappe`.
+- `Terminer` (toute fin) appelle `ArreterPoliciers()` : minuterie du regard coupée, Tick éteint ; ils restent visibles là où ils sont.
+- Pendant la ronde, `ActionsJoueurPermises` reste **faux** (T009, inchangé) : rien ne s'évacue, la housse ne range plus, le sang ne coule plus. Le **nettoyage**, lui, n'a jamais consulté la phase : le joueur peut continuer à nettoyer, comme le veut la fiche. Une preuve nettoyée **avant** d'être vue n'est plus `Active` : elle ne sera pas vue. Nettoyée **après** : elle reste vue avec l'intensité du moment où elle a été vue (règle T007).
+
+#### 2.7 Choix 6 — HUD
+`UWidgetHudMission` est maintenant visible pendant le Nettoyage **et** la Ronde. En Ronde, le même `TexteChrono` affiche `TexteRonde` (« La police inspecte… », réglable dans le Blueprint). Pas de nouveau widget ni de graphe : `WBP_HudMission` n'a rien à changer. `GererChangementChrono` n'écrit le chrono que pendant le Nettoyage (prudence : il ne peut pas écraser le texte de la ronde).
+
+#### 2.8 Apparence du policier (créée en C++, couleurs dans le Blueprint)
+Comme le corps et la housse (D030), les formes sont créées dans le constructeur, en **NoCollision** (décor : ni la visée, ni les rayons, ni le balayage ne les voient) :
+| Composant | Forme du moteur | Position relative (cm) | Échelle | Taille réelle |
+|---|---|---|---|---|
+| `Capsule` (racine) | capsule | — | 1 | rayon 35, hauteur 180 (demi-hauteur 90) |
+| `MeshCorps` | `Cylinder` | (0 ; 0 ; −17,5) | (0,6 ; 0,6 ; 1,45) | Ø 60, 145 de haut, du sol à 55 au-dessus du centre |
+| `PivotRegard` (yeux) | — | (0 ; 0 ; 70) = 160 cm du sol | — | tourne : balayage + 15° vers le bas |
+| `MeshTete` (enfant du pivot) | `Sphere` | (0 ; 0 ; 0) | 0,3 | Ø 30 |
+| `MeshCasquette` (enfant du pivot) | `Cube` | (8 ; 0 ; 13) | (0,4 ; 0,32 ; 0,08) | 40 × 32 × 8, dépasse de 13 cm devant le visage |
+Le Blueprint `BP_Policier` ne règle que les **matériaux** (bleu). Formes et tailles restent modifiables dans le Blueprint si besoin.
+
+#### 2.9 Commandes console (hors Shipping)
+- `Nettoyeur.Ronde.Etat` : phase, nombre de policiers (« ronde simulée » s'il n'y en a pas), une ligne par policier (état, point courant / total, arrêt, position, preuves vues, joueur vu, vitesse, debug), puis chaque preuve vue par la police et le score vu.
+- `Nettoyeur.Ronde.Debug [0|1]` : cône, rayons et chemin (sans argument : bascule).
+- `Nettoyeur.Ronde.Vitesse <x>` : marche × x et arrêts ÷ x (borné 0,1 – 20). Utilisable avant la ronde (les policiers existent déjà, cachés). Le regard garde son rythme réel (0,2 s) et la tolérance d'arrestation aussi.
+- Existantes : `Nettoyeur.Mission.FinChrono` (lance la ronde), `Nettoyeur.Mission.Duree <s>`, `Nettoyeur.Mission.Echapper`, `Nettoyeur.Mission.Etat`, `Nettoyeur.ListePreuves`, `Nettoyeur.Housse`, `Nettoyeur.TestRanger`.
+
+### 3. Configuration
+Aucune. `UCapsuleComponent`, `UBillboardComponent`, `DrawDebugHelpers.h`, `EngineUtils.h` sont dans le module Engine déjà lié ; aucun `.ini`.
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procédure pour `editeur-contenu` (`BP_Policier`, chemin, mur-cachette, valeurs) et la procédure de test sont dans la fiche `doc/taches/T010-ronde-police.md`. **Aucun geste non scriptable pour le développeur** : pas de graphe Blueprint, pas de Concepteur de widget (le HUD garde son texte).
+
+### 5. Compilation et tests
+- Compilation : **non faite** (éditeur ouvert, consigne : pas de Build.bat). La tâche **ajoute des classes** (`APolicier`, `ACheminRonde`, `FPointRonde`, `EEtatPolicier`), des `UPROPERTY`/`UFUNCTION` (`TexteRonde`, `GetActeurVisible`, `GetNombrePoliciersEnRonde`) : Live Coding ne suffit pas, **fermer l'éditeur puis `Build.bat`** (`CLAUDE.md` §7).
+- `.h` modifiés : `EvidenceComponent.h`, `MissionSubsystem.h`, `WidgetHudMission.h` ; créés : `Policier.h`, `CheminRonde.h`.
+- Vérifié dans les sources du moteur 5.7 : `MakeEditWidget` dans un tableau de structures (`LegacyEdModeWidgetHelpers.cpp`), `APawn::AutoPossessAI` (défaut `PlacedInWorld`), `DrawDebugCone` (angles en radians), `FMath::RInterpConstantTo`, `UBillboardComponent` (icône par défaut `S_Actor`).
+- Fichiers sources en UTF-8, fins de ligne CRLF comme le reste du dépôt (diff sans bruit).
+- Tests : à faire par `qa` (procédure et valeurs attendues dans la fiche).
+
+### 6. Git
+- Branche `tache/T010-ronde-police`. Pas de commit de ma part (consigne de l'orchestrateur).
+
+### 7. Résultat et points ouverts
+- Code **écrit, non compilé**. Statut de la fiche : « Code écrit, à compiler ».
+- **Comportement validé préservé** : niveau sans policier → ronde simulée T007 (même code) ; S'échapper avant la ronde → T007 ; bilan, score, `EstPorteParJoueur`, zone Dehors, housse, outils, Grab / Pull / lancer non touchés.
+- **Pour l'orchestrateur — proposition D :** « chemin = liste de points `MakeEditWidget` avec case arrêt (pas de spline) ; policiers posés dans le niveau, cachés jusqu'à la ronde ; déplacement par Tick allumé à la demande + balayage de capsule soulevée de 20 cm (marches et rampes), bloqué → attente 1 s, renonce au point après 8 s ; regard par minuterie, 2 rayons (centre + 3 cm au-dessus) vers l'acteur visible de la preuve (`GetActeurVisible` : la housse pour son contenu), regard penché de 15° ; tolérance joueur mesurée en secondes, par policier ; HUD = même texte. »
+- Choix ajoutés à la fiche, à valider : `InclinaisonRegard` (15°, sinon une tache à moins de 1,6 m des pieds est hors du cône), `DureeMaxBloque` (8 s, pour que la ronde finisse toujours), `HauteurMarche` (20 cm : un objet plus bas, couteau ou housse, est enjambé ; un corps de 22 cm bloque).
+- Risques de compilation : voir le rapport ; aucun connu.
+
+### Pièges / gestes clés (pour le Fil pédagogique)
+- **Geste clé** : un cône de vision = un **produit scalaire** comparé au cosinus du demi-angle, puis un **rayon** pour savoir si rien ne cache la cible.
+- **Piège** : viser le **centre** d'une tache plate au sol peut faire toucher le sol avant elle ; geste : viser aussi un point quelques centimètres **au-dessus**.
+- **Piège** : un objet caché et attaché (corps dans la housse) ne se voit pas lui-même ; geste : regarder son **premier parent visible**.
+- **Geste clé** : marcher « au sol » sans NavMesh = soulever, glisser (sweep), redescendre ; ce qui dépasse la hauteur de marche bloque.
+- **Piège** : sans pathfinding, un policier bloqué pour toujours gèle la mission ; geste : un temps maximal après lequel il renonce au point.
+- **Geste clé** : Tick seulement pour ce qui change à chaque image (la marche), minuterie pour le reste (le regard, 5 fois par seconde).
+- **Piège** : une tolérance comptée en **nombre de regards** changerait avec l'intervalle ; geste : la mesurer en **secondes** de jeu.
+- **Piège** : un pion posé dans le niveau reçoit un contrôleur d'IA par défaut ; geste : `AutoPossessAI = Disabled`.
+
+---
+
 ## T009 — Corps et housse mortuaire (code) — 2026-12-10
 
 **Objectif :** mettre le corps dans le jeu (proxy en formes de base, état en données : poignardé, décapité, démembré, cloué), ses parties éparpillées, le sang qui coule quand on les déplace hors housse, **une** housse qu'on ouvre / ferme / traîne et qui évacue tout son contenu dehors, et le décrochage d'un corps cloué au pied-de-biche.
