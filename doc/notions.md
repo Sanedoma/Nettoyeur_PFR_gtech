@@ -122,6 +122,9 @@
 - **Text Render (texte 3D placé dans le niveau)** — panneau de repère : Text, World Size, couleur, alignement ; lisible de face → [explication](agents/editeur-contenu.md#notion-text-render)
 - **Dictionnaire (TMap) hérité du C++ dans un Blueprint : seules les différences sont enregistrées** — une clé ajoutée plus tard dans le C++ apparaît toute seule dans le Blueprint, même si celui-ci a modifié d'autres clés → [explication](agents/editeur-contenu.md#notion-tmap-delta)
 - **Chemin praticable pour un objet traîné (pente, marche, passage)** — vérifier hauteurs du sol, largeur des passages et pente d'une rampe avant de poser un objet à traîner → [explication](agents/editeur-contenu.md#notion-chemin-praticable)
+- **Greybox (*blockout*)** — niveau en formes simples aux cotes rondes pour régler le jeu (tailles, lignes de vue, cachettes) avant le décor → [explication](agents/editeur-contenu.md#notion-greybox)
+- **Niveau simple (sans World Partition)** — Nouveau niveau → Niveau vide : tout dans le `.umap`, pas de `__ExternalActors__` ; suffisant pour une maison → [explication](agents/editeur-contenu.md#notion-niveau-simple)
+- **Mur invisible qui ne bloque que le joueur** — cube caché en jeu, Custom : Query Only, WorldStatic, tout Ignore sauf Pawn = Block ; objets lancés et regard de la police passent → [explication](agents/editeur-contenu.md#notion-mur-invisible-pawn)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)
@@ -155,11 +158,13 @@
 - **Smoothstep et bande de bord** — transition douce 0 → 1 ; `1 − smoothstep` pour isoler le front d'effacement → [explication](agents/rendu.md#notion-smoothstep-bande)
 - **Sampler Type d'un Texture Sample** — doit correspondre à sRGB/compression de la texture, sinon le matériau ne compile pas → [explication](agents/rendu.md#notion-sampler-type)
 - **Matériau translucide non éclairé (Translucent + Unlit, Emissive, Opacity) et drapeaux d'utilisation (*Usage*, ex. *Used with Instanced Static Meshes*)** — objet semi-transparent qui ne réagit pas à la lumière ; un matériau doit déclarer les types de meshes qui l'utilisent → [explication](agents/editeur-contenu.md#notion-translucent-unlit-usage)
+- **Intensité d'une Point Light (candelas) et exposition automatique** — 60 cd pour une pièce ; la caméra s'adapte à la lumière moyenne : intérieur trop fort = ciel noir aux fenêtres → [explication](agents/editeur-contenu.md#notion-lumiere-exposition)
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)
 - **`BugItGo x y z pitch yaw roll` / `BugIt`** — se téléporter en PIE pour refaire un test au même endroit → [explication](agents/editeur-contenu.md#notion-bugitgo)
 - **Vérifier des lignes de vue avant de jouer (simuler un regard)** — rejouer le trajet d'un garde par petits pas : cône + rayons Visibility vers chaque cible ; à la main avec le debug de la ronde → [explication](agents/editeur-contenu.md#notion-simulation-ronde)
+- **Tester un comportement physique en PIE sans manette** — téléporter un objet et lui donner une vitesse, `LaunchCharacter`, diffuser *OnClicked* d'un bouton ; ne remplace pas le test à la main → [explication](agents/editeur-contenu.md#notion-test-lancer-script)
 - **One File Per Actor (`__ExternalActors__`)** — un fichier par acteur placé dans le niveau → [explication](agents/editeur-contenu.md#notion-ofpa)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 

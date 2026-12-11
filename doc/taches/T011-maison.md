@@ -1,6 +1,6 @@
 # T011 — La maison (greybox)
 
-**Statut :** En cours (démarrée le 2026-12-11)
+**Statut :** Prêt pour QA (2026-12-11, editeur-contenu)
 **Agents :** `editeur-contenu` (niveau, placement, réglages), puis `qa` ; `gameplay-cpp` seulement si un manque bloquant apparaît (à signaler à l'orchestrateur, pas de code sans accord)
 **Branche :** `tache/T011-maison`, depuis `tache/T010-ronde-police` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -124,6 +124,43 @@ Construire **le niveau de mission du sprint** : une petite maison en **formes gr
   - essayer de sortir à pied par chaque ouverture ;
   - suivre toute la ronde caché dans chaque cachette ;
   - mesurer le score sans rien faire.
+
+## Réalisation editeur-contenu (2026-12-11)
+Détail complet, plan coté et gestes manuels : `doc/agents/editeur-contenu.md`, entrée T011.
+
+- **Niveau** `Content/Nettoyeur/Maps/L_Maison.umap` (niveau simple, un seul fichier), *GameMode Override* = `BP_FirstPersonGameMode`. Maison 16 × 11 m (repère : x 0 → 1600, y 0 → 1100, sol z 0, plafond z 300–320), murs de 300 × 20 cm en `M_Mur`, sol `M_Sol`, sol extérieur. 6 pièces : entrée 3 × 6 m, salon 9 × 5, cuisine 7 × 5, couloir 13 × 1,8, chambre 7,5 × 4, salle de bain 5,5 × 4. 7 portes intérieures 100 × 210, porte d'entrée (ouest, y 800–900), porte arrière (cuisine, est, y 200–300), **4 fenêtres** 120 × 100 à 90 cm (salon et cuisine au nord, chambre et salle de bain au sud).
+- **Meubles** (cubes colorés par `MI_Maison_*`, `Content/Nettoyeur/Maison/`) : canapé, table basse, bibliothèque, plan de travail, frigo, table, lit, armoire, table de nuit, baignoire, lavabo, WC, colonne de rangement, socle du bouton.
+- **Éclairage** : soleil, ciel, brouillard ; une Point Light par pièce (60 cd).
+- **Dehors** : 6 `ZoneDehors_*` (boîtes 3 × 3 × 3 m, 10 cm après la face extérieure des murs) ; 6 `Bloqueur_*` (cubes cachés en jeu, collision Custom : Query Only, WorldStatic, tout Ignore sauf **Pawn = Block**).
+- **Spawn** (entrée) : `PlayerStart` (150 ; 950) regard nord, 4 outils, 1 housse, tableau, bouton sur socle, `ConfigMission` (`DA_Mission_Maison`).
+- **Preuves (13, total 53)** : corps **démembré** au salon (12), bras (cuisine), jambe (chambre), bras (salle de bain) (3 × 4), **couteau masqué** entre le canapé et le mur (6), 5 taches dont une **traînée** salon → cuisine en 2 taches étirées (5 × 2), 1 empreinte sur la table de la cuisine (7, UV), lampe renversée (salon) et chaise renversée (cuisine) (2 × 3). Aucun asset de test.
+- **Nouveaux assets** : `DA_TypePreuve_ObjetDeplace` (famille ObjetDeplace, gravité 3, Directe, évacuable) ; `BP_Preuve_Chaise`, `BP_Preuve_Lampe` (copies de `BP_Preuve_Couteau`, Grab + Launch) ; 5 `MI_Maison_*`.
+- **Ronde** : `Policier_1` en (70 ; 850) à l'intérieur derrière la porte d'entrée ; `Chemin_Ronde1` : 20 points, 10 arrêts (entrée, salon ×2, cuisine ×2, couloir ×2, **embrasure** de la salle de bain, couloir, **embrasure** de la chambre, entrée) ; *Duree Arret* = **4 s** sur l'instance. Durée simulée 73 s, mesurée 80,8 s (éditeur en arrière-plan).
+- **Cachettes** : (1) chambre, derrière l'armoire, x 360–440, y 980–1040, point (400 ; 1010) ; (2) salle de bain, derrière la colonne, x 1460–1540, y 780–900, point (1500 ; 800).
+- **Menu** : `WBP_MenuPrincipal` → *Niveau Mission* = `L_Maison`. **Chrono** : `DA_Mission_Maison` **inchangé** (480 s, justifié dans le journal §4.10).
+- **Équilibrage** : sans rien faire 40 / 53 = **75,5 %** ; scénario minimal réussi (housse avec corps + 3 morceaux par la porte arrière, lampe, chaise, couteau par les fenêtres, aucune tache nettoyée) 10 / 53 = **18,9 %**.
+- **Écarts** : 4 fenêtres ; porte salon → cuisine alignée sur la porte arrière (chemin de la housse) et double accès au salon ; *Duree Arret* 4 s sur l'instance ; colonne ajoutée en salle de bain ; une seule empreinte (marge au-dessus de 60 %).
+- **Point ouvert (orchestrateur)** : `Nettoyeur.Mission.Echapper` (ronde simulée) compte **aussi le couteau masqué** comme vu → 12 vues, 86,8 % ; fuir est donc plus pénalisant que rester caché (code T007/T010, hors périmètre).
+
+## Procédure de test QA (valeurs attendues)
+Ouvrir `L_Maison` (ou partir du menu). Éditeur **au premier plan** pour les mesures de durée et les tests de cachette (en arrière-plan, l'éditeur tourne à ≈ 3 images/s). Après un `BugItGo`, taper `Walk`.
+
+| # | Procédure | Attendu |
+|---|---|---|
+| Q1 | Ouvrir `L_MenuPrincipal`, **Jouer** | `L_Maison` se charge, HUD + chrono 08:00, tableau lisible dans l'entrée (à droite du joueur), réticule ; log `Mission demarree : DA_Mission_Maison … 480 s` |
+| Q2 | `Nettoyeur.ListePreuves` | **13 preuves, Total maximal = 53,00** ; `Corps_Demembre` gravité 12 (surchargée) ; aucune `Evacuee=oui` ; aucun nom `_Test` |
+| Q3 | `Nettoyeur.Ronde.Etat` | `1 policier(s)`, `Policier_1 | Etat = Cache | Point 1/20 (arret) | Position = (70 ; 850 ; 92)` |
+| Q4 | Parcourir les 6 pièces à pied | lisibles, éclairées, ciel bleu par les fenêtres ; aucun passage à travers un mur ou un meuble |
+| Q5 | Marcher / sauter contre la porte d'entrée, la porte arrière et chaque fenêtre (y compris debout sur le plan de travail et sur la baignoire) | on ne sort jamais (porte d'entrée : arrêt à x ≈ 45 ; porte arrière : x ≈ 1555) |
+| Q6 | Lancer un objet par **chaque** fenêtre : lampe (F1 salon), chaise (F2 cuisine), couteau (F3 chambre, le prendre derrière le canapé), un outil ou autre objet (F4 salle de bain) ; poser/lancer un objet par la porte d'entrée | `Preuve evacuee dehors : …` (ou `Outil jete dehors`) pour chacun |
+| Q7 | Housse : la traîner au salon, l'ouvrir (E), y traîner le corps, y lâcher les 3 morceaux, la fermer, la traîner par P3 → cuisine → **porte arrière** | `Housse evacuee dehors : Housse, 4 preuve(s)` ; housse ouverte → refusée ; housse vide → refusée |
+| Q8 | Aucune action, joueur caché en **cachette 1** (`BugItGo 400 1010 100 0 90 0`), `Nettoyeur.Mission.FinChrono`, vitesse 1 | arrêts aux points 0, 3, 4, 6, 8, 10, 12, 14, 16, 19 (4 s), **aucun `passage bloque`**, jamais `voit le joueur` ; ronde **≈ 73–81 s** (60–90) ; `ECHEC | RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2` (couteau et empreinte non vus) |
+| Q9 | Même chose en **cachette 2** (`BugItGo 1500 800 100 0 90 0`) | jamais `voit le joueur`, fin normale |
+| Q10 | Joueur au centre de la chambre (`BugItGo 700 900 100 0 90 0`), FinChrono, vitesse 1 | `voit le joueur` vers le point 16, puis `arrestation` → `ECHEC | Raison = Arrete` |
+| Q11 | Scénario réussi : Q7 + lampe, chaise, couteau dehors, aucune tache nettoyée, se cacher, FinChrono | `SUCCES | Score final = 18.9 % | Vues = 5 | Evacuees = 7` (≈ 7,5 % si 3 taches nettoyées) |
+| Q12 | `Nettoyeur.Mission.Echapper` sur une partie neuve, puis **Retour au menu** | résultat (`Raison = Echappe`, 12 vues, 86,8 % : voir point ouvert) puis `L_MenuPrincipal` |
+| Q13 | Log `Saved/Logs/Nettoyeur.log` | aucun Warning ni Error de `LogMission`, `LogPolice`, `LogPreuves`, `LogCorps`, `LogOutils` |
+| Q14 | Non-régression | `Lvl_FirstPerson` et `L_Maison01` non modifiés (`git status`) ; nettoyage (éponge sur une tache, chiffon sur l'empreinte), Grab, Pull, lancer visé, housse, ronde OK dans `L_Maison` |
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
