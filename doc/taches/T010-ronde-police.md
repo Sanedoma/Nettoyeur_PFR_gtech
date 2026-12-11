@@ -1,6 +1,6 @@
 # T010 — Ronde de police
 
-**Statut :** Prêt pour QA — code compilé (`327e3e1`, gameplay-cpp), contenu fait (editeur-contenu, 2026-12-11, non commité)
+**Statut :** Validé QA — en attente du développeur (QA 2026-12-11, rapport dans `doc/agents/qa.md` ; remarque de gameplay R1 à trancher par l'orchestrateur)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T010-ronde-police`, depuis `tache/T009-corps-housse` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -90,15 +90,15 @@ Aucun changement de formule : le score final reste celui de T007, calculé sur l
 - La maison (T011) et le packaging (T012).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Fin du chrono : le policier apparaît, suit son chemin, s'arrête et balaie aux points d'arrêt. Le HUD affiche « La police inspecte… ».
-- [ ] Une preuve visible sur son chemin est **vue** (log + `Ronde.Etat`). Une preuve **masquée** par un obstacle ne l'est **pas**. Une preuve UV n'est jamais vue. La housse pleine dans la maison est vue.
-- [ ] Joueur dans le cône sans obstacle pendant au moins 0,5 s → **échec** `Arrete` immédiat. Joueur caché derrière un obstacle → pas d'échec.
-- [ ] Fin du chemin → écran de résultat, raison `RondeTerminee`. Le bilan correspond à ce que le policier a réellement vu (calcul dans le rapport QA).
-- [ ] S'échapper pendant la ronde → reste simulé, raison `Echappe`. Niveau sans policier → ronde simulée comme en T007.
-- [ ] Debug : cône et rayons visibles.
-- [ ] Aucune régression : nettoyage, outils, Grab, Pull, lancer, mission, zone Dehors, corps, housse. Le log ne contient aucun Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Compilation sans erreur ni avertissement.
+- [x] Fin du chrono : le policier apparaît, suit son chemin, s'arrête et balaie aux points d'arrêt. Le HUD affiche « La police inspecte… ».
+- [x] Une preuve visible sur son chemin est **vue** (log + `Ronde.Etat`). Une preuve **masquée** par un obstacle ne l'est **pas**. Une preuve UV n'est jamais vue. La housse pleine dans la maison est vue.
+- [x] Joueur dans le cône sans obstacle pendant au moins 0,5 s → **échec** `Arrete` immédiat. Joueur caché derrière un obstacle → pas d'échec.
+- [x] Fin du chemin → écran de résultat, raison `RondeTerminee`. Le bilan correspond à ce que le policier a réellement vu (calcul dans le rapport QA).
+- [x] S'échapper pendant la ronde → reste simulé, raison `Echappe`. Niveau sans policier → ronde simulée comme en T007.
+- [x] Debug : cône et rayons visibles.
+- [x] Aucune régression : nettoyage, outils, Grab, Pull, lancer, mission, zone Dehors, corps, housse. Le log ne contient aucun Warning ni Error du jeu.
+- [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
