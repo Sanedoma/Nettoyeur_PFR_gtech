@@ -203,6 +203,43 @@ Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procéd
 
 **R3 : rien** (D033 : se cacher derrière l'objet tenu est voulu).
 
+
+### Correctif « texte du verdict » (demande du développeur) — 2026-12-11
+**Problème.** Le développeur, resté caché toute la ronde, a lu « MISSION ÉCHOUÉE », « La police a terminé sa ronde. » et « Score final (vu par la police) : 66,7 % » et a cru avoir été **vu**. La logique était juste (échec car 66,7 % > seuil 25 %, D025), mais l'écran ne disait pas **pourquoi**.
+
+**Fichiers :** `Source/Nettoyeur/Mission/WidgetResultat.h` et `.cpp`. **Un `.h` change** (trois `UPROPERTY` nouvelles) : **fermer l'éditeur et compiler avec `Build.bat`**, Live Coding ne suffit pas.
+
+**Ce qui change.**
+- Trois textes réglables (*Resultat | Textes*, comme les autres, modifiables dans les *Class Defaults* de `WBP_Resultat`) :
+  - `TexteVerdictArrete` : « Échec : la police t'a vu. » ;
+  - `TexteVerdictEchecScore` : « Échec : la police a trouvé trop de preuves ({Score} % > seuil {Seuil} %). » + à la ligne « Toi, elle ne t'a pas vu. » ;
+  - `TexteVerdictSucces` : « Réussite : la police n'a pas trouvé assez de preuves ({Score} % ≤ seuil {Seuil} %). »
+- `AfficherResultat` choisit le verdict avec **la même règle** que `UMissionSubsystem::CalculerResultat` (D025) : raison `Arrete` → verdict « vu » ; sinon `bSucces` → réussite, sinon échec sur le score. Rien n'est recalculé : on lit `Raison` et `bSucces` du bilan. Le verdict est lui-même un format : on le remplit avec les mêmes arguments (`{Score}`, `{Seuil}`, une décimale), puis il devient l'argument `{Verdict}` de `FormatDetails`.
+- `FormatDetails` : nouvelle ligne `{Verdict}` juste sous `{Raison}` ; « Score final (vu par la police) » devient « **Score des preuves vues par la police** » ; « Preuves vues par la police » ne change pas. La raison « Tu as été arrêté par la police. » est gardée.
+- Une seule phrase de cause par cas : l'arrestation garde sa raison **et** son verdict (« la police t'a vu ») ; une fuite qui échoue sur le score reçoit le verdict « trop de preuves… Toi, elle ne t'a pas vu » (vrai : il est parti sans être vu).
+
+**Vérifications dans l'éditeur (lecture seule, MCP).**
+- Les valeurs de `WBP_Resultat` (objet par défaut de `WBP_Resultat_C`) sont **identiques** aux valeurs du C++ ; dans le fichier `WBP_Resultat.uasset`, ni le nom `FormatDetails`, ni les textes, ni « Score final » n'apparaissent : **le Blueprint ne surcharge aucun texte**, les nouveaux défauts C++ s'appliqueront tels quels. Équivalent manuel : ouvrir `WBP_Resultat` → **Class Defaults** → *Resultat | Textes* : aucune flèche jaune « Réinitialiser » à côté des textes.
+- Place : `TexteDetails` est en police **26** dans une Vertical Box centrée (fiche T007, G3). Avec le verdict sur une ligne, ou sur deux en cas d'échec sur le score, l'écran a 11 lignes de détails (≈ 11 × 36 px) + titre 56 + bouton : environ 600 px, ce qui tient en 1080 et en 720 (Unreal réduit l'interface avec la hauteur de la fenêtre). La ligne la plus longue (~75 caractères, verdict d'échec) fait environ 1100 px en police 26 : elle tient en 1920. **Si elle déborde en fenêtré**, geste du développeur : `WBP_Resultat` → Concepteur → `TexteDetails` → *Apparence → Police → Taille* = **22**, ou cocher *Retour à la ligne automatique (Auto Wrap Text)*. Je ne l'ai pas changé (non constaté).
+
+**Piège / geste clé (Fil pédagogique).** Un écran de résultat doit dire **pourquoi**, pas seulement **quoi** : « échoué » + un pourcentage laisse le joueur deviner la cause, et il devine souvent mal. Geste : une phrase de verdict qui nomme la cause et la compare au seuil.
+
+
+### Ajout « réticule » (demande du développeur) — 2026-12-11
+**Objectif :** un petit carré au centre de l'écran pour savoir où l'on vise.
+**Fichiers :** `Source/Nettoyeur/WidgetReticule.h/.cpp` (**créés**, `UWidgetReticule`) ; `Source/Nettoyeur/PersonnageNettoyeur.h/.cpp` (**modifiés** : création, retrait, masquage). **Deux `.h`** (un nouveau, `PersonnageNettoyeur.h` modifié) : fermer l'éditeur, `Build.bat`.
+
+**Où et pourquoi.** Un widget à part, **dessiné entièrement par le C++**, créé par le personnage avec la ceinture et le HUD (`PreparerInterfaceJoueur` → `CreerWidgetReticule`) :
+- `WBP_Interaction` est créé par le graphe Blueprint du personnage et cache ses éléments quand rien n'est visé ; `UWidgetHudMission` se cache hors des phases Nettoyage / Ronde, donc dans un niveau de test sans mission. Y ajouter le réticule aurait obligé à changer leurs règles d'affichage, ou à poser un élément dans leur Concepteur.
+- Un widget à lui : présent en mission **et** sans mission (le personnage le crée toujours), aucun Concepteur, aucun Widget Blueprint (`ClasseWidgetReticule` = la classe C++ par défaut, réglée dans le constructeur du personnage), et une seule règle de masquage : `GererFinMission` le passe en *Collapsed* quand l'écran de résultat s'affiche. Le menu principal n'a pas de personnage : pas de réticule. `EndPlay` le retire comme les autres widgets. En *HitTestInvisible* : il ne prend jamais un clic.
+- Réglages (`UPROPERTY`, catégorie *Reticule*) : `Taille` 5, `Couleur` blanc à 0,8 d'opacité, `EpaisseurContour` 1, `CouleurContour` noir à 0,5 (lisible sur un mur clair). Pour les changer sans C++ : Widget Blueprint enfant de `WidgetReticule` (Class Defaults), choisi dans *Classe Widget Reticule* du personnage.
+
+<a id="notion-nativepaint"></a>
+> **Notion nouvelle — Dessiner un widget en C++ : `NativePaint` et `FSlateDrawElement::MakeBox`**
+> Un `UUserWidget` peut se dessiner lui-même, sans élément dans le Concepteur, en redéfinissant `NativePaint(Args, AllottedGeometry, …, OutDrawElements, LayerId, …) const`. `AllottedGeometry` est la zone du widget (tout l'écran pour un widget ajouté au viewport : `GetLocalSize() × 0,5` = le centre). `FSlateDrawElement::MakeBox(OutDrawElements, Couche, AllottedGeometry.ToPaintGeometry(Taille, FSlateLayoutTransform(Position)), Pinceau, ESlateDrawEffect::None, Couleur)` ajoute un rectangle à la liste de dessin ; le pinceau `FCoreStyle::Get().GetBrush("WhiteBrush")` est un blanc uni que la couleur teinte. Chaque élément dessiné au-dessus d'un autre prend une **couche** de plus (`++Couche`), et la fonction rend la dernière couche utilisée. C'est appelé à chaque image d'affichage : n'y mettre que du dessin, aucun calcul de jeu. Une classe C++ de widget sans Widget Blueprint se crée normalement avec `CreateWidget<UWidgetReticule>(Controleur, UWidgetReticule::StaticClass())`. (Ajoutée à `doc/notions.md`.)
+
+**Piège / geste clé (Fil pédagogique).** Pour un élément d'interface qui doit être là « tout le temps », ne pas le greffer sur un widget qui a ses propres règles d'apparition (prompt, chrono) : lui donner son propre widget, et une seule règle pour le cacher.
+
 ---
 
 ## T009 — Corps et housse mortuaire (code) — 2026-12-10

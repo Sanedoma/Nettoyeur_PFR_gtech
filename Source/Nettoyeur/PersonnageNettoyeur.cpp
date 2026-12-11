@@ -14,6 +14,7 @@
 #include "Mission/MissionSubsystem.h"
 #include "Mission/WidgetHudMission.h"
 #include "Mission/WidgetResultat.h"
+#include "WidgetReticule.h"
 #include "Outils/InventaireComponent.h"
 #include "Outils/WidgetCeinture.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
@@ -35,6 +36,9 @@ APersonnageNettoyeur::APersonnageNettoyeur()
     // T006 : la ceinture. Composant logique (sans position) : il trouve lui-même
     // la visée, la caméra et le Character Movement au BeginPlay.
     Inventaire = CreateDefaultSubobject<UInventaireComponent>(TEXT("Inventaire"));
+
+    // T010 : réticule dessiné par le C++ ; aucun Widget Blueprint à créer.
+    ClasseWidgetReticule = UWidgetReticule::StaticClass();
 }
 
 bool APersonnageNettoyeur::CanJumpInternal_Implementation() const
@@ -103,6 +107,11 @@ void APersonnageNettoyeur::EndPlay(const EEndPlayReason::Type EndPlayReason)
         WidgetHudMission->RemoveFromParent();
         WidgetHudMission = nullptr;
     }
+    if (WidgetReticule)
+    {
+        WidgetReticule->RemoveFromParent();
+        WidgetReticule = nullptr;
+    }
     if (WidgetResultat)
     {
         WidgetResultat->RemoveFromParent();
@@ -122,6 +131,7 @@ void APersonnageNettoyeur::PreparerInterfaceJoueur()
 
     CreerWidgetCeinture();
     CreerWidgetHudMission();
+    CreerWidgetReticule();
 
     // T007 : en venant du menu principal, la fenêtre est restée en mode « UI
     // seulement » avec le curseur (ces réglages vivent dans le viewport, qui survit
@@ -181,6 +191,27 @@ void APersonnageNettoyeur::CreerWidgetHudMission()
     }
 }
 
+void APersonnageNettoyeur::CreerWidgetReticule()
+{
+    if (WidgetReticule || !ClasseWidgetReticule || WidgetResultat)
+    {
+        return; // déjà créé, aucune classe, ou mission déjà finie
+    }
+
+    APlayerController* Controleur = Cast<APlayerController>(GetController());
+    if (!Controleur || !Controleur->IsLocalController())
+    {
+        return;
+    }
+
+    // Classe C++ sans Widget Blueprint : CreateWidget fonctionne aussi, le dessin est dans NativePaint.
+    WidgetReticule = CreateWidget<UWidgetReticule>(Controleur, ClasseWidgetReticule);
+    if (WidgetReticule)
+    {
+        WidgetReticule->AddToViewport();
+    }
+}
+
 void APersonnageNettoyeur::GererFinMission(const FResultatMission& Resultat)
 {
     APlayerController* Controleur = Cast<APlayerController>(GetController());
@@ -213,6 +244,12 @@ void APersonnageNettoyeur::GererFinMission(const FResultatMission& Resultat)
     // Le bilan d'abord, puis l'affichage, au-dessus de tout le reste (ZOrder élevé).
     WidgetResultat->AfficherResultat(Resultat);
     WidgetResultat->AddToViewport(100);
+
+    // T010 : plus de visée sur l'écran de résultat.
+    if (WidgetReticule)
+    {
+        WidgetReticule->SetVisibility(ESlateVisibility::Collapsed);
+    }
 
     // Le chrono n'a plus de sens (il se cache déjà hors Nettoyage) : on le retire.
     if (WidgetHudMission)

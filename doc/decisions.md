@@ -170,3 +170,7 @@
 **Décision (développeur, sur la remarque QA R1/R3) :**
 - **Le policier traverse les objets déplaçables** (objets physiques simulés : caisses, corps, housse, outils, preuves portables) : seuls les murs et le décor fixe l'arrêtent. Une caisse posée sur son chemin ne peut plus saboter la ronde.
 - **Se cacher derrière l'objet qu'on tient est voulu** : les rayons vers le joueur restent bloqués par un objet porté (Grab / Pull). Pas de correction.
+
+## D034 — Verdict explicite et réticule — 2026-12-11
+**Décision (développeur, pendant la validation de T010) :** l'écran de résultat affiche une ligne de **verdict** qui donne la cause (arrêté / trop de preuves vues avec score et seuil / réussite) ; « Score final (vu par la police) » devient « Score des preuves vues par la police ». Un **réticule** (petit carré blanc au centre, `UWidgetReticule`, créé par le personnage) indique où l'on vise ; caché sur l'écran de résultat.
+**Raison :** le développeur, resté caché, a cru avoir été vu (texte ambigu) ; la visée manquait de repère.

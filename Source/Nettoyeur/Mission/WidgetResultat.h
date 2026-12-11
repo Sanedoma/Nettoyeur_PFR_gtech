@@ -44,7 +44,24 @@ public:
 	FText TexteRaisonArrete;
 
 	/**
-	 * Detail du bilan. Arguments : {Raison}, {Score}, {Seuil} (en %, une decimale),
+	 * T010 (verdict) : POURQUOI c'est un echec, quand le joueur a ete arrete.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes")
+	FText TexteVerdictArrete;
+
+	/**
+	 * T010 (verdict) : echec a cause du score (joueur NON vu). Arguments : {Score}, {Seuil}
+	 * (en %, une decimale). Sans cette phrase, un joueur reste cache croyait avoir ete vu.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes", meta = (MultiLine = true))
+	FText TexteVerdictEchecScore;
+
+	/** T010 (verdict) : reussite. Arguments : {Score}, {Seuil} (en %, une decimale). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes", meta = (MultiLine = true))
+	FText TexteVerdictSucces;
+
+	/**
+	 * Detail du bilan. Arguments : {Raison}, {Verdict} (T010 : la phrase de verdict choisie), {Score}, {Seuil} (en %, une decimale),
 	 * {Vues}, {Restantes}, {Emportees}, {Evacuees}, {Traitees}, {Traces}, {Temps} (mm:ss).
 	 * T008 : {Emportees} et {Evacuees} ajoutes ; un argument absent du texte est ignore.
 	 */

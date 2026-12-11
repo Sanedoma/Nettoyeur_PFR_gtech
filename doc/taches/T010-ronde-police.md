@@ -116,6 +116,8 @@ Détail et explications : `doc/agents/gameplay-cpp.md`, entrée T010.
 - **Modifiés :** `Mission/MissionSubsystem.h/.cpp` (départ des policiers, `SignalerFinChemin`, arrêt à la fin), `Mission/WidgetHudMission.h/.cpp` (`TexteRonde`), `Evidence/EvidenceComponent.h/.cpp` (`GetActeurVisible`).
 - **Compilation :** éditeur **fermé** puis `Build.bat` (nouvelles classes et `UPROPERTY` : Live Coding ne suffit pas).
 - **Correctifs après QA (D033, R2, R4, R5)** : `Police/Policier.cpp` seulement (Live Coding) — le policier traverse les objets qui simulent la physique **sans les pousser** (capsule en *QueryOnly*, R5) ; policier détruit pendant la ronde → la mission est prévenue ; `Joueur vu` remis à non à la fin.
+- **Correctif « texte du verdict »** : `Mission/WidgetResultat.h/.cpp` (un `.h` change : éditeur fermé + `Build.bat`) — phrase de verdict (arrêté / trop de preuves, non vu / réussite) et libellé « Score des preuves vues par la police ».
+- **Ajout « réticule »** : `WidgetReticule.h/.cpp` (nouveau, dessiné en C++ par `NativePaint`) et `PersonnageNettoyeur.h/.cpp` (création, masquage à l'écran de résultat) ; aucun geste dans le Concepteur ; éditeur fermé + `Build.bat`.
 - **Choix à valider par l'orchestrateur :** chemin = liste de points (pas de spline) ; policiers posés dans le niveau et cachés jusqu'à la ronde ; regard penché de `InclinaisonRegard` = 15° ; `HauteurMarche` = 20 cm (plus bas = enjambé) ; bloqué → attend 1 s et réessaie, renonce au point après `DureeMaxBloque` = 8 s (la ronde finit toujours).
 
 ### Réglages (Détails de `BP_Policier` ou de l'instance)
@@ -221,6 +223,8 @@ Préparation : PIE dans `Lvl_FirstPerson` ; `Nettoyeur.ListePreuves` → **8 pre
 | Q13 | Housse fermée et pleine jetée dans la zone Dehors **pendant** la ronde | rien ne s'évacue (phase Ronde, T008) ; si le policier la voit, son contenu est vu |
 | Q14 | `Nettoyeur.Ronde.Debug 0` | plus de cône ni de rayons |
 | Q15 | Non-régression | nettoyage, outils, Grab / Pull / lancer, zone Dehors, corps, housse comme en T009 ; log sans Warning ni Error du jeu |
+| Q17 (verdict) | Écran de résultat dans trois cas : (a) caché toute la ronde, fin du chemin (Q4) ; (b) arrêté (Q6) ; (c) réussite : `Nettoyeur.Mission.Duree 5` après avoir neutralisé assez de preuves (ex. `Nettoyeur.TestEtat` → Neutralisee sur les deux corps et le couteau : score ≤ 25 %), caché, fin du chemin | (a) titre ÉCHOUÉE, sous « La police a terminé sa ronde. » : « Échec : la police a trouvé trop de preuves (66,7 % > seuil 25,0 %). » puis « Toi, elle ne t'a pas vu. » ; ligne « Score des preuves vues par la police : 66,7 % (seuil : 25,0 %) » ; (b) « Tu as été arrêté par la police. » puis « Échec : la police t'a vu. » ; (c) titre RÉUSSIE, « Réussite : la police n'a pas trouvé assez de preuves (x % ≤ seuil 25,0 %). » ; aucune ligne coupée ni hors écran |
+| Q18 (réticule) | PIE dans `Lvl_FirstPerson` (mission) puis dans un niveau sans `ConfigMission` ; viser des objets ; aller jusqu'à l'écran de résultat ; revenir au menu | petit carré blanc (≈ 5 px, contour sombre) au centre, visible pendant le Nettoyage **et** la Ronde, et dans le niveau sans mission ; la cible du prompt est bien celle sous le réticule ; **caché** sur l'écran de résultat et absent du menu principal ; le bouton « Retour au menu » reste cliquable ; log sans Warning |
 
 Calcul du score : total 45 = 2 + 2 + 7 + 6 + 10 + 10 + 4 + 4 (inchangé depuis T009) ; score final = 100 × Σ(gravité × intensité au moment vu) / 45.
 

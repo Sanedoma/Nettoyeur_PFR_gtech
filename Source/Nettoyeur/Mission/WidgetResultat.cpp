@@ -22,9 +22,19 @@ UWidgetResultat::UWidgetResultat(const FObjectInitializer& ObjectInitializer)
 	TexteRaisonRonde = LOCTEXT("RaisonRonde", "La police a terminé sa ronde.");
 	TexteRaisonEchappe = LOCTEXT("RaisonEchappe", "Tu t'es échappé avant la fin.");
 	TexteRaisonArrete = LOCTEXT("RaisonArrete", "Tu as été arrêté par la police.");
+
+	// T010 : le verdict dit POURQUOI (arrete, ou trop / pas assez de preuves vues).
+	TexteVerdictArrete = LOCTEXT("VerdictArrete", "Échec : la police t'a vu.");
+	TexteVerdictEchecScore = LOCTEXT("VerdictEchecScore",
+		"Échec : la police a trouvé trop de preuves ({Score} % > seuil {Seuil} %).\n"
+		"Toi, elle ne t'a pas vu.");
+	TexteVerdictSucces = LOCTEXT("VerdictSucces",
+		"Réussite : la police n'a pas trouvé assez de preuves ({Score} % ≤ seuil {Seuil} %).");
+
 	FormatDetails = LOCTEXT("FormatDetails",
 		"{Raison}\n"
-		"Score final (vu par la police) : {Score} % (seuil : {Seuil} %)\n"
+		"{Verdict}\n"
+		"Score des preuves vues par la police : {Score} % (seuil : {Seuil} %)\n"
 		"Preuves vues par la police : {Vues}\n"
 		"Preuves restantes dans la maison (non vues) : {Restantes}\n"
 		"Preuves emportées avec toi : {Emportees}\n"
@@ -99,6 +109,12 @@ void UWidgetResultat::AfficherResultat(const FResultatMission& Resultat)
 	Arguments.Add(TEXT("Traitees"), FText::AsNumber(Resultat.NombrePreuvesTraitees));
 	Arguments.Add(TEXT("Traces"), FText::AsNumber(Resultat.NombreTracesJoueur));
 	Arguments.Add(TEXT("Temps"), UMissionSubsystem::FormaterTemps(Resultat.TempsUtilise));
+
+	// T010 : verdict. Meme regle que UMissionSubsystem::CalculerResultat (D025) :
+	// arrete = echec quoi qu'il arrive ; sinon bSucces dit si le score <= seuil.
+	const FText& FormatVerdict = Resultat.Raison == ERaisonFinMission::Arrete ? TexteVerdictArrete
+		: (Resultat.bSucces ? TexteVerdictSucces : TexteVerdictEchecScore);
+	Arguments.Add(TEXT("Verdict"), FText::Format(FormatVerdict, Arguments));
 
 	TexteDetails->SetText(FText::Format(FormatDetails, Arguments));
 }

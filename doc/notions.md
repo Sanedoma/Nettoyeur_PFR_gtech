@@ -140,6 +140,7 @@
 - **Construire des widgets en C++ (`WidgetTree->ConstructWidget`, slots, `FMargin`, `FSlateFontInfo`)** — ajouter des éléments au Concepteur en jeu ; réglages de placement portés par le slot → [explication](agents/gameplay-cpp.md#notion-widget-cpp)
 - **Créer et afficher un widget en C++ (`CreateWidget`, `AddToViewport`, `RemoveFromParent`, `IsLocalController`, `NotifyControllerChanged`)** — nœuds *Create Widget* / *Add to Viewport* en C++ ; attendre qu'un joueur local contrôle le pawn → [explication](agents/gameplay-cpp.md#notion-createwidget-cpp)
 - **`UWidgetComponent`** — widget UMG dessiné dans le monde (Widget Class, Space World, Draw Size) ; pas forcément de joueur propriétaire → [explication](agents/gameplay-cpp.md#notion-widgetcomponent)
+- **Dessiner un widget en C++ (`NativePaint`, `FSlateDrawElement::MakeBox`, `WhiteBrush`, couches)** — un `UUserWidget` sans Concepteur qui dessine des formes ; centre = `GetLocalSize() × 0,5` → [explication](agents/gameplay-cpp.md#notion-nativepaint)
 - **Clic d'un bouton en C++ (`UButton::OnClicked`, `SetIsEnabled`)** — s'abonner au clic au `NativeConstruct` ; griser après un clic → [explication](agents/gameplay-cpp.md#notion-bouton-onclicked)
 - **Pause (`SetGamePaused`) et modes d'entrée (`FInputModeGameOnly` / `UIOnly`, curseur, `SetIsFocusable`)** — le monde s'arrête, l'UI répond ; qui reçoit clavier et souris ; le mode survit au changement de niveau → [explication](agents/gameplay-cpp.md#notion-pause-modes-entree)
 
