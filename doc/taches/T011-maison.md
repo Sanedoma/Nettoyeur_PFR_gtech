@@ -1,6 +1,6 @@
 # T011 — La maison (greybox)
 
-**Statut :** Renvoyé à l'orchestrateur (R1 : Pull soulevé par le plafond, correctif code ou niveau à choisir) et à `editeur-contenu` (R2 : couteau masqué impossible à ramasser) — QA 2026-12-11, voir `doc/agents/qa.md`
+**Statut :** Renvoyé à l'orchestrateur — revérification QA n° 1 (2026-12-11) : R1, R2, R3 corrigés ; **R5 bloquant** : la housse traînée (orientation figée, 190 cm) ne passe pas P1 (100 cm), le scénario de réussite au vrai Pull est injouable. Voir `doc/agents/qa.md`.
 **Agents :** `editeur-contenu` (niveau, placement, réglages), puis `qa` ; `gameplay-cpp` seulement si un manque bloquant apparaît (à signaler à l'orchestrateur, pas de code sans accord)
 **Branche :** `tache/T011-maison`, depuis `tache/T010-ronde-police` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -105,12 +105,12 @@ Construire **le niveau de mission du sprint** : une petite maison en **formes gr
 - [x] Menu → Jouer ouvre `L_Maison` ; la mission démarre (HUD, chrono, tableau) ; S'échapper → résultat → menu.
 - [x] La maison a 5 à 6 pièces lisibles, des ouvertures extérieures, un plafond et un éclairage suffisant ; le joueur ne peut pas sortir ni passer à travers un mur.
 - [x] Le spawn contient : 4 outils, 1 housse, le tableau et le bouton.
-- [ ] Toutes les preuves prévues sont placées, sans aucun asset de test. Une preuve est masquée au départ. *(QA : non coché — R2, le couteau masqué ne peut pas être ramassé.)*
+- [x] Toutes les preuves prévues sont placées, sans aucun asset de test. Une preuve est masquée au départ. *(QA revérif. n° 1 : R2 corrigé, couteau saisi avec la vraie visée, non vu par la ronde.)*
 - [x] Chaque ouverture extérieure évacue un objet lancé ou une housse fermée. Aucune preuve n'est évacuée au démarrage. Aucune zone ne touche l'intérieur.
 - [x] La ronde passe par toutes les pièces, dure 60 à 90 s et finit toujours. Le policier ne se bloque pas.
 - [x] Les 2 cachettes fonctionnent : pas d'arrestation. Hors cachette : arrestation.
 - [x] Équilibrage : le score sans rien faire est supérieur à 60 %. Un scénario de nettoyage documenté passe sous 25 % dans le temps du chrono.
-- [ ] Le log ne contient aucun Warning ni Error du jeu. Aucune régression des systèmes : nettoyage, outils, Grab, Pull, lancer, corps, housse, ronde. *(QA : non coché — R1, le Pull soulève la housse et le corps jusqu'au plafond dans `L_Maison`.)*
+- [ ] Le log ne contient aucun Warning ni Error du jeu. Aucune régression des systèmes : nettoyage, outils, Grab, Pull, lancer, corps, housse, ronde. *(QA revérif. n° 1 : non coché — R1 corrigé (la housse reste au sol), mais R5 : la housse traînée ne passe pas la porte entrée → salon, le trajet housse → corps → porte arrière est impossible.)*
 - [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes QA (rappel)

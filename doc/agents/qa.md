@@ -4,6 +4,87 @@
 
 ---
 
+## QA T011 (revérification n° 1 : R1, R2, R3) — La maison (greybox) — 2026-12-11
+**Verdict :** ❌ **Renvoyé à l'orchestrateur.**
+- R1, R2 et R3 sont corrigés.
+- Mais le vrai Pull de la housse fait apparaître un **nouveau bloquant (R5)** : la housse ne peut pas aller de l'entrée au salon, et le scénario de réussite reste injouable à la main.
+
+**Branche et méthode.** Branche `tache/T011-maison`, HEAD `6da9f10`. Live Coding : `Live coding succeeded` à 15:34:51 dans le log. 5 sessions de PIE.
+
+Ce que j'ai utilisé :
+- les fonctions de jeu `Pull`, `RelacherPull`, `ActionPrincipale` et `EntrerModeLancer` ;
+- `K2_TeleportTo` et `SetControlRotation` pour le joueur ;
+- les commandes `Nettoyeur.*`.
+
+Ce que je n'ai pas fait : brancher un delegate Python, ou appeler `set_editor_property` en PIE. État final : aucun paquet modifié, `git status` propre, `L_Maison` rouvert dans l'éditeur.
+
+### Compilation
+- Pas de build lancé par moi : Live Coding a été fait par le développeur, `Live coding succeeded` à 15:34:51.
+- Relecture du diff `b365500` :
+  - le rayon de sol part maintenant de `HeldBottomZ + PullStepHeight` (50 cm), le reste ne change pas ;
+  - le code est simple, commenté et sans Tick ajouté ;
+  - D035 est consignée dans `decisions.md`.
+
+### Points renvoyés
+- **R1 — corrigé pour le plafond.**
+  - Vrai Pull de la housse dans l'entrée : elle reste au sol, de **z 8,0 à 11,4**, sur 8 déplacements (avant : 294 à 329).
+  - Vrai Pull du corps démembré dans le salon : il reste au sol (z 11,8 à 15,5) tant qu'il ne touche pas de meuble.
+  - Le cas « sous ou près d'une table ou d'un lit » n'existe pas tel quel : les meubles sont des blocs pleins, on ne peut rien glisser dessous.
+  - **Effet de la marche de 50 cm, que j'ai observé** : en tirant le corps vers la table basse (45 cm), l'objet monte dessus, puis il est passé **à travers le canapé** (corps retrouvé en x 89, dans le volume x 70–160). Ce n'est pas fiable à 3 images par seconde (l'éditeur est en arrière-plan) : **à refaire par le développeur au premier plan** (procédure, étape 3).
+- **R2 — corrigé.**
+  - Couteau saisi avec la **vraie visée** depuis le passage nord : joueur en (50 ; 60), caméra (50,9 ; 46,6 ; 167,5), tangage −44,3° → focus `Couteau_DerriereCanape`, `ActionPrincipale` → objet tenu.
+  - Ronde complète, joueur dans la **cachette 2** (vitesse 2) : `11 preuve(s) vue(s)`, **sans le couteau**, `ECHEC | RondeTerminee | 75.5 % | Vues = 11 | Restantes = 2` ; jamais `voit le joueur`.
+  - Je n'ai pas réussi à relancer le couteau par une fenêtre : en téléportant le joueur, l'objet tenu traîne derrière et se coince dans les murs. C'est un artefact du test, pas du niveau. Le passage d'objets par les fenêtres avait déjà été prouvé au premier passage.
+- **R3 — corrigé** : `Sol_Dehors` = `WorldGridMaterial` dans le journal (§4.4 et nouvelle entrée §4.5).
+
+### Nouveau problème
+**R5 — BLOQUANT — La housse traînée ne passe pas la porte entrée → salon (P1), ni aucune porte « dans l'autre sens ».**
+- *Constat* :
+  - le vrai Pull garde l'**orientation de la saisie** : `HeldTargetRotation` est figé dans `Pull()`, et le Physics Handle tient la rotation (*Soft Angular Constraint*, rigidité 1500) ;
+  - la housse est posée en long sur l'axe X (190 × 70 cm) et ne peut être que tirée (profil : Pull et Utiliser seulement) ;
+  - tirée vers le nord, elle bute sur le mur y = 500 : centre bloqué à **y 543**, lacet −4° au plus, même en tirant en biais (elle s'enfonce de 2 cm dans le sol contre le montant). P1 ne fait que 100 cm de large.
+- *Conséquence pour le plan* :
+  - un objet long orienté selon X ne passe que les portes des murs x = cte : PE, P6, P3, P2 ;
+  - orienté selon Y, il ne passe que celles des murs y = cte : P1, P4, P5, P7, P8 ;
+  - la housse part de l'entrée, le corps est au salon, la sortie la plus proche est P2 (cuisine). Il faut donc passer des portes **des deux sortes** : **impossible**, quelle que soit l'orientation de départ ;
+  - la housse ne peut pas atteindre le corps, ou ne peut plus ressortir.
+  - Le corps démembré (162 cm de long, selon X) a le même problème pour aller du salon vers l'entrée par P1.
+  - **Le scénario de réussite au vrai Pull est donc injouable**, comme demandé.
+- *Pourquoi personne ne l'avait vu* : au premier passage, la housse ne pouvait pas être tirée du tout (R1), et l'agent l'avait poussée avec une vitesse.
+- *Correctifs possibles* (au choix de l'orchestrateur) :
+  - (a) niveau (`editeur-contenu`) : élargir P1 à ≥ 210 cm (par exemple x 40 → 250). Le trajet entrée → P1 → salon → P3 → cuisine → P2 devient faisable avec une housse en long selon X. C'est un écart à la règle « portes 100 cm » de la fiche ;
+  - (b) code (`gameplay-cpp`) : en Pull, faire suivre au lacet de l'objet le lacet du joueur (ou le laisser libre). C'est plus naturel pour un corps qu'on traîne, mais cela change T002 / T009.
+
+### Non-régression du Pull dans `Lvl_FirstPerson` (D035)
+- **Relevé statique des plateformes**, toutes en lecture :
+  - les blocs et quarts de cylindre (`SM_Cube*`, `SM_QuarterCylinder*`) font tous **200 cm** de haut, au-dessus de la marche de 50 cm : **un objet tiré bute contre toutes les plateformes**. Avant D035, le rayon parti de +500 cm trouvait leur dessus et y hissait l'objet ;
+  - les **rampes** `SM_Ramp*` montent de 200 cm sur 400 (26,6°) : on peut toujours y monter et en descendre, tant que l'objet ne traîne pas de plus d'environ 100 cm derrière le point visé ;
+  - le disque central `SM_Cylinder` (200 → 210, soit +10 cm) passe.
+- **Test réel non concluant** : `BP_ObjetPull_Test` saisi (vrai `Pull` : OK), mais les déplacements par téléportation à 3 images par seconde ont projeté le joueur (z 661). Glisser au sol, passer contre une caisse, lâcher au bord du vide, descendre d'une plateforme : **à faire par le développeur** (procédure, étape 4).
+
+### Critères d'acceptation (état après cette revérification)
+- [x] Preuves placées, une preuve masquée **et déplaçable** (R2 corrigé).
+- [ ] Aucune régression (Pull, housse) : le plafond est réglé (R1), mais la housse ne peut pas faire le trajet (R5).
+- Les autres critères restent cochés ; aucun Warning ni Error du jeu dans le log depuis 15:34.
+
+### Relecture documentation
+- L'entrée « correctifs R2/R3 » d'`editeur-contenu` est conforme : gestes, valeurs, contrôles de lignes de vue chiffrés.
+- L'entrée de `gameplay-cpp` (D035) est présente.
+- Le §4.10 du journal T011 (« Housse : entrée → salon… ») suppose un trajet impossible (R5).
+
+### Procédure de validation pour le développeur (éditeur au premier plan)
+1. Dans `L_Maison`, viser la housse et maintenir **R** : elle doit rester au sol en la traînant dans l'entrée. Essayer de la faire passer par la porte du salon : aujourd'hui elle bute (R5).
+2. Aller derrière le canapé par le nord, viser le couteau, clic gauche : il est saisi.
+3. Au salon, tirer le corps avec **R** vers la table basse, puis vers le canapé : noter s'il monte sur la table (marche ≤ 50 cm, voulu par D035) et s'il traverse le canapé (non voulu).
+4. Dans `Lvl_FirstPerson`, tirer `BP_ObjetPull_Test` :
+   - sur le sol plat : il glisse ;
+   - contre une caisse : il la longe ;
+   - jusqu'au bord du plateau central (200 cm) : il est lâché et tombe ;
+   - en descendant et en remontant une rampe (`SM_Ramp11`, à l'est du plateau) : il suit ;
+   - contre une plateforme de 200 cm : il bute (nouveau comportement voulu).
+
+---
+
 ## QA T011 — La maison (greybox) — 2026-12-11
 **Verdict :** ❌ **Renvoyé** :
 - **R1** (le Pull soulève les objets jusqu'au plafond) est à l'**orchestrateur**, qui choisit le correctif : niveau (`editeur-contenu`) ou code (`gameplay-cpp`) ;
