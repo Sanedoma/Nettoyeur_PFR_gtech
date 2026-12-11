@@ -105,6 +105,8 @@ APolicier::APolicier()
 	SetRootComponent(Capsule);
 	Capsule->InitCapsuleSize(35.0f, 90.0f);
 	Capsule->SetCollisionProfileName(UCollisionProfile::Pawn_ProfileName);
+	// R5 (D033) : requetes seulement, pas de corps physique (voir BeginPlay).
+	Capsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Capsule->CanCharacterStepUpOn = ECB_No;
 	Capsule->SetCanEverAffectNavigation(false);
 
@@ -139,6 +141,18 @@ void APolicier::BeginPlay()
 	SetActorEnableCollision(false);
 	SetActorTickEnabled(false);
 	OrienterRegard(0.0f);
+
+	// R5 (D033) : la capsule n'existe que pour les REQUETES (balayages de marche,
+	// rayons du joueur, Character Movement du joueur qui bute dessus), pas dans la
+	// simulation physique. Sans cela, le moteur physique repousse chaque objet qu'elle
+	// traverse (housse, corps, caisse deplaces de plusieurs metres). Les reponses par
+	// canal (profil Pawn : Visibility, Pawn...) ne changent pas. Applique ici, au
+	// BeginPlay, et pas seulement dans le constructeur : une instance deja posee ou un
+	// Blueprint qui aurait surcharge le reglage le recoit quand meme.
+	if (Capsule)
+	{
+		Capsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
 }
 
 void APolicier::EndPlay(const EEndPlayReason::Type EndPlayReason)

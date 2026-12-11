@@ -163,9 +163,10 @@ Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procéd
 - **Piège** : une tolérance comptée en **nombre de regards** changerait avec l'intervalle ; geste : la mesurer en **secondes** de jeu.
 - **Piège** : un pion posé dans le niveau reçoit un contrôleur d'IA par défaut ; geste : `AutoPossessAI = Disabled`.
 - **Piège (R1, QA)** : si les objets que le joueur peut déplacer arrêtent le policier, une caisse posée sur son chemin sabote la ronde. Geste : un balayage qui **ignore** ce qui simule la physique (`IsSimulatingPhysics` → `AddIgnoredComponent`, puis on recommence).
+- **Piège (R5, QA)** : ignorer un objet dans ses propres **requêtes** ne suffit pas : si la capsule existe aussi dans la **physique**, le moteur pousse l'objet qu'elle traverse. Geste : `Collision Enabled = QueryOnly` pour un acteur déplacé « à la main » qui ne doit rien pousser.
 - **Piège (R2, QA)** : un acteur attendu par un autre (la mission attend chaque policier) qui disparaît doit le **prévenir** dans son `EndPlay`, sinon l'attente ne finit jamais ; seulement pour `EEndPlayReason::Destroyed`, pas à la fermeture du jeu.
 
-### Correctif après QA (R1, R2, R4 ; décision D033) — 2026-12-11
+### Correctif après QA (R1, R2, R4, R5 ; décision D033) — 2026-12-11
 **Fichier modifié :** `Source/Nettoyeur/Police/Policier.cpp` **seulement**. Aucun `.h`, aucune `UPROPERTY`/`UFUNCTION` : **Live Coding suffit** (`Ctrl+Alt+F11`, éditeur ouvert).
 
 **R1 → D033 : le policier traverse les objets déplaçables.** Constat QA : une caisse posée sur le chemin bloquait le policier 8 s puis lui faisait sauter un point (ronde « sabotable »). Décision du développeur : seuls les murs et le décor fixe l'arrêtent.
@@ -184,12 +185,21 @@ Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procéd
   ```
 - **Critère « déplaçable » = le composant simule la physique** (`IsSimulatingPhysics`) : caisses de test, corps, parties, housse, outils posés, couteau. C'est la définition même d'« objet qu'on peut pousser ou porter » dans le jeu ; pas de liste de classes à tenir à jour. `FCollisionQueryParams::AddIgnoredComponent` ajoute un composant à ignorer **pour cette requête seulement** (les paramètres sont copiés dans la fonction). Une requête « Multi » ne servirait pas : elle s'arrête elle aussi au premier objet bloquant.
 - Descente au sol : elle ignore aussi ces objets, donc le policier ne **monte** pas sur une caisse, il la traverse en restant au sol.
-- Conséquences acceptées : le **corps cloué** ne simule pas (il est fixé) : il reste un obstacle, comme le décor. La capsule du policier garde sa collision (le joueur ne passe pas au travers) ; un objet physique qu'il traverse peut être légèrement repoussé par le moteur physique (il ne saigne pas : actions bloquées en phase Ronde, T009). `DureeAttenteBloque` / `DureeMaxBloque` restent pour les vrais obstacles (le joueur qui barre le passage, un mur mal placé).
+- Conséquences : le **corps cloué** ne simule pas (il est fixé), mais sa boîte fait 21,5 cm de haut : le policier l'**enjambe** (pas de 20 cm + bas arrondi de la capsule, constaté par la QA). Ce n'est donc pas un obstacle. `DureeAttenteBloque` / `DureeMaxBloque` restent pour les vrais obstacles (le joueur qui barre le passage, un mur mal placé). ~~Un objet traversé peut être légèrement repoussé~~ : **faux**, voir R5 ci-dessous.
 - **Le regard ne change pas** (D033) : un objet entre le policier et une preuve la cache toujours ; l'objet tenu par le joueur peut le cacher (R3, voulu).
 
 **R2 : policier détruit pendant la ronde.** `EndPlay` : si l'état était Marche, Arrêt ou Bloqué **et** `EndPlayReason == EEndPlayReason::Destroyed` ([notion](#notion-endplay-reason)), il appelle `UMissionSubsystem::SignalerFinChemin(this)` (log `detruit pendant la ronde`) : s'il était le dernier, la ronde se termine (`RondeTerminee`). Pas à l'arrêt du PIE ni au changement de niveau (on ne termine pas une mission pendant que le monde se ferme). `EndPlay` appelle aussi `ArreterRonde()`.
 
 **R4 : « Joueur vu = oui » après l'arrestation.** `ArreterRonde()` remet `HeureDebutJoueurVu` à −1 : après la fin de la mission, `Nettoyeur.Ronde.Etat` affiche `Joueur vu = non`. Cosmétique.
+
+**R5 (QA) : le policier poussait les objets au lieu de les traverser.** Constat : la housse déplacée de ≈ 2,2 m, le corps traîné de ≈ 1,5 m, la caisse basculée. Cause : le balayage ignorait bien ces objets, mais la capsule (profil *Pawn*, collision *QueryAndPhysics*) existait aussi **dans la simulation physique** ; `SetActorLocation` la plaçait dans l'objet, et le moteur physique repoussait cet objet à chaque image.
+- Correctif (`Policier.cpp` seulement) : `Capsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly)`, dans le constructeur **et** au `BeginPlay`. Le `BeginPlay` est la garantie : il s'applique à l'instance déjà posée dans `Lvl_FirstPerson` et à un Blueprint qui aurait surchargé le réglage, sans dépendre de la propagation du défaut C++ (et Live Coding ne refait pas les objets par défaut).
+- Pourquoi *QueryOnly* plutôt que « *PhysicsBody* → *Ignore* » : les objets déplaçables n'ont pas tous le même type d'objet (profil *PhysicsActor* = *PhysicsBody* pour le corps et la housse, mais certains objets de test ont une collision *Custom* dont le type d'objet peut différer ; je ne l'ai pas relevé un par un). Couper un canal aurait demandé de les vérifier un par un, et le moindre nouvel objet aurait pu être oublié. *QueryOnly* retire la capsule de la physique **quel que soit** le type de l'objet : aucun objet simulé ne peut plus la heurter ni être poussé.
+- Ce qui ne change pas : les **réponses par canal** du profil *Pawn* restent les mêmes. Les balayages de marche (des requêtes) bloquent toujours sur les murs, le décor et le joueur. Le **Character Movement** du joueur fait lui aussi des requêtes : le joueur bute toujours sur le policier. Les rayons du regard (canal *Visibility*) ne sont pas touchés. `SetActorEnableCollision` (caché / visible) agit au niveau de l'acteur et ne remet pas la physique.
+
+<a id="notion-collision-enabled"></a>
+> **Notion nouvelle — *Collision Enabled* : `QueryOnly`, `PhysicsOnly`, `QueryAndPhysics`**
+> La collision d'un composant a deux usages séparés : les **requêtes** (rayons, balayages, chevauchements, et le Character Movement, qui avance par balayages) et la **simulation physique** (objets qui tombent, se heurtent, se poussent). `ECollisionEnabled::QueryOnly` garde le premier et retire le second : le composant arrête les rayons et le joueur, mais les objets physiques le traversent sans le sentir et sans être poussés. Le profil *Trigger* est d'ailleurs en *QueryOnly*. Dans l'éditeur : Détails → *Collision* → *Collision Presets* → *Custom* → *Collision Enabled*. (Ajoutée à `doc/notions.md`.)
 
 **R3 : rien** (D033 : se cacher derrière l'objet tenu est voulu).
 

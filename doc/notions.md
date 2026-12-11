@@ -177,3 +177,4 @@
 - **Échelle d'unité FBX** — options d'export pour que 1 m Blender = 100 unités Unreal → [explication](agents/blender-modelisation.md) (J001 §9)
 - **Test de chevauchement (`OverlapBlockingTestByProfile`, *Box Overlap*)** — demander si une forme posée à un endroit toucherait quelque chose de bloquant, avant d'y poser un objet → [explication](agents/gameplay-cpp.md#notion-overlap-test)
 - **Réponse de collision par canal (Ignore / Overlap / Block), amortissement linéaire et angulaire** — faire que le joueur traverse les petits objets, freiner un objet qui roule → [explication](agents/gameplay-cpp.md) (entrée T006, correction P3)
+- ***Collision Enabled* : `QueryOnly`, `PhysicsOnly`, `QueryAndPhysics`** — requêtes (rayons, balayages, Character Movement) et simulation physique séparées ; `QueryOnly` = bloque les rayons et le joueur, ne pousse aucun objet physique → [explication](agents/gameplay-cpp.md#notion-collision-enabled)
