@@ -4,6 +4,51 @@
 
 ---
 
+## QA T010 (re-vérification D033, R2, R4) — Ronde de police — 2026-12-11
+**Verdict final :** ✅ **Validé QA — en attente du développeur**, avec **une réserve (R5)** à trancher par le développeur et l'orchestrateur : le policier **pousse** les objets déplaçables au lieu de les traverser. Les critères de la fiche, Q11 révisé (aucun blocage) et Q16 sont conformes. Branche `tache/T010-ronde-police`, HEAD `6b4206c`, éditeur rouvert.
+
+**Méthode.** 6 sessions de PIE (`editor_request_begin_play` / `editor_request_end_play`), avec les mêmes moyens qu'avant : commandes `Nettoyeur.*` et `BugItGo`, `set_actor_location` sur des objets du PIE, `destroy_actor` sur le policier **dans le monde du PIE**, et des lectures. Je n'ai branché aucun delegate et n'ai fait aucun `set_editor_property`. État final : `get_dirty_map_packages` = [] et `get_dirty_content_packages` = []. Le log (02:31 → 02:38) ne contient **aucun Warning ni Error du jeu**.
+
+### Compilation
+- Annoncée par Build.bat : Succeeded, 0 warning.
+- `UnrealEditor-Nettoyeur.dll` date de 03:32:04, après `6b4206c`. Seul `Policier.cpp` change dans `6e33c0b..6b4206c -- Source`.
+
+### Relecture du correctif (`Policier.cpp`)
+- **D033** : `BalayerSansObjetsDeplacables` refait le balayage en ignorant chaque composant touché qui simule la physique. Elle s'arrête au premier mur, élément de décor ou au joueur, avec 16 essais au plus. Elle est utilisée pour la marche, la descente au sol et `PoserAuSol`. Le code est lisible et le cas sans composant est géré.
+- **R2** : `EndPlay` mémorise « en route » **avant** `ArreterRonde`, puis appelle `SignalerFinChemin` seulement pour la raison `Destroyed`. Rien ne se passe à la fin du PIE ni au changement de niveau.
+- **R4** : `ArreterRonde` remet `HeureDebutJoueurVu` à −1.
+- **R3** : pas de changement, c'est voulu (D033).
+
+### Tests
+- [x] **Q11 révisé**, avec caisse en (100 ; −290), housse en (−215 ; −15) et `Corps_Decapite` en (−60 ; 30), tous sur le chemin et posés avant FinChrono :
+  - **aucun** `passage bloque` ni `renonce` ;
+  - arrêts aux points 1, 3, 4, 5, 6 ; ronde de 34,4 s ; **5 preuves vues** (les mêmes que Q4) ; `RondeTerminee`.
+  - Le score est de 63,8 % = 30/47 et non 66,7 % : en téléportant le corps, j'ai créé une tache de sang (`Saignement … (1 / 20)` **avant** FinChrono, donc `Traces du joueur = 1`, total 47). C'est un artefact de ma méthode, pas du correctif. Je l'ai joué deux fois, avec le même résultat.
+- [x] **Q4 sans objet déplacé** : `RondeTerminee`, **66,7 %**, **Vues = 5**, Restantes 3, aucun blocage.
+- [x] **Q6** : `joueur vu depuis 0.67 s, arrestation` → `Arrete`. Ensuite `Ronde.Etat` donne **`Etat = Fini … Joueur vu = non`** (R4 corrigé).
+- [x] **Q16** : `Policier_1` détruit à l'arrêt du point 1 → `detruit pendant la ronde : il ne compte plus`, puis `Tous les policiers ont fini leur chemin.`, et résultat `RondeTerminee` dans la même image. Le score est de 66,7 %, car les 5 preuves avaient déjà été vues.
+- **Corps cloué sur le chemin**, en (100 ; −280) : **pas** d'obstacle. Le policier l'enjambe : il fait 21,5 cm de haut et le pas est de 20 cm, avec le bas arrondi de la capsule. Pas de blocage, et le corps n'a pas bougé. La doc (`gameplay-cpp` §correctif et fiche) dit « il reste un obstacle » : c'est vrai pour un objet fixe plus haut, mais pas pour ce corps couché. Sans conséquence.
+- **Contre-test « joueur debout sur le chemin »** : pas joué. Un joueur placé devant le policier est vu, puis arrêté avant d'être atteint. Dans le code, la capsule du joueur ne simule pas la physique, donc `return true` : elle bloque. → **Développeur**, étape 2 ci-dessous.
+
+### R5 — le policier pousse les objets (réserve, à trancher)
+Positions relevées pendant la ronde :
+- **caisse** : poussée de 30 cm dans le sens de la marche, et basculée ;
+- **housse** : de (−216 ; −17) à (−303 ; 181) au point 4, soit **≈ 2,2 m** le long du segment 3 → 4, puis finie en (−289 ; 67) ;
+- **corps décapité** : de (−60 ; 30) à **(92 ; 39)**, c'est-à-dire **traîné ≈ 1,5 m jusqu'au point final** (100 ; 30), sous le policier.
+
+Cause : la capsule (profil *Pawn*) bloque toujours le canal *PhysicsBody*. `SetActorLocation` la place dans l'objet, puis le moteur physique repousse cet objet à chaque image. Le journal dit « peut être légèrement repoussé » : en réalité, c'est un **déplacement de plusieurs mètres**.
+
+Conséquence : la police **déplace des preuves** pendant l'inspection. Un corps caché peut être poussé à découvert, ou une housse emmenée ailleurs. Le score n'a pas changé dans mes essais.
+
+Piste pour `gameplay-cpp`, si le développeur veut une vraie traversée : la capsule du policier passe en *Overlap* (ou *Ignore*) sur le canal *PhysicsBody*. La boucle de balayage reste utile pour les objets simulés d'un autre canal. Sinon, accepter et corriger « légèrement » dans le journal et dans D033.
+
+### Procédure de validation pour le développeur (en plus des étapes 1 à 6 et 8 de l'entrée précédente)
+1. **R5** : Play, pose la caisse (F) puis la housse sur le passage du policier, côté −Y de la plate-forme. Cache-toi derrière le mur et fais `Nettoyeur.Mission.FinChrono`. Regarde les objets après la ronde : s'ils ont été poussés de plus d'1 m, décide avec l'orchestrateur si c'est acceptable.
+2. **Contre-test** : Play, puis `Nettoyeur.Ronde.Vitesse 1` et FinChrono. Place-toi devant le policier dans un passage étroit, ou colle-toi à lui par derrière quand il repart d'un arrêt. Attendu : `passage bloque` dans le log, puis il réessaie chaque seconde (ou il t'arrête s'il te voit).
+3. Quitte le PIE sans enregistrer et vérifie que `git status` est inchangé.
+
+---
+
 ## QA T010 — Ronde de police — 2026-12-11
 **Verdict :** ✅ **Validé QA**, avec **une remarque de gameplay (R1) à trancher par l'orchestrateur** avant le merge. Le contrôle visuel du policier (aspect, balayage à l'œil) et les essais au clavier et à la souris restent au développeur. Branche `tache/T010-ronde-police`, HEAD `9ec5b4c`, éditeur ouvert, MCP Unreal joignable.
 

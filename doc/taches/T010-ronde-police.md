@@ -1,6 +1,6 @@
 # T010 — Ronde de police
 
-**Statut :** Validé QA — en attente du développeur (QA 2026-12-11, rapport dans `doc/agents/qa.md` ; remarque de gameplay R1 à trancher par l'orchestrateur)
+**Statut :** Validé QA — en attente du développeur (re-vérification D033/R2/R4 du 2026-12-11 : Q11 révisé et Q16 conformes ; réserve R5 « le policier pousse les objets de plusieurs mètres au lieu de les traverser » à trancher — voir `doc/agents/qa.md`)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T010-ronde-police`, depuis `tache/T009-corps-housse` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
