@@ -4,6 +4,105 @@
 
 ---
 
+## T011 — correctifs QA R2/R3 — 2026-12-11
+
+**Objectif :** corriger les remarques R2 (bloquant : le couteau masqué ne pouvait pas être ramassé) et R3 (mineur : matériau de `Sol_Dehors` mal noté) du rapport QA de T011.
+**Étape du GDD :** §4 (niveau), §9 (inspection). **Branche :** `tache/T011-maison` (non changée, **aucun commit** : l'orchestrateur commite). Aucun C++ touché (R1, le Pull, est corrigé en parallèle par `gameplay-cpp` ; je ne l'ai **pas** testé).
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Maps/L_Maison.umap` — canapé décalé, couteau recentré dans la fente, un meuble ajouté (`Salon_BoutDeCanape`). 103 acteurs (102 + 1).
+- `doc/agents/editeur-contenu.md` — cette entrée ; rectificatifs dans l'entrée T011 (§4.4 `Sol_Dehors`, §4.5, §4.8, §4.11, §5).
+- `doc/taches/T011-maison.md` — paragraphe « Correctifs R2/R3 » sous ma section Réalisation.
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.1 Le problème (R2), en clair
+La visée du joueur est une **sphère de 10 cm de rayon** poussée sur 300 cm depuis la caméra, et la caméra ne peut pas regarder plus bas que **−70°**. Le couteau était couché dans une fente de **25 cm** entre le mur ouest (face à x = 10) et le canapé (x = 35). Une sphère de 20 cm de diamètre qui descend en biais dans une fente de 25 cm touche forcément le bord du canapé ou le mur avant le couteau : on ne pouvait **jamais** le viser. Règle à retenir : **une cachette pour un objet à ramasser doit être au moins 2,5 fois plus large que la sphère de visée** et accessible sous un angle de moins de 70°.
+
+#### 4.2 Élargir la fente : déplacer le canapé
+1. Ouvrir `Content/Nettoyeur/Maps/L_Maison`.
+2. **Organiseur** → dossier `Maison/Meubles` → clic sur `Salon_Canape`.
+3. **Détails** → *Transformation* → *Emplacement* X : **80 → 115** (Y 225 et Z 42,5 inchangés). Le canapé va maintenant de x **70 à 160** : fente de **60 cm** (de 10 à 70).
+   > Pourquoi 60 et pas 50 : la capsule du joueur fait 68 cm de diamètre, il ne peut donc toujours pas **entrer** dans la fente (c'est voulu, le couteau reste « derrière »), mais la caméra peut se placer **au-dessus de son ouverture nord** (x ≈ 50) et viser vers le bas à environ −45°, bien loin de la limite de −70°.
+
+#### 4.3 Recentrer le couteau dans la fente
+1. Clic sur `Couteau_DerriereCanape` (dossier `Preuves`).
+2. **Détails** → *Emplacement* X : **28 → 43** (Y 200, Z 0,5, Yaw 90 inchangés). Le pivot de ce mesh est dans un coin : avec Yaw 90, le couteau couvre x **37 → 43**, y 200 → 230, c'est-à-dire le **milieu** de la fente (10 → 70).
+
+#### 4.4 Refermer le bout sud de la fente : `Salon_BoutDeCanape`
+Le premier contrôle des lignes de vue (§5) a montré qu'une fente plus large se voit **en enfilade depuis le sud** : en marchant de l'entrée vers le salon (segment départ → point 0 de la ronde), le policier regarde vers le nord, à travers la porte P1, **tout le long** de la fente, jusqu'au couteau (rayons libres depuis (131 ; 638) à (147 ; 580)). Il fallait donc fermer ce bout-là par un meuble.
+1. **Placer des acteurs** → *Formes* → **Cube** → glisser dans le viewport.
+2. **Détails** → *Emplacement* = **(40 ; 355 ; 40)** ; *Rotation* 0 ; *Échelle* = **(0,6 ; 0,5 ; 0,8)** → un petit meuble de 60 × 50 × 80 cm (x 10 → 70, y 330 → 380, z 0 → 80), collé au bout sud du canapé et au mur ouest.
+3. *Matériaux → Élément 0* = `MI_Maison_Bois` ; *Collision Presets* = **BlockAll** (défaut du cube) ; *Mobilité* = **Static** (comme les autres meubles).
+4. **Organiseur** → F2 → `Salon_BoutDeCanape` → le glisser dans le dossier `Maison/Meubles`.
+   > Premier essai à **60 cm** de haut : un rayon rasant passait encore au-dessus, depuis (136 ; 618). À **80 cm**, plus aucun.
+
+La fente ne s'ouvre plus que **par le nord**, dans le passage de 110 cm entre le mur nord et le canapé (y 10 → 120). Pour s'y rendre depuis la porte P1, on contourne la table basse par l'est (le passage entre le canapé, x 160, et la table basse, x 200, ne fait plus que 40 cm : le joueur ne s'y faufile pas).
+
+#### 4.5 R3 — `Sol_Dehors`
+J'ai corrigé **le journal**, pas le niveau : `Sol_Dehors` porte bien `WorldGridMaterial` (matériau par défaut du moteur, la grille grise à carreaux). Je le garde : il est neutre, et sa grille aide à juger les distances quand on regarde dehors. Rien à faire dans l'éditeur. (Pour vérifier : clic sur `Sol_Dehors` → **Détails** → *Matériaux* → *Élément 0*.)
+
+#### 4.6 Enregistrer
+**Fichier → Enregistrer tout (Ctrl+Maj+S)**. Contrôle « le fichier fait foi » : j'ai **rechargé** `L_Maison` depuis le disque (Fichier → Ouvrir le niveau) et relu les trois acteurs : canapé x 70 → 160, bout de canapé x 10 → 70 / y 330 → 380 / z 0 → 80, couteau x 37 → 43 ; 103 acteurs.
+
+### 5. Compilation et tests
+- **Compilation** : aucune.
+- **Éditeur — ce que la police peut voir** (rayons Visibility du niveau, *sans* tenir compte du cône de vision, donc plus sévère que le jeu) : depuis chaque point du chemin de ronde tous les **5 cm**, à 5 hauteurs d'yeux (130, 145, 162, 180, 200 cm), vers 9 points du couteau (centre et coins) :
+  - canapé décalé seul : **165 rayons libres sur 13 230**, tous depuis le segment départ → point 0 (et le retour 18 → 19) à travers P1 → refusé ;
+  - avec le bout de canapé de 60 cm : 3 positions encore libres ;
+  - avec le bout de canapé de **80 cm** : **0 rayon libre sur 43 335**.
+- **Éditeur — la visée du joueur** (sphère de 10 cm, 300 cm, tangage ≥ −70°) depuis le passage nord : **1 484** combinaisons (position, hauteur de caméra, point visé) atteignent le couteau, par exemple caméra en (44 ; 44 ; 160), tangage −43°.
+- **Éditeur — le chemin du policier** : capsule de 35 × 90 cm glissée le long des 20 segments (profil *Pawn*, objets physiques ignorés, D033) → **aucun obstacle**. Passage nord du canapé (capsule du joueur, de x 330 à 50 à y 65) → libre.
+- **PIE 1 — ronde complète, joueur dans la cachette 1** (`BugItGo 400 1010 100 0 90 0`, `Walk`, `Nettoyeur.Mission.FinChrono`, vitesse 1) :
+  - `ListePreuves` : 13 preuves, total 53,00, `Couteau_DerriereCanape … VuePolice=non` ;
+  - arrêts aux points 0, 3, 4, 6, 8, 10, 12, 14, 16, 19 ; **aucun `passage bloque`**, **jamais** `voit le joueur` ; 11 preuves vues, **pas le couteau** ;
+  - **`ECHEC | Raison = RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2`** (couteau, empreinte) — inchangé ;
+  - durée : 15:24:30,18 → 15:25:50,51 = **80,3 s** (dans 60–90 s).
+- **PIE 2 — le couteau à la vraie visée, puis un vrai lancer** :
+  1. Joueur posé en (50 ; 65), au nord du canapé, au-dessus de l'ouverture de la fente ; regard tourné vers le couteau (*Control Rotation* : tangage **−45°**, lacet 94°). Caméra mesurée en (51 ; 52 ; 168), couteau à **233 cm**.
+  2. `GetCurrentFocus` de l'`InteractionComponent` = **`Couteau_DerriereCanape`** (la vraie visée du jeu, pas un rayon à moi).
+  3. `ActionPrincipale` (= clic gauche) → `IsHoldingObject` = **vrai** ; le couteau sort de la fente (z 0,5 → 56).
+  4. Joueur déplacé par petits pas de 40–50 cm (déplacement **avec collision**) le long du mur nord, puis vers (436 ; 238), face au nord, tangage +5° : le couteau tenu suit et se place devant la fenêtre F1 (473 ; 137 ; 137).
+  5. `EntrerModeLancer` (= clic droit maintenu) → `IsModeLancer` = vrai ; `ActionPrincipale` (= clic gauche) → le couteau part → log **`Preuve evacuee dehors : Couteau_DerriereCanape (Couteau), gravite 6.00`** ; il finit dehors en y = −32.
+  > Un premier essai avait **téléporté** le joueur de 400 cm d'un coup : l'objet tenu, tiré vers le point de saisie, est passé de l'autre côté du mur. Ce n'est pas un défaut du jeu (on ne se téléporte pas en jouant), mais je l'ai jeté et refait le test pas à pas.
+- **Log** (sessions du correctif) : aucun Warning ni Error du jeu. Un seul Warning, du moteur : `Many (31) failed FindConsoleObject() for 'Walk'`, causé par la commande de triche `Walk` tapée en console pendant le test (sans rapport avec le niveau).
+- **Non testés ici** : la vraie traîne de la housse (R1, correctif C++ en cours, retest par la QA après Live Coding) ; la cachette 2 (salle de bain, loin du salon, rien n'y a changé).
+
+### 6. Git
+Aucun commit (consigne). En attente : `Content/Nettoyeur/Maps/L_Maison.umap` (LFS), `doc/agents/editeur-contenu.md`, `doc/taches/T011-maison.md`.
+
+### 7. Résultat et points ouverts
+- **R2 corrigé** : la preuve masquée reste invisible pour la ronde et se ramasse avec la vraie visée, puis s'évacue par un vrai lancer.
+- **R3 corrigé** côté doc.
+- **À l'orchestrateur** : l'écart « S'échapper compte le couteau comme vu » (86,8 %) est inchangé (code T007 / T010).
+- **Geste du développeur** : aucun montage. À la validation : aller au nord du canapé (contourner la table basse par l'est), regarder vers le bas dans la fente, clic gauche sur le couteau, puis le lancer par la fenêtre du salon.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `actor.set_actor_location(...)` sur `Salon_Canape` et `Couteau_DerriereCanape` | Détails → Transformation → Emplacement |
+| `spawn_actor_from_class(StaticMeshActor)` + `set_static_mesh(Cube)` + `set_actor_scale3d` + `set_material(0, MI_Maison_Bois)` + `set_folder_path` + `set_actor_label` | Placer des acteurs → Cube → glisser ; Détails → Transformation, Matériaux ; Organiseur → F2, glisser dans le dossier |
+| `line_trace_single` (Visibility) depuis le chemin de ronde | PIE + `Nettoyeur.Ronde.Debug 1` : un rayon vert qui touche le couteau = vu |
+| `sphere_trace_single` (rayon 10 cm) depuis la caméra | en PIE, regarder le couteau : le prompt de saisie apparaît |
+| `capsule_trace_single_by_profile(…, "Pawn")` | lancer la ronde et chercher `passage bloque` dans le log ; marcher dans le passage |
+| `load_level(L_Maison)` puis relecture des acteurs | Fichier → Ouvrir le niveau, cliquer les acteurs, lire les Détails |
+| PIE : `pawn.set_actor_location` (avec collision), `controller.set_control_rotation`, `InteractionComponent.get_current_focus`, `action_principale`, `entrer_mode_lancer` | marcher (ZQSD), tourner la souris, clic gauche pour prendre, clic droit maintenu + clic gauche pour lancer |
+| `ue_save_all` | Fichier → Enregistrer tout |
+
+### 9. Pièges pour le fil pédagogique
+- **Une cachette d'objet se dimensionne à la visée** : sphère de visée de 10 cm + limite de −70° du regard = une fente de 25 cm est inatteignable. Calculer avant de placer.
+- **Élargir une cachette ouvre des lignes de vue** : la fente de 60 cm se voyait en enfilade depuis l'entrée, à travers une porte. Toute modification d'une cachette se revérifie depuis **tout** le chemin de ronde.
+- **Un rayon « rasant » compte** : 60 cm de meuble ne suffisaient pas, 80 cm oui. On vérifie à plusieurs hauteurs d'yeux, pas seulement au centre.
+- **Le journal doit décrire le niveau tel qu'il est enregistré** (R3), et un test par téléportation ne vaut pas « testé à la main » (R2).
+
+---
+
 ## T011 — La maison (greybox) : niveau `L_Maison`, meubles, preuves, dehors, ronde (éditeur) — 2026-12-11
 
 **Objectif :** le niveau de mission du sprint : une maison de plain-pied en formes grises où l'on joue une mission complète, du menu jusqu'à l'écran de résultat, avec un équilibrage qui oblige à vraiment nettoyer, évacuer et se cacher.
@@ -144,7 +243,7 @@ Dalles :
 |---|---|---|---|---|
 | `Sol_Maison` | x −10 → 1610, y −10 → 1110, z −20 → 0 | (800 ; 550 ; −10) | (16,2 ; 11,2 ; 0,2) | `M_Sol` |
 | `Plafond` | idem, z 300 → 320 | (800 ; 550 ; 310) | (16,2 ; 11,2 ; 0,2) | `M_Mur` |
-| `Sol_Dehors` | 80 × 80 m, dessus à z −1 | (800 ; 550 ; −11) | (80 ; 80 ; 0,2) | `BasicShapeMaterial` |
+| `Sol_Dehors` | 80 × 80 m, dessus à z −1 | (800 ; 550 ; −11) | (80 ; 80 ; 0,2) | `WorldGridMaterial` (matériau par défaut du moteur, laissé tel quel : la grille aide à juger les distances dehors) — *corrigé R3, l'entrée disait à tort `BasicShapeMaterial`* |
 
 `Sol_Dehors` (1 cm sous le sol de la maison, pas de [Z-fighting](#notion-z-fighting)) reçoit les objets jetés dehors : sans lui, ils tomberaient sans fin.
 
@@ -153,7 +252,8 @@ Même geste (Cube, échelle, matériau). Collision **BlockAll** : ils arrêtent 
 
 | Libellé | x | y | z (haut) | Matériau | Rôle |
 |---|---|---|---|---|---|
-| `Salon_Canape` | 35 → 125 | 120 → 330 | 85 | Tissu | le couteau est caché derrière (fente de 25 cm contre le mur) |
+| `Salon_Canape` | ~~35 → 125~~ **70 → 160** (correctif R2) | 120 → 330 | 85 | Tissu | le couteau est caché derrière (fente de ~~25~~ **60 cm** contre le mur, voir « Correctifs QA R2/R3 ») |
+| `Salon_BoutDeCanape` (ajouté, R2) | 10 → 70 | 330 → 380 | 80 | Bois | ferme le bout sud de la fente : sans lui, la police verrait le couteau par la porte P1 |
 | `Salon_TableBasse` | 200 → 300 | 180 → 280 | 45 | Bois | |
 | `Salon_Bibliotheque` | 845 → 890 | 340 → 480 | 180 | Bois | |
 | `Cuisine_PlanDeTravail` | 930 → 1580 | 10 → 70 | 90 | Blanc | sous la fenêtre F2 (allège à 90) |
@@ -229,7 +329,7 @@ Pour chacun, **Détails** :
 | `Bras_Cuisine` | `BP_PartieCorps_Bras` | (1100 ; 140 ; 5) | Pitch 90 | cuisine | 4 | oui |
 | `Jambe_Chambre` | `BP_PartieCorps_Jambe` | (620 ; 920 ; 7) | Pitch 90 | chambre | 4 | oui |
 | `Bras_SdB` | `BP_PartieCorps_Bras` | (1250 ; 900 ; 5) | Pitch 90, Yaw 90 | salle de bain | 4 | oui |
-| `Couteau_DerriereCanape` | `BP_Preuve_Couteau` | (28 ; 200 ; 0,5) | Yaw 90 | salon, **entre le canapé et le mur** | 6 | **non (masquée)** |
+| `Couteau_DerriereCanape` | `BP_Preuve_Couteau` | ~~(28 ; 200 ; 0,5)~~ **(43 ; 200 ; 0,5)** (R2) | Yaw 90 | salon, **entre le canapé et le mur** | 6 | **non (masquée)** |
 | `Lampe_Renversee` | `BP_Preuve_Lampe` | (250 ; 410 ; 12,5) | Pitch 90 (couchée) | salon | 3 | oui |
 | `Chaise_Renversee` | `BP_Preuve_Chaise` | (1470 ; 150 ; 22,5) | X (Roll) 90 (sur le flanc) | cuisine | 3 | oui |
 | `Tache_Salon1` | `BP_TacheSang` | (470 ; 370 ; 0,1) | Yaw 20 | salon | 2 | oui |
@@ -334,7 +434,7 @@ Gestes particuliers :
 | **Total** | 13 preuves | **53** | vues : 12 + 12 + 10 + 6 = **40** |
 
 - **Sans rien faire** : 40 / 53 = **75,5 %** (> 60 % ✓, seuil 25 %).
-- **Scénario qui réussit** (testé, §5 test 4) : corps + 3 morceaux dans la housse, housse fermée sortie par la **porte arrière** (24 évacués) ; lampe, chaise et couteau jetés par les fenêtres (12 évacués) ; **aucune** tache nettoyée. Vues : 5 taches = 10 → 10 / 53 = **18,9 %** → **SUCCÈS**. En nettoyant en plus 3 taches : 4 / 53 = 7,5 %.
+- **Scénario qui réussit** (§5 test 4 ; *rectificatif R2* : dans cette première version, le couteau n'avait été sorti qu'en le **téléportant** devant la fenêtre — on ne pouvait pas le viser dans sa fente de 25 cm. Après le correctif R2, il a été **visé, saisi et lancé** par la fenêtre du salon pour de vrai, voir « Correctifs QA R2/R3 ») : corps + 3 morceaux dans la housse, housse fermée sortie par la **porte arrière** (24 évacués) ; lampe, chaise et couteau jetés par les fenêtres (12 évacués) ; **aucune** tache nettoyée. Vues : 5 taches = 10 → 10 / 53 = **18,9 %** → **SUCCÈS**. En nettoyant en plus 3 taches : 4 / 53 = 7,5 %.
 - **Ce qui ne suffit pas** : laisser le corps (12 + 12 = 24 vus de plus) échoue toujours ; évacuer corps et morceaux mais laisser lampe et chaise et toutes les taches : 16 / 53 = 30,2 % → échec. Il faut donc traiter **la plupart** des preuves, comme le demande la fiche.
 - Les preuves créées par le joueur (traces de sang en traînant le corps hors de la housse) **s'ajoutent** au total : bien ramener la housse jusqu'au corps.
 
@@ -351,10 +451,10 @@ Gestes particuliers :
   - **`ECHEC | Raison = RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2`** (couteau, empreinte). Identique à la simulation.
   - **Durée : 80,8 s** (14:43:58,9 → 14:45:19,6). L'éditeur était en arrière-plan (≈ 3 images/s : chaque point et chaque arrêt « déborde » d'une image de 0,33 s) ; la simulation à pas fin donne 73 s. Dans les deux cas, **dans 60–90 s**.
 - **PIE 2 — ouvertures, housse, réussite, cachette 2** :
-  1. Objets lancés depuis l'intérieur à travers chaque ouverture (placés juste devant l'ouverture, vitesse de 400 cm/s vers dehors et 150 vers le haut, [notion](#notion-test-lancer-script)) : `Preuve evacuee dehors` pour **Lampe (F1), Chaise (F2), Couteau (F3)** ; `Outil jete dehors` pour **Serpillière (F4)** et **Chiffon (PE)**.
+  1. Objets lancés depuis l'intérieur à travers chaque ouverture (placés juste devant l'ouverture, vitesse de 400 cm/s vers dehors et 150 vers le haut, [notion](#notion-test-lancer-script)) : `Preuve evacuee dehors` pour **Lampe (F1), Chaise (F2), Couteau (F3)** ; `Outil jete dehors` pour **Serpillière (F4)** et **Chiffon (PE)**. *Rectificatif R2 : le couteau avait été **téléporté** devant F3, ce qui prouvait seulement que l'ouverture laisse passer l'objet ; il n'était **pas** ramassable à la main (QA, R2). Vrai test après correctif : « Correctifs QA R2/R3 ».*
   2. `Housse ouvrir` → `TestRanger` corps + 3 morceaux → `Housse fermer` (4 objets, facteur 0,60) → housse poussée à 450 cm/s vers la **porte arrière** → `Housse evacuee dehors : Housse, 4 preuve(s)`.
   3. Le joueur ne sort pas : téléporté devant chaque ouverture puis **projeté** vers dehors (`LaunchCharacter`, 900 cm/s) : porte d'entrée → arrêté à x = 45 (bloqueur à 10 + rayon 35) ; porte arrière → x = 1555 ; fenêtres : arrêté par l'allège / le plan de travail / la baignoire puis par le mur (le joueur, 192 cm de haut, ne passe pas une fenêtre de 100 cm), et le bloqueur en plus. Debout **sur** le plan de travail, poussé vers F2 : il reste à y = 44.
-  4. Joueur dans la **cachette 2** (`BugItGo 1500 800 100 0 90 0`, `Walk`), `Ronde.Vitesse 2`, `FinChrono` : aucune vue du joueur ; 5 taches vues → **`SUCCES | Score final = 18.9 % | Vues = 5 | Restantes = 1 | Evacuees = 7 | Traitees = 7`**. Conforme au calcul (10 / 53).
+  4. Joueur dans la **cachette 2** (`BugItGo 1500 800 100 0 90 0`, `Walk`), `Ronde.Vitesse 2`, `FinChrono` : aucune vue du joueur ; 5 taches vues → **`SUCCES | Score final = 18.9 % | Vues = 5 | Restantes = 1 | Evacuees = 7 | Traitees = 7`**. Conforme au calcul (10 / 53). *(Les 7 évacuations comptent le couteau téléporté de l'étape 1 : voir le rectificatif ci-dessus.)*
 - **PIE 3 — hors cachette** : joueur au centre de la chambre (700 ; 900), vitesse 1 → `voit le joueur` en arrivant au point 16, puis à l'arrêt `joueur vu depuis 0.67 s, arrestation` → **`ECHEC | Raison = Arrete`**.
   > À vitesse **×4** avec l'éditeur en arrière-plan, l'arrêt ne dure que 1 s (3 images) : le joueur n'a été vu qu'une image et **pas arrêté**. Les tests de cachette et d'arrestation se font à vitesse 1 (ou ×2 au plus), éditeur au premier plan.
 - **PIE 4 — menu** : PIE sur `L_MenuPrincipal` → clic sur **Jouer** (diffusé sur le bouton, [notion](#notion-test-lancer-script)) → `LoadMap: /Game/Nettoyeur/Maps/L_Maison`, `Game class is 'BP_FirstPersonGameMode_C'`, `Mission demarree : DA_Mission_Maison … 480 s` ; `Nettoyeur.Mission.Echapper` → résultat ; clic **Retour au menu** → `LoadMap: /Game/Nettoyeur/Maps/L_MenuPrincipal`, `BP_GameModeMenu_C`.

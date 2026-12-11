@@ -142,6 +142,12 @@ Détail complet, plan coté et gestes manuels : `doc/agents/editeur-contenu.md`,
 - **Écarts** : 4 fenêtres ; porte salon → cuisine alignée sur la porte arrière (chemin de la housse) et double accès au salon ; *Duree Arret* 4 s sur l'instance ; colonne ajoutée en salle de bain ; une seule empreinte (marge au-dessus de 60 %).
 - **Point ouvert (orchestrateur)** : `Nettoyeur.Mission.Echapper` (ronde simulée) compte **aussi le couteau masqué** comme vu → 12 vues, 86,8 % ; fuir est donc plus pénalisant que rester caché (code T007/T010, hors périmètre).
 
+**Correctifs R2/R3 (2026-12-11)** — détail : `doc/agents/editeur-contenu.md`, entrée « T011 — correctifs QA R2/R3 ».
+- **R2** : `Salon_Canape` décalé de x 35–125 à **x 70–160** → fente de **60 cm** contre le mur ouest ; `Couteau_DerriereCanape` recentré en **(43 ; 200 ; 0,5)** (x 37–43) ; nouveau meuble **`Salon_BoutDeCanape`** (x 10–70, y 330–380, haut 80 cm, `MI_Maison_Bois`, BlockAll, Static) qui ferme le bout sud de la fente (sans lui, la police voyait le couteau en enfilade par la porte P1). La fente s'atteint par le **nord** (passage de 110 cm le long du mur nord ; contourner la table basse par l'est). 103 acteurs.
+- **Vérifié** : rayons Visibility depuis tout le chemin de ronde (pas de 5 cm, 5 hauteurs d'yeux, 9 points du couteau, sans cône) → **0 libre sur 43 335** ; chemin du policier libre (capsule Pawn). PIE ronde complète, joueur en cachette 1 : couteau non vu, aucun `passage bloque`, joueur jamais vu, **`ECHEC RondeTerminee 75.5 % Vues = 11 Restantes = 2`**, 80,3 s. PIE visée : depuis (50 ; 65), tangage −45°, **focus = `Couteau_DerriereCanape`** → `ActionPrincipale` → tenu → porté pas à pas jusque devant F1 → `EntrerModeLancer` + `ActionPrincipale` → **`Preuve evacuee dehors : Couteau_DerriereCanape`**.
+- **R3** : journal corrigé (`Sol_Dehors` = `WorldGridMaterial`, gardé) ; niveau inchangé sur ce point.
+- **À revérifier par la QA** : saisie du couteau à la souris depuis le nord du canapé ; ronde (couteau non vu, cachettes 1 et 2) ; score sans rien faire 75,5 %. Le Pull (R1) n'a pas été testé ici.
+
 ## Procédure de test QA (valeurs attendues)
 Ouvrir `L_Maison` (ou partir du menu). Éditeur **au premier plan** pour les mesures de durée et les tests de cachette (en arrière-plan, l'éditeur tourne à ≈ 3 images/s). Après un `BugItGo`, taper `Walk`.
 
