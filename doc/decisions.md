@@ -165,3 +165,8 @@
 - Déplacement par **Tick** (éteint hors marche) : capsule soulevée de `HauteurMarche` (20 cm), balayée, reposée au sol (suit rampes et marches, enjambe les petits objets) ; bloqué → attente 1 s, abandon du point après `DureeMaxBloque` (8 s) pour que la ronde finisse toujours.
 - Regard incliné de `InclinaisonRegard` (15°) vers le bas, pour voir les taches proches ; deux points visés par preuve ; contenu caché → on vise le premier parent visible (`GetActeurVisible`, la housse).
 - Arrestation après ≈ 0,6 s de vue (tolérance 0,5 s mesurée à chaque regard de 0,2 s).
+
+## D033 — T010 : obstacles de la ronde et objet tenu — 2026-12-11
+**Décision (développeur, sur la remarque QA R1/R3) :**
+- **Le policier traverse les objets déplaçables** (objets physiques simulés : caisses, corps, housse, outils, preuves portables) : seuls les murs et le décor fixe l'arrêtent. Une caisse posée sur son chemin ne peut plus saboter la ronde.
+- **Se cacher derrière l'objet qu'on tient est voulu** : les rayons vers le joueur restent bloqués par un objet porté (Grab / Pull). Pas de correction.
