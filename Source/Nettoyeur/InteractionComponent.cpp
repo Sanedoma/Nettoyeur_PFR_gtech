@@ -312,7 +312,7 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     FVector DesiredLocation = OwnerLocation + HorizontalForward * HoldDistance;
 
     // Cherche le sol SOUS la position voulue à chaque frame : la hauteur peut
-    // donc changer quand le joueur monte ou descend une plateforme.
+    // donc changer quand l'objet monte une marche (PullStepHeight) ou descend une plateforme.
     UWorld* World = GetWorld();
     if (!World)
     {
@@ -324,14 +324,23 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     QueryParams.AddIgnoredActor(OwnerActor);
     QueryParams.AddIgnoredActor(HeldComponent->GetOwner());
 
-    const FVector TraceStart = DesiredLocation + FVector(0.f, 0.f, 500.f);
-    const FVector TraceEnd = DesiredLocation - FVector(0.f, 0.f, 1500.f);
-
     // Distance entre le point tenu (l'origine du composant) et le bas de l'objet
     // (dette n° 11) : juste si l'origine du mesh n'est pas au centre (pivot à la base…).
     const FBoxSphereBounds& HeldBounds = HeldComponent->Bounds;
-    const double OriginToBottom =
-        HeldComponent->GetComponentLocation().Z - (HeldBounds.Origin.Z - HeldBounds.BoxExtent.Z);
+    const double HeldBottomZ = HeldBounds.Origin.Z - HeldBounds.BoxExtent.Z;
+    const double OriginToBottom = HeldComponent->GetComponentLocation().Z - HeldBottomZ;
+
+    // Hauteur de « marche » que l'objet tiré peut franchir (proche de la marche max du
+    // personnage, 45 cm). Le rayon part du BAS de l'objet + cette hauteur (QA T011, R1) :
+    // assez haut pour trouver le dessus d'une marche ou d'une rampe devant l'objet, mais
+    // sous un plafond (z 320) ou un plateau de table (~75 cm), qu'il ne doit pas toucher.
+    // Avant : départ à +500 cm au-dessus du joueur, le rayon touchait le dessus du plafond.
+    constexpr double PullStepHeight = 50.0;
+
+    // Départ en X/Y de la position voulue, en Z au-dessus du bas actuel de l'objet ;
+    // arrivée 1500 cm sous la position voulue : une descente reste trouvée.
+    const FVector TraceStart(DesiredLocation.X, DesiredLocation.Y, HeldBottomZ + PullStepHeight);
+    const FVector TraceEnd = DesiredLocation - FVector(0.f, 0.f, 1500.f);
 
     // Dette n° 9 : un Line Trace s'arrête au premier objet bloquant. Si c'est un objet
     // physique (une autre caisse), on l'ignore et on relance, jusqu'à trouver le sol

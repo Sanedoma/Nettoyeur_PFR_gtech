@@ -4,6 +4,84 @@
 
 ---
 
+## T011 — correctif R1 : le Pull ne monte plus au plafond — 2026-12-11
+
+**Objectif :** corriger R1 du rapport QA T011 : dans `L_Maison`, un objet tiré (**R**, Pull), comme la housse ou le corps, était posé **sur le plafond** au lieu de rester au sol.
+**Étape du GDD :** §5 (interaction physique, traîne) ; correctif demandé par l'orchestrateur (option (a) du rapport QA).
+**Branche :** `tache/T011-maison`
+
+### 1. Fichiers modifiés
+- `Source/Nettoyeur/InteractionComponent.cpp` — **modifié** — `UpdateHold`, partie Pull : point de départ du rayon qui cherche le sol.
+- **Non modifiés :** `InteractionComponent.h` (aucune `UPROPERTY` / `UFUNCTION` ajoutée : **Live Coding suffit**), aucun asset, aucun `.ini`.
+
+### 2. Implémentation
+
+#### 2.1 Le défaut
+Pendant un Pull, à chaque image, le code lance un rayon vertical (Line Trace, canal Visibility) pour trouver le sol sous la position voulue de l'objet, puis pose l'objet dessus. Le rayon partait de **500 cm au-dessus de la position voulue** (qui est à la hauteur du joueur, environ 96 cm au-dessus du sol). Un Line Trace s'arrête au **premier** objet bloquant qu'il rencontre : dans une maison, c'est le dessus du plafond.
+
+```
+AVANT                                   APRÈS
+ z ≈ 596  ● départ du rayon               
+          │                              
+ z = 330  ┃ ← dessus du plafond : TOUCHÉ  ═══════ plafond (non atteint)
+          ┃   l'objet est posé ici        
+ z ≈ 96   ┃   (position voulue, joueur)   
+ z ≈ 75   ┃   (plateau de table : idem)  ─────── table (non atteinte)
+ z ≈ 58   ┃                               ● départ = bas de l'objet + 50
+ z ≈ 8    ┃   [objet]                       │ [objet]
+ z = 0    ▀▀▀ sol (jamais atteint)         ▀▀▀ sol : TOUCHÉ → objet posé au sol
+          fin du rayon : position voulue − 1500 cm (inchangée)
+```
+
+#### 2.2 La correction
+```cpp
+const double HeldBottomZ = HeldBounds.Origin.Z - HeldBounds.BoxExtent.Z;
+constexpr double PullStepHeight = 50.0;
+const FVector TraceStart(DesiredLocation.X, DesiredLocation.Y, HeldBottomZ + PullStepHeight);
+const FVector TraceEnd = DesiredLocation - FVector(0.f, 0.f, 1500.f); // inchangé
+```
+- Le rayon part toujours **à la verticale de la position voulue** (X, Y inchangés), mais sa hauteur de départ est **le bas actuel de l'objet + 50 cm**.
+- Le bas de l'objet se lit dans ses `Bounds` (boîte englobante, déjà utilisée juste au-dessous pour `OriginToBottom` ; voir [notion Bounds](#notion-bounds)). J'ai simplement sorti `HeldBottomZ` dans une variable pour l'utiliser deux fois.
+- `PullStepHeight` est une constante locale `constexpr` (voir [notion constexpr](#notion-constexpr)), pas une `UPROPERTY` : la consigne était de ne pas toucher le `.h` pour rester compatible avec Live Coding. Si le réglage doit devenir modifiable dans l'éditeur plus tard, il suffira d'en faire une `UPROPERTY` (éditeur fermé).
+
+**Pourquoi 50 cm ?** C'est l'équivalent, pour l'objet tiré, de la **marche maximale du personnage** (`MaxStepHeight`, 45 cm par défaut) : l'objet peut monter une marche ou une rampe que le joueur monte lui-même, puisque le rayon part au-dessus de cette marche et retombe sur son dessus. Mais 50 cm au-dessus du sol, on reste sous un plateau de table (~75 cm) et très loin sous un plafond (z 320) : le rayon ne peut plus les toucher.
+
+**Pourquoi partir du bas de l'objet et pas de la position voulue (hauteur du joueur) ?** La position voulue est à ~96 cm du sol : 96 + 50 dépasserait une table. Le bas de l'objet, lui, est au sol tant que l'objet glisse.
+
+#### 2.3 Ce qui ne change pas
+- **Ignorer les objets simulés** (dette n° 9) : la boucle qui relance le rayon en ignorant les caisses physiques est intacte.
+- **Lâcher au bord du vide** : si le rayon ne touche rien, `ReleaseGrab()` comme avant.
+- **Lissage** : un seul `VInterpTo` pour X, Y, Z (dette n° 10), intact.
+- **Descente d'une marche ou d'une plateforme** : l'objet est encore en haut (bas à z 20, par exemple), la position voulue est déjà au-dessus du niveau inférieur. Le rayon part de 20 + 50 = 70 et descend jusqu'à la position voulue − 1500 cm : il touche le sol inférieur (z 0), l'objet descend. Inchangé.
+- **Grab** (objet tenu devant la caméra) : non concerné, il ne lance aucun rayon de sol.
+
+#### 2.4 Changement de comportement assumé
+L'objet tiré **ne monte plus** sur une plateforme plus haute que ~50 cm au-dessus de son bas. Avant, il « sautait » sur tout ce qui était sous la position +500 cm. Contre une marche trop haute, le rayon part de l'intérieur du bloc (un Line Trace ne touche pas une surface qu'il quitte de l'intérieur), trouve le sol au pied du bloc, et l'objet bute contre le bloc : il est retenu, comme le joueur devant un muret. C'est le comportement voulu par la correction (même raison que la table), mais il touche le test de non-régression de T002 « montée sur plateforme » dans `Lvl_FirstPerson` si la plateforme mesure plus de 50 cm.
+
+### 3. Notions
+Aucune nouvelle : Line Trace, `constexpr` et `Bounds` sont déjà expliqués (index de `doc/notions.md`).
+
+### 4. Configuration
+Aucune.
+
+### 5. Compilation
+Non faite par moi : l'éditeur est ouvert. Le développeur lance **Live Coding** (`Ctrl+Alt+F11`) ; aucun `.h` modifié, donc pas besoin de fermer l'éditeur.
+
+### 6. Procédure de test (humain)
+1. Dans l'éditeur, `Ctrl+Alt+F11` (Live Coding) ; attendre « Live coding succeeded » en bas à droite.
+2. Ouvrir `L_Maison` (ou passer par le menu → Jouer), **Play**.
+3. Aller dans l'entrée, viser la housse, **maintenir R** et reculer jusqu'au salon : la housse **reste au sol** (z ≈ 8), elle ne monte pas au plafond.
+4. Tourner sur place en tenant R : la housse suit au sol, sans saut.
+5. Tirer un objet (housse ou corps) **sous une table** puis l'en ressortir : il reste au sol, il ne se pose pas sur le plateau.
+6. Non-régression dans `Lvl_FirstPerson` : tirer `BP_ObjetPull_Test` : il glisse au sol, passe contre une caisse physique sans être lâché, est **lâché au bord du vide**, descend d'une plateforme. Le monter sur une marche basse (≤ 50 cm) ; contre une plateforme plus haute, il doit buter (nouveau comportement, voir §2.4).
+7. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
+
+### 7. Points ouverts
+- Valider avec l'orchestrateur que l'objet tiré ne monte plus les plateformes de plus de 50 cm (§2.4) ; sinon, faire de `PullStepHeight` une `UPROPERTY` réglable (éditeur fermé).
+- Si un meuble a un plateau **plus bas que 50 cm au-dessus du bas de l'objet** (table basse, lit bas), le rayon le touchera et l'objet montera dessus. Un lit ou une table basse sont plus proches d'une marche que d'une table : acceptable, à surveiller dans `L_Maison`.
+
+---
+
 ## T010 — Ronde de police (code) — 2026-12-11
 
 **Objectif :** remplacer la ronde simulée de T007 par de **vrais policiers** qui suivent un chemin dans la maison, s'arrêtent, balaient du regard, voient les preuves (score final) et le joueur (arrestation), puis terminent la mission au bout de leur chemin.
