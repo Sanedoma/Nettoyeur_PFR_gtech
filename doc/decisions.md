@@ -174,3 +174,7 @@
 ## D034 — Verdict explicite et réticule — 2026-12-11
 **Décision (développeur, pendant la validation de T010) :** l'écran de résultat affiche une ligne de **verdict** qui donne la cause (arrêté / trop de preuves vues avec score et seuil / réussite) ; « Score final (vu par la police) » devient « Score des preuves vues par la police ». Un **réticule** (petit carré blanc au centre, `UWidgetReticule`, créé par le personnage) indique où l'on vise ; caché sur l'écran de résultat.
 **Raison :** le développeur, resté caché, a cru avoir été vu (texte ambigu) ; la visée manquait de repère.
+
+## D035 — Pull : le sol se cherche depuis le bas de l'objet — 2026-12-11
+**Décision (orchestrateur, sur le renvoi QA T011 R1) :** le rayon qui cherche le sol pendant le Pull part du **bas de l'objet tenu + une hauteur de marche** (constante dans `InteractionComponent.cpp`), et non plus de 500 cm au-dessus de la position voulue. Correctif de code accepté dans T011 (tâche de niveau) parce qu'il bloque la mission dans la maison ; le reste de T011 reste sans code.
+**Raison :** dans `L_Maison`, le rayon touchait d'abord le dessus du plafond (et toucherait un plateau de table) : la housse et le corps tirés montaient au plafond, rendant la mission injouable. Le défaut n'apparaissait pas dans `Lvl_FirstPerson` (pas de plafond).
