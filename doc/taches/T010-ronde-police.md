@@ -1,6 +1,6 @@
 # T010 — Ronde de police
 
-**Statut :** Validé QA — en attente du développeur (re-vérification n° 3 du 2026-12-11, D034 : Q17 verdict a/b/c et Q18 réticule conformes, Q4 66,7 % ; aucune réserve — voir `doc/agents/qa.md`)
+**Statut :** ✅ Validé par le développeur (2026-12-11), après QA (3 re-vérifications : D033, R2, R4, R5, D034). Merge dans l'ordre D011.
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T010-ronde-police`, depuis `tache/T009-corps-housse` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -229,4 +229,9 @@ Préparation : PIE dans `Lvl_FirstPerson` ; `Nettoyeur.ListePreuves` → **8 pre
 Calcul du score : total 45 = 2 + 2 + 7 + 6 + 10 + 10 + 4 + 4 (inchangé depuis T009) ; score final = 100 × Σ(gravité × intensité au moment vu) / 45.
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** quand le chrono tombe à zéro, un policier bleu entre dans la maison et suit un chemin, s'arrête à certains endroits et tourne la tête. Le HUD affiche « La police inspecte… ». S'il voit une tache, le couteau ou le corps, la preuve est notée. S'il te voit, c'est fini : arrêté. Caché derrière le mur blanc, tu peux le laisser passer ; l'écran de fin explique ensuite clairement pourquoi on a gagné ou perdu. Un petit carré au centre de l'écran montre où l'on vise.
+- **L'idée en mots simples :** le policier, c'est un enfant qui joue à cache-cache les yeux ouverts : il marche d'un point à l'autre (comme sur une piste de petit train), et il « regarde » en lançant des fils invisibles vers chaque objet. Si le fil touche l'objet sans rencontrer de mur, il l'a vu. Pour le joueur, il faut en plus qu'il le voie un petit moment de suite (un coup d'œil ne suffit pas).
+- **Ce qu'on apprend :** un chemin de points modifiable dans l'éditeur (`MakeEditWidget`) ; une petite machine à états (marche / arrêt / fin) ; le test « est-ce dans mon cône ? » avec le produit scalaire ; les rayons (line traces) et le canal Visibility ; le Tick qu'on n'active que quand c'est utile ; une capsule `QueryOnly` qui détecte sans pousser ; prévenir la mission quand un acteur disparaît (`EndPlay`) ; dessiner un widget à la main (`NativePaint`) pour le réticule. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) `ACheminRonde` (liste de points, arrêts) ; 2) `APolicier` : marche, arrêts, regard ; 3) brancher `LancerRonde` / fin de chemin / arrestation dans la mission ; 4) `BP_Policier` bleu, chemin et policier dans le niveau, mur-cachette ; 5) verdict sur l'écran de résultat ; 6) réticule. Détail : journaux `gameplay-cpp.md`, `editeur-contenu.md`, entrée T010.
+- **Pièges rencontrés :** le policier se bloquait sur une caisse → il traverse les objets qu'on peut déplacer (D033) ; puis il poussait les objets en passant → sa capsule ne fait plus que « détecter » (QueryOnly) ; l'écran de fin disait « vu par la police » alors que c'étaient les *preuves* qui avaient été vues, pas le joueur → une phrase de verdict explicite (D034). Leçon : un texte de jeu doit dire *qui* a été vu, sinon le joueur comprend l'inverse.
+- **Pour aller plus loin :** ajoute un deuxième policier sur un autre chemin (sans écrire de code : un deuxième `ACheminRonde` et un deuxième `BP_Policier`) ; ou rends le cône plus étroit mais plus long et observe si la cachette marche encore.

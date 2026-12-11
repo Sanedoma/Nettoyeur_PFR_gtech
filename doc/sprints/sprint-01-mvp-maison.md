@@ -45,7 +45,7 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 | T007 | Mission MVP et menus | `UMissionDataAsset` + `UMissionSubsystem` (phases : Nettoyage avec chrono → Ronde → Résultat) ; menu principal (niveau + widget) ; tableau des objectifs ; bouton S'échapper ; écran de résultat (succès / échec) ; retour au menu ; retrait du faux « Mission terminée » Blueprint | gameplay-cpp, editeur-contenu | T006 | ✅ Validé (2026-12-10) |
 | T008 | Évacuer dehors | Volume « Dehors » derrière les portes et fenêtres : une preuve portable qui y entre devient **traitée** (emplacement HorsZone, ne compte plus) puis disparaît. Règle par type : le corps et ses parties sont refusés hors housse. Comptage pour le résultat | gameplay-cpp, editeur-contenu | T007 | ✅ Validé (2026-12-10) |
 | T009 | Corps et housse | Corps proxy lourd (traîné avec R) ; états du corps en données (poignardé, décapité, démembré, cloué…) ; parties éparpillées saisissables (= preuves) ; sang qui coule sans housse (`CreerPreuve`, origine Joueur) ; housse unique : y mettre le corps et les parties, la fermer, la traîner dehors ; décrocher un corps cloué avec le pied-de-biche | gameplay-cpp, editeur-contenu | T008 | ✅ Validé (2026-12-10) |
-| T010 | Ronde de police | Policiers (pion simple) qui suivent un chemin de points entre les pièces ; regard par rayons (cône) ; preuve visible vue = **vue par la police** (compte dans le résultat) ; joueur vu = échec ; démarrage à la fin du chrono ; fin de ronde = fin de mission ; ronde simulée si le joueur s'échappe | gameplay-cpp, editeur-contenu | T007, T009 | En cours |
+| T010 | Ronde de police | Policiers (pion simple) qui suivent un chemin de points entre les pièces ; regard par rayons (cône) ; preuve visible vue = **vue par la police** (compte dans le résultat) ; joueur vu = échec ; démarrage à la fin du chrono ; fin de ronde = fin de mission ; ronde simulée si le joueur s'échappe | gameplay-cpp, editeur-contenu | T007, T009 | ✅ Validé (2026-12-11) |
 | T011 | La maison (greybox) | Niveau `L_Maison` : intérieur de quelques pièces en formes grises, portes et fenêtres avec volumes Dehors, zone de spawn (outils, tableau, bouton), chemin de ronde, preuves de crime placées (taches, empreintes, arme, objets déplacés, corps et parties) ; réglage du chrono | editeur-contenu (+ A003 si livrée) | T010 | À faire |
 | T012 | Exécutable du sprint | Réglages de packaging (carte par défaut = menu, cartes à inclure), build Windows, test de bout en bout, tag `sprint-01` | editeur-contenu, qa | T011 | À faire |
 | — | Fil pédagogique des tâches déjà validées | Rédiger la section « Fil pédagogique » de T000–T005, T002b, J001 (rattrapage, pour le cours) | orchestrateur | — | À faire (fin de sprint) |
@@ -54,6 +54,7 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 ## Suivi
 | Date | Événement |
 |---|---|
+| 2026-12-11 | T010 validée (3 re-vérifications QA : D033 traverser les objets, R2, R4, R5 capsule QueryOnly ; D034 verdict et réticule à la demande du développeur). 4 remarques notées pour plus tard (housse, score de la police). T011 à démarrer. |
 | 2026-12-10 | T009 validée (QA : R1 « housse fermée sur place » corrigé par Live Coding). T010 démarrée. |
 | 2026-12-10 | T008 validée (QA du premier coup, lancers réels). T009 démarrée. |
 | 2026-12-10 | T007 validée (QA du premier coup ; règle D026 « on emporte ce qu'on porte »). T008 démarrée. |
@@ -61,6 +62,10 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 | 2026-12-09 | Sprint ouvert : passage au MVP « maison » (D023, D024). T002b et T005 validées. T006 compilée (`c1cb991`) ; reste à créer les assets, QA, validation. |
 
 ## Journal du sprint
+### 2026-12-11
+- T010 : chemin de ronde, policier (marche, arrêts, regard par rayons, arrestation après un court temps de vue), ronde simulée gardée si le joueur s'est échappé. Le policier bloqué par une caisse → il traverse les objets mobiles (D033, choix du développeur) ; il les poussait → capsule QueryOnly. Le développeur a trouvé l'écran de fin trompeur (« vu par la police ») → ligne de verdict explicite ; réticule ajouté à sa demande (D034). **Validée.** Fil pédagogique rempli.
+- Remarques du développeur pour plus tard (housse intangible, sang / éléments qui ressortent d'une housse ouverte, housse portée avec Grab et poids selon le contenu, police qui ne compte que les preuves touchées) : voir `doc/00_etat-projet.md`.
+
 ### 2026-12-10 (soir)
 - T009 : corps proxy (4 états), parties, saignement, housse unique, pied-de-biche ; mécanisme de dépôt extrait et partagé avec la zone Dehors. Interrompue deux fois par la limite d'usage (reprise sans perte). Housse vide refusée (décision orchestrateur). QA validée ; R1 corrigé et revérifié. **Validée.** Fil pédagogique rempli.
 - T010 démarrée (ronde de police : D031).
