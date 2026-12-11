@@ -4,6 +4,53 @@
 
 ---
 
+## QA T010 (re-vérification n° 3, D034 : verdict et réticule) — Ronde de police — 2026-12-11
+**Verdict final :** ✅ **Validé QA — en attente du développeur.** Q17 et Q18 sont conformes, Q4 aussi. Je n'ai aucune réserve. Branche `tache/T010-ronde-police`, HEAD `028e236`.
+
+**Méthode.** 4 sessions de PIE (`editor_request_begin_play` / `editor_request_end_play`).
+- Commandes : `Nettoyeur.*`, `BugItGo`, `open L_Maison01` (chargement **dans le PIE**) et `shot showui`.
+  - `shot showui` est une capture de l'éditeur **avec l'interface**. Elle est écrite par le moteur dans `Saved/Screenshots`, qui n'est pas versionné.
+- Lectures : textes `TexteTitre` et `TexteDetails` de `WBP_Resultat`, liste et visibilité des widgets.
+- Un seul appel direct : `GererClicRetourMenu`, la fonction branchée sur le clic du bouton.
+- Ni delegate Python ni `set_editor_property`. État final : aucun paquet modifié. Le log de 14:12 à 14:17 ne contient aucun Warning ni Error.
+
+### Compilation
+- La DLL date de 14:12:49, après `028e236`. Build.bat a été annoncé Succeeded, 0 warning ; je ne l'ai pas relancé (éditeur ouvert).
+- Relecture de `fbe4bb7..028e236 -- Source` :
+  - **verdict** (`WidgetResultat`) : arrêté → « vu » ; sinon `bSucces` → réussite ou échec dû au score, comme dans `CalculerResultat` ;
+  - **réticule** (`UWidgetReticule`) : dessiné dans `NativePaint` (contour, puis carré) et `HitTestInvisible` ;
+  - **personnage** : crée le réticule une seule fois, pour un joueur local, et pas si la mission est déjà finie ; le cache à l'écran de résultat ; le retire à `EndPlay`.
+  
+  Code simple, pointeurs vérifiés, pas de Tick.
+
+### Tests
+- [x] **Q17 (a) — caché, fin du chemin** (c'est aussi le **Q4** de non-régression) : 5 preuves vues (les mêmes que Q4), `RondeTerminee`, 66,7 %. Le widget affiche :
+  - titre « MISSION ÉCHOUÉE » ;
+  - « La police a terminé sa ronde. » / « Échec : la police a trouvé trop de preuves (66,7 % > seuil 25,0 %). » / « Toi, elle ne t'a pas vu. » / « Score des preuves vues par la police : 66,7 % (seuil : 25,0 %) ».
+  
+  La capture `shot showui` montre toutes les lignes, aucune coupée, et le bouton « Retour au menu » visible et actif.
+- [x] **Q17 (b) — arrestation** (joueur au point d'apparition, collisions actives) : arrêté après 0,67 s. Le widget affiche « MISSION ÉCHOUÉE » / « Tu as été arrêté par la police. » / « **Échec : la police t'a vu.** » / « Score des preuves vues par la police : 22,2 % ».
+- [x] **Q17 (c) — réussite** : les deux corps et le couteau sont neutralisés (`TestEtat`), joueur caché, `Ronde.Vitesse 3`, `Mission.Duree 5`. Résultat `SUCCES`, 8,9 % = 4/45. Le widget affiche « MISSION RÉUSSIE » / « **Réussite : la police n'a pas trouvé assez de preuves (8,9 % ≤ seuil 25,0 %).** » ; le signe « ≤ » s'affiche bien sur la capture.
+- [x] **`WBP_Resultat` ne surcharge rien** : son `FormatDetails` lu en PIE est bien celui du C++ (`{Raison}\n{Verdict}\nScore des preuves vues par la police…`).
+- [x] **Q18 — réticule** :
+  - **Pendant le Nettoyage et la Ronde** : `WidgetReticule` est dans le viewport, `HitTestInvisible`. Sur la capture avec interface, zoom au centre du viewport : **carré clair à contour sombre**, au-dessus du texte « La police inspecte… ».
+  - **À l'écran de résultat**, dans les 3 cas : `Collapsed`, absent de la capture.
+  - **Retour au menu** (`GererClicRetourMenu`) → `L_MenuPrincipal` : seul `WBP_MenuPrincipal` est à l'écran, **pas de réticule**.
+  - **Niveau sans mission** (`L_Maison01`, aucun `Mission demarree` dans le log) : réticule présent et visible, HUD de mission caché.
+  - Pour « la cible du prompt est sous le réticule » : le réticule est au centre du viewport et la visée trace depuis le centre de la caméra (contrôlé dans les sessions précédentes : trace caméra = focus). Le contrôle à l'œil reste au développeur.
+- **Note de méthode** : le log indique « max tick rate 3 » quand l'éditeur n'a pas le focus. Cela explique la cadence de 3 images/s relevée dans les rapports précédents.
+
+### Procédure de validation pour le développeur (à l'œil, en plus des étapes précédentes)
+1. **Play** dans `Lvl_FirstPerson`. Vérifie :
+   - le petit carré blanc à contour sombre au centre ;
+   - en visant la tache, le couteau ou un outil, le prompt correspond à l'objet sous le carré ;
+   - le carré est encore là pendant la ronde.
+2. Cache-toi derrière le mur, puis `Nettoyeur.Mission.FinChrono` et attends la fin. À l'écran de résultat, lis le verdict « Échec : la police a trouvé trop de preuves… Toi, elle ne t'a pas vu. » et vérifie que le carré a disparu. Clique **Retour au menu** : il doit être cliquable, et le menu n'a pas de carré.
+3. Rejoue en restant au centre : « Échec : la police t'a vu. »
+4. Facultatif, la réussite : neutralise les deux corps et le couteau (`Nettoyeur.TestEtat Corps_Decapite Neutralisee`, puis la même chose pour `Corps_Cloue` et `Couteau_Test`), cache-toi, puis FinChrono → « MISSION RÉUSSIE », 8,9 %.
+
+---
+
 ## QA T010 (re-vérification n° 2, R5) — Ronde de police — 2026-12-11
 **Verdict final :** ✅ **Validé QA — en attente du développeur.** R5 est corrigée : le policier traverse les objets déplaçables sans les déplacer. Aucune réserve ouverte. Branche `tache/T010-ronde-police`, HEAD `fbe4bb7`.
 
