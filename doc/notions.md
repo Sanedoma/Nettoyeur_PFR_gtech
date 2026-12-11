@@ -157,6 +157,8 @@
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)
+- **`BugItGo x y z pitch yaw roll` / `BugIt`** — se téléporter en PIE pour refaire un test au même endroit → [explication](agents/editeur-contenu.md#notion-bugitgo)
+- **Vérifier des lignes de vue avant de jouer (simuler un regard)** — rejouer le trajet d'un garde par petits pas : cône + rayons Visibility vers chaque cible ; à la main avec le debug de la ronde → [explication](agents/editeur-contenu.md#notion-simulation-ronde)
 - **One File Per Actor (`__ExternalActors__`)** — un fichier par acteur placé dans le niveau → [explication](agents/editeur-contenu.md#notion-ofpa)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 

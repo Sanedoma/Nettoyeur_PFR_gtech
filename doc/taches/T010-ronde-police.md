@@ -1,6 +1,6 @@
 # T010 — Ronde de police
 
-**Statut :** Code écrit, à compiler (gameplay-cpp) — éditeur à fermer puis `Build.bat` ; ensuite `editeur-contenu`, puis `qa`
+**Statut :** Prêt pour QA — code compilé (`327e3e1`, gameplay-cpp), contenu fait (editeur-contenu, 2026-12-11, non commité)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu`, puis `qa`
 **Branche :** `tache/T010-ronde-police`, depuis `tache/T009-corps-housse` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -179,13 +179,33 @@ Pré-requis : C++ compilé (éditeur fermé, `Build.bat`), puis éditeur rouvert
 ## Gestes pour le développeur
 Aucun geste non scriptable : pas de graphe Blueprint, pas de Concepteur de widget (`WBP_HudMission` garde son texte `TexteChrono`, rempli par le C++). Seule action : **fermer l'éditeur** pour la compilation `Build.bat`.
 
+## Réalisation `editeur-contenu` (2026-12-11) — Prêt pour QA
+Détail, gestes et correspondance MCP → clics : `doc/agents/editeur-contenu.md`, entrée T010.
+- **Assets :** `Content/Nettoyeur/Police/MI_Policier_Bleu` (Color 0,05 ; 0,15 ; 0,6), `MI_Policier_BleuFonce` (0,02 ; 0,04 ; 0,15), `BP_Policier` (corps et tête bleus, casquette bleu nuit vers +X ; valeurs C++ inchangées).
+- **Niveau :** `Chemin_Ronde1` (0 ; 0 ; 210), `Policier_1`, `Mur_Cachette`. Rien d'autre déplacé ; `DA_Mission_Maison` inchangé.
+- **Écarts à P3 / P4, après contrôle par traces** (la procédure ci-dessus garde les valeurs d'origine ; les valeurs **retenues** sont celles-ci) :
+
+| | Procédure | Retenu | Raison |
+|---|---|---|---|
+| `Policier_1` | (1400 ; 0 ; 92) | **(1000 ; 0 ; 92)**, rotation Z 180 | depuis 1400, `Tete_Corps` (arène, à découvert) est dans le cône (41° < 45°) : elle aurait été vue |
+| Points | 6 ; arrêts 1, 3, 4, 5 | **7** ; arrêts **1, 3, 4, 5, 6** | segment (−280 ; 250) → (150 ; 220) traversait `BP_ObjetPull_Test` (cube de 1 m en (−20 ; 270), absent des repères) |
+| Point 5 | (150 ; 220 ; 0) | **(−230 ; 30 ; 0)**, arrêt | contourne housse et cube par le bas ; l'arrêt porte la ronde à ≥ 30 s |
+| Point 6 | — | **(100 ; 30 ; 0)**, arrêt | fin de ronde (tache 1, corps décapité) |
+| `Mur_Cachette` | (−100 ; 360 ; 300), échelle (3 ; 0,2 ; 2) | **(−50 ; 360 ; 300)**, échelle **(4 ; 0,2 ; 2)** (x −250 → 150) | avec 3 m, le joueur caché vers x ≥ −50 était visible depuis l'arène au début de la ronde |
+
+  Points 0 à 4 inchangés : (950 ; 0 ; −210), (430 ; −120 ; −10) arrêt, (330 ; −280 ; −10), (−150 ; −280 ; 0) arrêt, (−280 ; 250 ; −10) arrêt.
+- **Contrôles faits :** sol sous tous les points et segments ; capsule glissée (profil Pawn) sans blocage ; simulation de la ronde dans l'éditeur (rayons comme le C++) → 82 rayons vers `Bras_Corps` dans le cône, **tous bloqués** ; cachette x −250 → −50, y 400 → 470 invisible depuis **tout** le chemin (sans même tenir compte du cône).
+- **PIE (vitesse 1, joueur dans la cachette, Debug 1) :** 8 preuves / 45 ; vues `Corps_Decapite`, `BP_TacheSang_1`, `BP_TacheSang_2`, `Couteau_Test`, `Corps_Cloue` ; jamais `Bras_Corps`, `Tete_Corps`, empreinte UV ; arrêts 1, 3, 4, 5, 6 ; aucun `passage bloque` ; joueur jamais vu ; **ECHEC, `RondeTerminee`, Vues = 5, 66,7 %, Restantes = 3**. **Durée de la ronde : 33,7 s.** Log sans Warning ni Error du jeu.
+- **À vérifier par la QA :** Q1 à Q15 ci-dessous (Q4 déjà obtenu une fois) ; en plus : aspect du policier en jeu (bleu, casquette qui montre le regard, tête qui balaie aux arrêts), HUD « La police inspecte… », et que la cachette tient avec un vrai déplacement à la souris (pas seulement `BugItGo`).
+- **Note pour l'orchestrateur :** marge faible pour la tête au départ (48° contre 45°) : reculer le départ ou élargir le cône la rendrait visible (6 vues, 75,6 %).
+
 ## Procédure de test QA
-Préparation : PIE dans `Lvl_FirstPerson` ; `Nettoyeur.ListePreuves` → **8 preuves, total 45,00** ; `Nettoyeur.Ronde.Debug 1`. Sauf mention, le joueur reste caché derrière `Mur_Cachette` pendant la ronde. `Nettoyeur.Ronde.Vitesse 3` permet d'accélérer (les arrêts durent alors 1 s).
+Préparation : PIE dans `Lvl_FirstPerson` ; `Nettoyeur.ListePreuves` → **8 preuves, total 45,00** ; `Nettoyeur.Ronde.Debug 1`. Sauf mention, le joueur reste caché derrière `Mur_Cachette` pendant la ronde : zone **x −250 → −50, y 400 → 470** (vérifiée), le plus simple : console `BugItGo -150 440 300 0 -90 0`. `Nettoyeur.Ronde.Vitesse 3` permet d'accélérer (les arrêts durent alors 1 s).
 
 | # | Procédure | Attendu |
 |---|---|---|
-| Q1 | `Nettoyeur.Ronde.Etat` avant la ronde | `phase = Nettoyage`, `Policier_1 | Etat = Cache`, policier invisible, on traverse sa position sans le heurter |
-| Q2 | Se cacher derrière le mur, `Nettoyeur.Mission.FinChrono` | log `Ronde de police : 1 policier(s) en route.` ; le policier apparaît en (1400 ; 0), monte la rampe ; HUD : **« La police inspecte… »** à la place du chrono ; aux points 1, 3, 4, 5 : log `arret au point N (3.0 s)`, la tête tourne à gauche puis à droite |
+| Q1 | `Nettoyeur.Ronde.Etat` avant la ronde | `phase = Nettoyage`, `Policier_1 | Etat = Cache | Point 1/7`, policier invisible, on traverse sa position sans le heurter |
+| Q2 | Se cacher derrière le mur, `Nettoyeur.Mission.FinChrono` | log `Ronde de police : 1 policier(s) en route.` ; le policier apparaît en (1000 ; 0), monte la rampe ; HUD : **« La police inspecte… »** à la place du chrono ; aux points 1, 3, 4, 5, 6 : log `arret au point N (3.0 s)`, la tête tourne à gauche puis à droite |
 | Q3 | Pendant la ronde, `Nettoyeur.Ronde.Etat` | état Marche / Arret, point courant, lignes `Vue : ...` |
 | Q4 | Laisser finir | log `voit la preuve` pour **`BP_TacheSang_1` (2), `BP_TacheSang_2` (2), `Couteau_Test` (6), `Corps_Decapite` (10), `Corps_Cloue` (10)** ; **jamais** `Bras_Corps` (masqué), ni `BP_PreuveNettoyable` (UV), ni `Tete_Corps` (sous la plate-forme, hors vue) ; puis `Tous les policiers ont fini leur chemin.` ; résultat **ECHEC**, raison `RondeTerminee`, **Vues = 5**, score final **66,7 %** (100 × 30 / 45), **Restantes = 3**, Évacuées 0, Emportées 0 |
 | Q5 | Rejouer : nettoyer `BP_TacheSang_1` et `BP_TacheSang_2`, ranger `Tete_Corps` dans la housse fermée laissée à sa place (ou `Nettoyeur.Housse ouvrir`, `Nettoyeur.TestRanger Tete_Corps`, `Nettoyeur.Housse fermer`), se cacher, FinChrono | taches non vues (Neutralisées) ; `voit la preuve Tete_Corps (...) , dans Housse` (la housse pleine est vue) ; Vues = 4 (Couteau, deux corps, Tête), score **66,7 %** (100 × (6 + 10 + 10 + 4) / 45), Restantes 2 (Bras, Empreinte), Traitées 2 |
