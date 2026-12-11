@@ -178,3 +178,7 @@
 ## D035 — Pull : le sol se cherche depuis le bas de l'objet — 2026-12-11
 **Décision (orchestrateur, sur le renvoi QA T011 R1) :** le rayon qui cherche le sol pendant le Pull part du **bas de l'objet tenu + une hauteur de marche** (constante dans `InteractionComponent.cpp`), et non plus de 500 cm au-dessus de la position voulue. Correctif de code accepté dans T011 (tâche de niveau) parce qu'il bloque la mission dans la maison ; le reste de T011 reste sans code.
 **Raison :** dans `L_Maison`, le rayon touchait d'abord le dessus du plafond (et toucherait un plateau de table) : la housse et le corps tirés montaient au plafond, rendant la mission injouable. Le défaut n'apparaissait pas dans `Lvl_FirstPerson` (pas de plafond).
+
+## D036 — Pull : l'objet tiré tourne avec le joueur — 2026-12-11
+**Décision (orchestrateur, sur le renvoi QA T011 R5) :** en Pull, l'objet n'a plus une orientation figée : à la saisie on mémorise l'écart de lacet (yaw) entre l'objet et la vue du joueur, puis l'objet suit la rotation horizontale du joueur en gardant cet écart (inclinaison et roulis inchangés). Grab et lancer inchangés. Correctif de code accepté dans T011 comme D035.
+**Raison :** la housse (190 × 70 cm) et le corps (162 cm) ne passaient que les portes de 100 cm alignées avec leur orientation de départ ; le trajet housse → corps → porte arrière était impossible dans `L_Maison`. Élargir les portes (≥ 210 cm) aurait contourné le problème au lieu de le corriger.
