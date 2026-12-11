@@ -10,6 +10,7 @@ UWidgetHudMission::UWidgetHudMission(const FObjectInitializer& ObjectInitializer
 	: Super(ObjectInitializer)
 {
 	FormatChrono = LOCTEXT("FormatChrono", "{Temps}");
+	TexteRonde = LOCTEXT("TexteRonde", "La police inspecte…");
 }
 
 void UWidgetHudMission::NativeConstruct()
@@ -48,19 +49,31 @@ void UWidgetHudMission::GererChangementPhase(EPhaseMission NouvellePhase)
 
 void UWidgetHudMission::GererChangementChrono(float TempsRestant)
 {
-	EcrireChrono(TempsRestant);
+	// Le chrono n'est diffuse que pendant le Nettoyage ; par prudence, on n'ecrase
+	// jamais le texte de la ronde.
+	if (Mission && Mission->GetPhase() == EPhaseMission::Nettoyage)
+	{
+		EcrireChrono(TempsRestant);
+	}
 }
 
 void UWidgetHudMission::Rafraichir()
 {
-	const bool bNettoyage = Mission && Mission->GetPhase() == EPhaseMission::Nettoyage;
+	const EPhaseMission PhaseActuelle = Mission ? Mission->GetPhase() : EPhaseMission::Aucune;
+	const bool bNettoyage = PhaseActuelle == EPhaseMission::Nettoyage;
+	const bool bRonde = PhaseActuelle == EPhaseMission::Ronde;
 
 	// HitTestInvisible : visible mais ne capte jamais la souris. Collapsed : cache.
-	SetVisibility(bNettoyage ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	SetVisibility((bNettoyage || bRonde) ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 
 	if (bNettoyage)
 	{
 		EcrireChrono(Mission->GetTempsRestant());
+	}
+	else if (bRonde && TexteChrono)
+	{
+		// T010 : meme texte, autre contenu : pas de nouveau widget a monter.
+		TexteChrono->SetText(TexteRonde);
 	}
 }
 

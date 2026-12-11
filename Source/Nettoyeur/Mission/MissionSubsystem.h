@@ -7,6 +7,7 @@
 #include "MissionSubsystem.generated.h"
 
 class AActor;
+class APolicier;
 class UMissionDataAsset;
 
 /** Categorie de log de la mission (filtre « LogMission » dans l'Output Log). */
@@ -30,9 +31,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnChronoMissionChange, float, Temps
  *
  * Chemin de fin :
  *   fin du chrono (TerminerNettoyage) ou Echapper()
- *     -> phase Ronde -> LancerRonde() -> [T007 : SimulerRonde() + TerminerRonde()]
+ *     -> phase Ronde -> LancerRonde()
+ *          T010 : policiers dans le niveau -> ils marchent ; le dernier qui finit son
+ *                 chemin appelle SignalerFinChemin -> TerminerRonde()
+ *          sans policier, ou joueur deja echappe : SimulerRonde() + TerminerRonde() (T007)
  *     -> phase Resultat + OnMissionTerminee
- *   SignalerArrestation() -> phase Resultat directement (echec).
+ *   SignalerArrestation() (un policier voit le joueur) -> phase Resultat directement (echec).
  */
 UCLASS()
 class NETTOYEUR_API UMissionSubsystem : public UWorldSubsystem
@@ -104,11 +108,21 @@ public:
 
 	/**
 	 * Fin de la ronde de police : calcule le bilan et passe en Resultat.
-	 * Point d'accroche de T010 : la vraie ronde l'appellera quand les policiers
-	 * auront fini leur chemin. Sans effet hors phase Ronde.
+	 * T010 : appelee quand le dernier policier a fini son chemin (SignalerFinChemin).
+	 * Sans effet hors phase Ronde.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Mission")
 	void TerminerRonde();
+
+	/**
+	 * T010 : un policier a fini son chemin. Quand plus aucun policier n'est en route,
+	 * la ronde se termine (TerminerRonde). Sans effet hors phase Ronde.
+	 */
+	void SignalerFinChemin(APolicier* Policier);
+
+	/** T010 : nombre de policiers encore en route (0 hors ronde, ou ronde simulee). */
+	UFUNCTION(BlueprintPure, Category = "Mission")
+	int32 GetNombrePoliciersEnRonde() const;
 
 	/**
 	 * Le joueur est vu par la police : fin immediate, ECHEC quel que soit le score
@@ -188,6 +202,15 @@ private:
 	/** Minuterie qui se repete chaque seconde : diffuse OnChronoChange. */
 	FTimerHandle MinuterieSeconde;
 
+	/**
+	 * T010 : policiers partis en ronde et pas encore au bout de leur chemin.
+	 * Pointeurs faibles : un policier detruit ne bloque pas la fin de la ronde.
+	 */
+	TArray<TWeakObjectPtr<APolicier>> PoliciersEnRonde;
+
+	/** T010 : immobilise tous les policiers partis (fin de mission, quelle qu'en soit la raison). */
+	void ArreterPoliciers();
+
 	/** Change la phase et diffuse OnPhaseChange (rien si c'est deja la meme). */
 	void DefinirPhase(EPhaseMission NouvellePhase);
 
@@ -201,9 +224,10 @@ private:
 	void DiffuserChrono();
 
 	/**
-	 * Passe en phase Ronde puis joue la ronde. T007 : ronde simulee et immediate
-	 * (SimulerRonde puis TerminerRonde). T010 remplacera le contenu de cette
-	 * fonction par le depart des policiers, qui appelleront TerminerRonde.
+	 * Passe en phase Ronde puis joue la ronde. T010 : les policiers du niveau
+	 * (APolicier) partent ; ils termineront la ronde par SignalerFinChemin. Sans
+	 * policier pret, ou si le joueur s'est deja echappe : ronde simulee et immediate
+	 * (SimulerRonde puis TerminerRonde), comme en T007.
 	 */
 	void LancerRonde();
 
@@ -211,7 +235,9 @@ private:
 	 * Ronde simulee (D025) : toute preuve que la police PEUT voir
 	 * (UEvidenceComponent::PeutEtreVueParPolice : Active, visibilite Directe, pas
 	 * evacuee) est marquee vue. Sert aussi quand le joueur s'echappe : la ronde se
-	 * joue sans lui, et sans ce qu'il porte (EstPorteParJoueur, D026).
+	 * joue sans lui, et sans ce qu'il porte (EstPorteParJoueur, D026). T010 : s'il
+	 * s'echappe pendant la vraie ronde, elle simule le reste (ce que les policiers
+	 * n'ont pas encore vu).
 	 */
 	void SimulerRonde();
 
