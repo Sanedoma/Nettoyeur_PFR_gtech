@@ -179,6 +179,9 @@
 **Décision (orchestrateur, sur le renvoi QA T011 R1) :** le rayon qui cherche le sol pendant le Pull part du **bas de l'objet tenu + une hauteur de marche** (constante dans `InteractionComponent.cpp`), et non plus de 500 cm au-dessus de la position voulue. Correctif de code accepté dans T011 (tâche de niveau) parce qu'il bloque la mission dans la maison ; le reste de T011 reste sans code.
 **Raison :** dans `L_Maison`, le rayon touchait d'abord le dessus du plafond (et toucherait un plateau de table) : la housse et le corps tirés montaient au plafond, rendant la mission injouable. Le défaut n'apparaissait pas dans `Lvl_FirstPerson` (pas de plafond).
 
-## D036 — Faire tourner l'objet tenu à la molette — 2026-12-11
-**Décision (développeur, sur le renvoi QA T011 R5) :** pendant qu'on tient un objet (Pull, ou Grab hors mode lancer), **chaque cran de molette le fait tourner** autour de la verticale d'un pas réglable (`PasRotationMolette`, 15° par défaut) ; sans molette, il garde son orientation. Aiguillage unique de la molette (`UtiliserMolette`) : lancer armé → puissance ; objet tenu → rotation ; sinon → outil suivant. Correctif de code accepté dans T011 comme D035.
-**Raison :** la housse (190 × 70 cm) et le corps (162 cm) ne passaient que les portes de 100 cm alignées avec leur orientation de départ. Une première version (l'objet tourne automatiquement avec le joueur) a été écartée par le développeur, qui préfère un contrôle explicite.
+## D036 — L'objet tiré tourne avec le joueur, et la molette fait tourner l'objet tenu — 2026-12-11
+**Décision (orchestrateur puis développeur, sur le renvoi QA T011 R5) :**
+- En **Pull**, l'objet tourne avec le joueur autour de la verticale : à la saisie on mémorise l'écart de lacet objet / vue, réappliqué à chaque image (inclinaison et roulis inchangés).
+- **En plus** (demande du développeur) : pendant qu'on tient un objet (Pull, ou Grab hors mode lancer), **chaque cran de molette le fait tourner** d'un pas réglable (`PasRotationMolette`, 15° par défaut). En Pull la molette modifie l'écart mémorisé ; en Grab elle tourne l'orientation tenue.
+- Aiguillage unique de la molette (`UtiliserMolette`) : lancer armé → puissance ; objet tenu → rotation ; sinon → outil suivant. Correctif de code accepté dans T011 comme D035.
+**Raison :** la housse (190 × 70 cm) et le corps (162 cm) ne passaient que les portes de 100 cm alignées avec leur orientation de départ ; le développeur veut aussi un contrôle explicite de l'orientation.
