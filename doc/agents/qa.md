@@ -4,6 +4,53 @@
 
 ---
 
+## QA T010 (re-vérification n° 2, R5) — Ronde de police — 2026-12-11
+**Verdict final :** ✅ **Validé QA — en attente du développeur.** R5 est corrigée : le policier traverse les objets déplaçables sans les déplacer. Aucune réserve ouverte. Branche `tache/T010-ronde-police`, HEAD `fbe4bb7`.
+
+**Méthode.** 4 sessions de PIE, avec les mêmes moyens qu'avant : commandes `Nettoyeur.*` et `BugItGo`, `set_actor_location` sur des objets du PIE, une trace de capsule faite en Python (lecture seule) et des lectures. Je n'ai branché aucun delegate et n'ai fait aucun `set_editor_property`. État final : aucun paquet modifié (`get_dirty_*` = []). Le log (02:41 → 02:46) ne contient aucun Warning ni Error du jeu.
+
+### Compilation
+Le log contient « Live coding succeeded » à 02:41:36. Seul `Policier.cpp` change dans `2102d85..HEAD -- Source` :
+- la capsule passe en `QueryOnly`, dans le constructeur **et** au `BeginPlay` (ce qui couvre les instances déjà posées et un éventuel réglage du Blueprint) ;
+- les réponses par canal (profil Pawn) ne changent pas.
+
+Le code est correct. `SetActorEnableCollision` (cacher et montrer) ne touche pas ce réglage du composant. En PIE, la capsule du policier vaut `QUERY_ONLY` pendant la ronde.
+
+### Tests
+- [x] **Q11 (fiche à jour)** — avant la ronde, j'ai posé sur le chemin :
+  - la caisse en (100 ; −290) ;
+  - la housse en (−218 ; −17) ;
+  - `Corps_Decapite` en (−60 ; 30) ;
+  - `Corps_Cloue` en (−255 ; 140), sur le segment 4 → 5.
+
+  J'ai relevé positions et rotations avant FinChrono et après la ronde :
+
+  | Objet | Écart de position | Écart de rotation |
+  |---|---|---|
+  | caisse | **0,00 cm** | 0° (non basculée) |
+  | housse | **0,01 cm** | ≤ 0,01° |
+  | corps décapité | 0,00 cm | 0° |
+  | corps cloué | 0,00 cm | 0° |
+
+  - Aucun `passage bloque` ni `renonce` ; arrêts aux points 1, 3, 4, 5, 6 ; `RondeTerminee`. Le corps cloué est enjambé.
+  - Preuves vues : les 5 de Q4, plus `BP_TacheSang0`. Cette tache sort de ma méthode : 3 taches créées par mes téléportations des corps **avant** FinChrono (`Saignement … (1 / 20)` à 02:42:10 et 02:42:17). Résultat : 62,7 % = (30 + 2) / 51.
+- [x] **Q4 sans objet déplacé** : 5 preuves vues (`Corps_Decapite`, `BP_TacheSang_1`, `Corps_Cloue`, `Couteau_Test`, `BP_TacheSang_2`), `RondeTerminee`, **66,7 %**, Restantes 3.
+- [x] **Q6** : joueur à son point d'apparition, **sans BugItGo**, donc avec ses collisions → `voit le joueur`, puis `joueur vu depuis 0.67 s, arrestation` → `Arrete`. Les rayons vers le joueur fonctionnent toujours.
+- [~] **Contre-test « le joueur bloque le policier »** — pas joué en marche réelle : placé devant le policier, le joueur est vu et arrêté avant d'être atteint. Vérifié autrement, pendant une ronde :
+  - j'ai fait un balayage de capsule de même taille (35 × 90) avec le **profil Pawn** (les réponses du policier), vers le joueur caché ;
+  - il est **bloqué** par `CollisionCylinder` du joueur, qui ne simule pas la physique ;
+  - donc `BalayerSansObjetsDeplacables` renvoie « bloqué ».
+
+  Le geste réel reste au développeur (étape 2).
+- **À savoir (méthode, pas un défaut)** : `BugItGo` met le joueur en mode **Ghost** (moteur, `UCheatManager::BugItWorker` : collisions coupées, pas de gravité, « Ghost mode is ON »). Cela ne change rien au regard : les rayons visent des points et le profil Pawn ignore déjà Visibility, donc les résultats Q4 à Q7 restent valables. En revanche, un joueur placé par `BugItGo` ne bloque pas le policier. La commande `Walk` rend les collisions.
+
+### Procédure de validation pour le développeur
+Étapes 1 à 6 et 8 de l'entrée « QA T010 » plus bas, puis :
+1. **Q11** : pose la caisse (F) et la housse sur le passage du policier, côté −Y de la plate-forme. Cache-toi derrière le mur **en marchant** et fais `Nettoyeur.Mission.FinChrono`. Attendu : il passe au travers sans s'arrêter, et les objets n'ont pas bougé après la ronde.
+2. **Contre-test** : `Nettoyeur.Ronde.Vitesse 1`, FinChrono, puis colle-toi au policier quand il est arrêté à un point. Il doit buter sur toi (`passage bloque`) quand il repart, s'il ne t'a pas vu d'abord. Si tu utilises `BugItGo` pour te placer, tape ensuite `Walk`.
+
+---
+
 ## QA T010 (re-vérification D033, R2, R4) — Ronde de police — 2026-12-11
 **Verdict final :** ✅ **Validé QA — en attente du développeur**, avec **une réserve (R5)** à trancher par le développeur et l'orchestrateur : le policier **pousse** les objets déplaçables au lieu de les traverser. Les critères de la fiche, Q11 révisé (aucun blocage) et Q16 sont conformes. Branche `tache/T010-ronde-police`, HEAD `6b4206c`, éditeur rouvert.
 
