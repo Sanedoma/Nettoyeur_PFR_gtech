@@ -4,16 +4,27 @@
 
 ---
 
-## T011 — correctif R5 : l'objet tiré tourne avec le joueur — 2026-12-11
+## T011 — correctif R5 : l'objet tiré tourne avec le joueur, et la molette tourne l'objet tenu — 2026-12-11
 
 **Objectif :** corriger R5 du rapport QA T011 (revérification n° 1) : en Pull (**R**), la housse (190 × 70 cm) et le corps (162 cm) gardaient l'orientation de la saisie et ne passaient que les portes (100 cm) alignées avec cette orientation. Le trajet entrée → salon → cuisine → dehors de `L_Maison` était impossible.
-**Étape du GDD :** §5 (interaction physique, traîne). **Décision :** D036 (`doc/decisions.md`), option (b) du rapport QA.
+**Étape du GDD :** §5 (interaction physique, traîne). **Décision :** D036 (`doc/decisions.md`), option (b) du rapport QA, révisée par le développeur.
 **Branche :** `tache/T011-maison`
 
+**Historique du correctif (deux versions) :**
+1. **Version 1** (commit `35b74bd`) : en Pull, l'objet tourne automatiquement avec le joueur autour de la verticale (§2.1 à 2.3).
+2. **Version 2** (cette révision, demandée par le développeur) : la version 1 est **gardée et complétée** par la **molette**. Pendant qu'on tient un objet (Pull, ou Grab hors mode lancer), chaque cran le fait tourner de 15° autour de la verticale (§2.4). Une étape intermédiaire, qui remplaçait le suivi automatique par la molette seule, a été écartée avant d'être finie : le développeur veut les deux. Tourner sur soi reste le geste naturel pour traîner ; la molette permet d'ajuster l'angle sans se retourner.
+
 ### 1. Fichiers modifiés
-- `Source/Nettoyeur/InteractionComponent.h` — **modifié** — nouveau membre privé `double PullYawOffset` (pas d'`UPROPERTY` : c'est un état interne, comme `bIsGrabbing` et `HeldTargetRotation` juste au-dessus ; rien à régler dans l'éditeur, rien à garder pour le ramasse-miettes).
-- `Source/Nettoyeur/InteractionComponent.cpp` — **modifié** — `Pull()` (mémorise l'écart) et `UpdateHold()`, partie Pull (réapplique l'écart).
-- **Non modifiés :** `Grab`, le lancer, la recherche du sol (D035), aucun asset, aucun `.ini`.
+- `Source/Nettoyeur/InteractionComponent.h` — **modifié** :
+  - nouveau membre privé `double PullYawOffset` (version 1). Pas d'`UPROPERTY` : c'est un état interne, comme `bIsGrabbing` et `HeldTargetRotation` juste au-dessus ; rien à régler dans l'éditeur, rien à garder pour le ramasse-miettes ;
+  - nouvelle `UPROPERTY` `PasRotationMolette` (15°, bornes 1 à 90, catégorie `Interaction|Tenir`) (version 2) ;
+  - nouvelle `UFUNCTION` `TournerObjetTenu(float ValeurMolette)` (version 2).
+- `Source/Nettoyeur/InteractionComponent.cpp` — **modifié** :
+  - `Pull()` mémorise l'écart ;
+  - `UpdateHold()`, partie Pull, réapplique l'écart ;
+  - nouvelle fonction `TournerObjetTenu`.
+- `Source/Nettoyeur/PersonnageNettoyeur.cpp` / `.h` — **modifiés** (version 2) : l'aiguillage de la molette `UtiliserMolette` gagne un cas « objet tenu → rotation », et son commentaire est mis à jour.
+- **Non modifiés :** la saisie Grab et le lancer, la recherche du sol (D035), le prompt (`WidgetInteraction`), aucun asset, aucun `.ini`.
 
 ### 2. Implémentation
 
@@ -55,29 +66,63 @@ PhysicsHandle->SetTargetLocationAndRotation(HeldTargetLocation, HeldTargetRotati
 - **Pas de lissage ajouté :** le Physics Handle n'impose pas la rotation d'un coup, il tire l'objet vers elle par un ressort angulaire ([Physics Handle](#notion-physics-handle)). Un `RInterpTo` en plus ferait un second lissage, ce que la dette n° 10 a justement retiré pour la position.
 - **Passage de 180° à −180° :** la cible est normalisée, et le Physics Handle travaille en quaternions (il prend toujours le plus court chemin) : pas de tour complet parasite quand le joueur passe ce cap.
 
-#### 2.4 Ce qui ne change pas
+#### 2.4 Version 2 : la molette tourne l'objet tenu
+**Aiguillage unique de la molette** (`APersonnageNettoyeur::UtiliserMolette`, D021 / D022). Il est testé dans cet ordre :
+
+| Situation | Effet d'un cran |
+|---|---|
+| Mode lancer armé (clic droit maintenu) | puissance du lancer (`AjusterPuissanceLancer`, inchangé) |
+| Objet tenu (Grab hors mode lancer, ou Pull) | **rotation de l'objet** (`TournerObjetTenu`, nouveau) |
+| Rien de tenu | outil précédent / suivant (inchangé) |
+
+Avant, la molette ne faisait rien avec un objet tenu hors mode lancer : l'inventaire refuse de changer d'outil quand on porte quelque chose.
+
+**`TournerObjetTenu`** :
+```cpp
+if (!IsHoldingObject() || bModeLancer || FMath::IsNearlyZero(ValeurMolette)) return;
+const double Pas = FMath::Sign(ValeurMolette) * PasRotationMolette;
+if (bIsGrabbing)
+    HeldTargetRotation.Yaw = FRotator::NormalizeAxis(HeldTargetRotation.Yaw + Pas);
+else
+    PullYawOffset = FRotator::NormalizeAxis(PullYawOffset + Pas);
+```
+- **Un cran = un pas** de `PasRotationMolette`, quelle que soit la souris : seul le **signe** de la valeur compte (`FMath::Sign`), comme pour `AjusterPuissanceLancer`. Molette vers le haut (+1) = lacet qui augmente = rotation **vers la droite vue de dessus** (sens des aiguilles d'une montre). Dans Unreal, X pointe devant, Y à droite et Z en haut, donc un lacet de +90° pointe vers +Y, à droite.
+- **Grab** : l'objet ne suit pas le lacet du joueur (inchangé), donc on tourne directement la rotation tenue `HeldTargetRotation`. La branche Grab d'`UpdateHold` la renvoie au Physics Handle à chaque image.
+- **Pull** : `UpdateHold` **recalcule** le lacet à chaque image (lacet de la vue + écart). Changer `HeldTargetRotation.Yaw` serait écrasé à l'image suivante : on change donc **l'écart** `PullYawOffset`. L'objet tourne de 15° par rapport au joueur et continue de le suivre quand il tourne.
+- **Mode lancer** : la fonction ne fait rien, la molette règle la puissance. La double vérification (aiguillage + fonction) protège un appel direct depuis un Blueprint.
+- Pas de lissage : le ressort angulaire du Physics Handle tourne l'objet progressivement (voir §2.3).
+
+**`PasRotationMolette`** : `UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Tenir", meta = (ClampMin = "1.0", ClampMax = "90.0", Units = "deg"))`.
+- Catégorie `Interaction|Tenir`, à côté de `HoldDistance` et `HoldInterpSpeed`, car elle règle l'objet tenu. `PasMolette` (puissance) reste dans `Interaction|Lancer vise`.
+- `Units = "deg"` fait afficher « ° » dans le panneau Details.
+- Pour la régler : `BP_PersonnageNettoyeur` → composant `InteractionComponent` → Details → Interaction → Tenir.
+
+**Prompt :** aucun texte « Molette : Tourner » n'a été ajouté. Le prompt C++ (`UWidgetInteraction::RafraichirPrompt`) n'affiche **aucune ligne pendant qu'on tient un objet** (il ne liste que les interactions possibles sur la cible visée quand on a les mains libres). Il n'existe donc pas de prompt de l'objet tenu à compléter. En créer un est une nouvelle fonctionnalité (point ouvert §7).
+
+#### 2.5 Ce qui ne change pas
 - **D035** : le rayon de sol part toujours du bas de l'objet + 50 cm (`PullStepHeight`). Le bas de l'objet est lu dans ses `Bounds` (boîte alignée sur les axes du monde) : quand l'objet tourne, cette boîte change en X/Y mais **pas son bas en Z** tant que l'objet reste à plat.
 - **Évitement des objets simulés** (dette n° 9), **lâcher au bord du vide**, **lissage unique** de la position (dette n° 10) : intacts.
-- **Grab** et **lancer** : non concernés (la branche Grab fait `return` avant ; `bIsGrabbing` vaut vrai).
+- **Grab** : sans molette, l'objet garde l'orientation de sa saisie (la branche Grab d'`UpdateHold` ne lit pas `PullYawOffset`). **Lancer** et **puissance** : inchangés.
 - **Position** de l'objet : toujours `HoldDistance` devant le joueur, à l'horizontale.
 
-#### 2.5 Effet à connaître
+#### 2.6 Effet à connaître
 L'objet tourne autour de **son origine** (point saisi par le Physics Handle), pas autour du joueur. En tournant vite sur place avec une housse de 190 cm, ses extrémités balaient un cercle et peuvent pousser un meuble ou buter contre un mur (le Physics Handle n'est qu'un ressort : un mur l'emporte, l'objet n'est pas téléporté à travers).
 
 ### 3. Notions
 <a id="notion-angle-relatif-normalize"></a>
 > **Notion nouvelle — Angle relatif (écart de lacet) et normalisation d'angle (`FRotator::NormalizeAxis`)**
 > - **Lacet (Yaw)** : rotation autour de l'axe vertical, en degrés (voir [Pitch / Yaw / Roll](#notion-player-view-point)). C'est le « cap » : 0° = vers +X, 90° = vers +Y.
-> - **Angle relatif** : au lieu de retenir l'orientation absolue de l'objet (« la housse regarde vers 90° »), on retient son orientation **par rapport à autre chose** (« la housse est tournée de 90° par rapport au regard du joueur »). Écart = lacet de l'objet − lacet du joueur ; puis, à chaque image, lacet voulu = lacet du joueur + écart. Si le joueur tourne, l'objet tourne d'autant : l'écart reste constant. C'est le même principe qu'un objet « attaché » à un autre, mais limité à un seul axe.
+> - **Angle relatif** : au lieu de retenir l'orientation absolue de l'objet (« la housse regarde vers 90° »), on retient son orientation **par rapport à autre chose** (« la housse est tournée de 90° par rapport au regard du joueur »). Écart = lacet de l'objet − lacet du joueur ; puis, à chaque image, lacet voulu = lacet du joueur + écart. Si le joueur tourne, l'objet tourne d'autant : l'écart reste constant. C'est le même principe qu'un objet « attaché » à un autre, mais limité à un seul axe. Pour tourner l'objet **par rapport au joueur** (ici avec la molette), on modifie l'écart, pas l'angle final, qui est recalculé à chaque image.
 > - **Normalisation** : un angle a une infinité d'écritures (10°, 370°, −350° désignent le même cap). Une soustraction de deux lacets peut donc donner 350° alors que l'écart réel est −10°. `FRotator::NormalizeAxis(Angle)` ramène n'importe quelle valeur dans l'intervalle **(−180°, 180°]** : 350 → −10, −190 → 170, 540 → 180. On normalise pour lire et comparer des valeurs simples, et pour éviter que les nombres grossissent à chaque tour.
 > - `NormalizeAxis` est une fonction **statique** de `FRotator` (on l'appelle sur le type, `FRotator::NormalizeAxis(...)`, pas sur une variable). Pour normaliser les trois angles d'un rotator : `MonRotator.Normalize()` ou `MonRotator.GetNormalized()`.
 > - **`double` plutôt que `float`** : depuis UE5, `FRotator` stocke ses angles en `double`. Garder l'écart en `double` évite une conversion (et un éventuel avertissement de perte de précision).
 
 ### 4. Configuration
-Aucune.
+- `PasRotationMolette` = 15° par défaut, réglable sur le composant `InteractionComponent` du personnage : Details → Interaction → Tenir.
+- Aucun `.ini`, aucune Input Action nouvelle : la molette (`IA_PuissanceLancer`, `ActionMolette`) est déjà liée en C++ à `UtiliserMolette`.
 
 ### 5. Compilation
-**Non faite par moi : l'éditeur Unreal était ouvert** (`UnrealEditor`, PID 4888) au moment du correctif. Le `.h` gagne un membre : la **taille de la classe change**, ce que Live Coding ne sait pas appliquer de façon fiable. Il faut **fermer l'éditeur**, puis compiler depuis PowerShell :
+**Non faite par moi : l'éditeur Unreal était ouvert** (`UnrealEditor`) aux deux versions du correctif. Le `.h` gagne un membre, une `UPROPERTY` et une `UFUNCTION` : la **taille et la réflexion de la classe changent**, ce que Live Coding ne sait pas appliquer. Il faut **fermer l'éditeur**, puis compiler depuis PowerShell :
 ```
 & "C:/Program Files/Epic Games/UE_5.7/Engine/Build/BatchFiles/Build.bat" NettoyeurEditor Win64 Development -Project="C:/Users/ouz_s/Documents/Unreal Projects/Nettoyeur_PFR_gtech/Nettoyeur.uproject" -WaitMutex
 ```
@@ -87,17 +132,21 @@ Attendu : 0 erreur, 0 nouvel avertissement.
 1. Éditeur fermé, lancer la commande ci-dessus ; vérifier « Result: Succeeded ». Rouvrir le projet.
 2. Ouvrir `L_Maison`, **Play**. Dans l'entrée, viser la housse, **maintenir R**.
 3. **Tourner sur place** (souris à gauche / à droite) : la housse tourne avec le joueur et garde la même orientation par rapport à lui (si on l'a saisie par le côté, elle reste « en travers » du regard). Lever / baisser la souris : la housse ne se soulève pas, elle ne s'incline pas.
-4. **Porte entrée → salon (P1)** : tourner pour que la housse soit dans l'axe de la porte (sa longueur dans le sens du passage), puis la tirer à travers. Elle doit passer.
-5. Continuer jusqu'au corps (salon), puis tirer le corps de même vers P3 → cuisine → P2 → dehors, en le réorientant devant chaque porte.
-6. Tourner un tour complet (360°) en tenant R : aucun saut ni tour parasite de l'objet en passant le cap 180° / −180°.
-7. Non-régression : 
-   - **Grab** (clic gauche sur un petit objet) : l'objet garde l'orientation de sa saisie, comme avant ; mode lancer (clic droit) et lancer (clic gauche) inchangés ;
-   - Pull : la housse reste au sol (D035), passe contre une caisse physique sans être lâchée, est lâchée au bord du vide (`Lvl_FirstPerson`).
-8. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
+4. **Molette en Pull** : toujours en tenant R, sans bouger la souris, faire un cran de molette. La housse tourne de 15° sur place, vers la droite pour un cran vers le haut. Six crans font un quart de tour. Tourner ensuite sur soi : elle suit toujours le joueur, avec ce nouvel angle.
+5. **Porte entrée → salon (P1)** : devant la porte, tourner la housse **cran par cran** pour mettre sa longueur dans l'axe de la porte, puis la tirer à travers en reculant. Elle doit passer. Variante : s'aligner en tournant sur soi.
+6. Continuer jusqu'au corps (salon), puis tirer le corps de même vers P3 → cuisine → P2 → dehors, en le réorientant devant chaque porte (molette ou rotation sur soi).
+7. Faire un tour complet (360°) en tenant R, puis une douzaine de crans de molette dans le même sens : l'objet ne doit ni sauter ni faire un tour en trop au passage de 180° / −180°.
+8. **Molette en Grab** : saisir un petit objet (clic gauche), puis faire des crans de molette. Il tourne de 15° par cran autour de la verticale, sans s'incliner. En tournant sur soi, il ne change pas d'orientation (comportement Grab inchangé).
+9. **Molette en mode lancer** : objet en main, maintenir le clic droit (arc affiché), puis molette. La **puissance** change (arc plus long ou plus court) et l'objet ne tourne pas.
+10. **Molette sans objet** : avec au moins deux outils dans la ceinture, mains libres, molette. L'outil en main passe au précédent ou au suivant, comme avant.
+11. Non-régression du Pull : la housse reste au sol (D035), passe contre une caisse physique sans être lâchée, et est lâchée au bord du vide (`Lvl_FirstPerson`).
+12. Réglage : dans `BP_PersonnageNettoyeur` → `InteractionComponent` → Details → Interaction → Tenir, `Pas Rotation Molette` vaut 15 et refuse 0 ou 120 (bornes 1 à 90).
+13. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
 
 ### 7. Points ouverts
-- Le comportement de Pull change pour tous les objets tirés (D036), y compris `BP_ObjetPull_Test` de `Lvl_FirstPerson` : le test de non-régression T002 « l'objet tiré garde son orientation » devient « l'objet tiré tourne avec le joueur ».
-- Si tourner une housse de 190 cm dans un couloir s'avère gênant (§2.5), piste possible plus tard : limiter la vitesse de rotation de la cible. Hors fiche pour l'instant.
+- Le comportement de Pull change pour tous les objets tirés (D036), y compris `BP_ObjetPull_Test` de `Lvl_FirstPerson`. Le test de non-régression T002 « l'objet tiré garde son orientation » devient « l'objet tiré tourne avec le joueur ; la molette l'ajuste ».
+- **Prompt « Molette : Tourner »** : aucun prompt n'existe pendant qu'un objet est tenu (§2.4). S'il en faut un, c'est une évolution de `UWidgetInteraction::RafraichirPrompt`, côté C++ : une ligne quand `IsHoldingObject()` et hors mode lancer. Elle est à décider par l'orchestrateur, car elle est hors de ce correctif.
+- Si tourner une housse de 190 cm dans un couloir s'avère gênant (§2.6), une piste possible plus tard : limiter la vitesse de rotation de la cible. Hors fiche pour l'instant.
 
 ---
 

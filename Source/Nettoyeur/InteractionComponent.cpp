@@ -218,7 +218,8 @@ void UInteractionComponent::Pull()
     HeldTargetRotation = Primitive->GetComponentRotation();
 
     // D036 (QA T011, R5) : en revanche il tourne AVEC le joueur autour de la verticale.
-    // On mémorise l'écart de lacet objet / vue ; UpdateHold le réapplique à chaque image.
+    // On mémorise l'écart de lacet objet / vue ; UpdateHold le réapplique à chaque image,
+    // et la molette le modifie (TournerObjetTenu).
     // NormalizeAxis ramène l'écart entre -180 et 180 (ex. 350° devient -10°).
     FVector ViewLocation;
     FRotator ViewRotation;
@@ -388,8 +389,9 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     HeldTargetLocation = FMath::VInterpTo(
         HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
 
-    // D036 : lacet = lacet de la vue + écart mémorisé à la saisie ; tangage et roulis de la
-    // saisie conservés. En tournant, le joueur aligne l'objet long (housse, corps) sur une porte.
+    // D036 : lacet = lacet de la vue + écart (mémorisé à la saisie, ajusté par la molette) ;
+    // tangage et roulis de la saisie conservés. En tournant (ou à la molette), le joueur
+    // aligne l'objet long (housse, corps) sur une porte.
     // Pas de lissage ici : le Physics Handle tourne déjà l'objet progressivement (ressort angulaire).
     HeldTargetRotation.Yaw = FRotator::NormalizeAxis(ViewRotation.Yaw + PullYawOffset);
     PhysicsHandle->SetTargetLocationAndRotation(HeldTargetLocation, HeldTargetRotation);
@@ -588,6 +590,35 @@ void UInteractionComponent::AjusterPuissanceLancer(float ValeurMolette)
 
     PuissanceLancer = NouvellePuissance;
     OnPuissanceLancerChanged.Broadcast(PuissanceLancer);
+}
+
+void UInteractionComponent::TournerObjetTenu(float ValeurMolette)
+{
+    // En mode lancer, la molette appartient à la puissance (AjusterPuissanceLancer).
+    if (!IsHoldingObject() || bModeLancer || FMath::IsNearlyZero(ValeurMolette))
+    {
+        return;
+    }
+
+    // D036 (QA T011, R5) : un cran = un pas, quelle que soit la souris. Seul le lacet change,
+    // donc l'objet pivote autour de la verticale du MONDE (un FRotator applique le lacet en
+    // dernier, autour de l'axe Z du monde) sans changer d'inclinaison.
+    // NormalizeAxis garde l'angle entre -180 et 180 (sinon il grossirait à chaque tour).
+    // Pas de lissage ici : UpdateHold redonne la cible au Physics Handle à chaque image,
+    // et son ressort angulaire tourne l'objet progressivement.
+    const double Pas = FMath::Sign(ValeurMolette) * PasRotationMolette;
+
+    if (bIsGrabbing)
+    {
+        // Grab : le lacet ne suit pas le joueur ; on tourne directement l'orientation tenue.
+        HeldTargetRotation.Yaw = FRotator::NormalizeAxis(HeldTargetRotation.Yaw + Pas);
+    }
+    else
+    {
+        // Pull : UpdateHold recalcule le lacet à partir de la vue + PullYawOffset à chaque
+        // image ; c'est donc l'écart qu'il faut changer (changer le lacet serait écrasé).
+        PullYawOffset = FRotator::NormalizeAxis(PullYawOffset + Pas);
+    }
 }
 
 bool UInteractionComponent::IsModeLancer() const

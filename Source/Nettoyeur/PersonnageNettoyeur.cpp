@@ -436,6 +436,14 @@ void APersonnageNettoyeur::UtiliserMolette(float ValeurMolette)
         return;
     }
 
+    // D036 : objet tenu (Grab hors mode lancer, ou Pull) : la molette le fait tourner
+    // autour de la verticale, pour l'aligner sur une porte par exemple.
+    if (InteractionComponent && InteractionComponent->IsHoldingObject())
+    {
+        InteractionComponent->TournerObjetTenu(ValeurMolette);
+        return;
+    }
+
     // Sinon : changer d'outil. L'inventaire refuse lui-même si un objet est porté.
     if (Inventaire)
     {
