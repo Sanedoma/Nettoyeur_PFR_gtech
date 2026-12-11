@@ -64,7 +64,7 @@ Pourquoi pas le faire apparaître (`SpawnActor`) à la ronde ? Il faudrait une r
 **Machine à états** ([notion](#notion-machine-etats)) : `Cache → Marche ⇄ Arret`, `Marche ⇄ Bloque`, `→ Fini`. Le Tick ne fait que l'état courant.
 
 **Marcher « au sol, sans traverser les objets »** (`Avancer`, à chaque pas) — le geste classique « monter, glisser, redescendre » :
-1. On **soulève** la capsule de `HauteurMarche` (20 cm), puis on la fait **glisser à l'horizontale** du pas voulu avec `SweepSingleByChannel` (voir [Line Trace vs Sweep](#notion-line-trace-sweep)), sur le canal et avec les réponses de la capsule elle-même (profil *Pawn*) : murs, caisses, corps, joueur la bloquent ; les volumes *Trigger* (zone Dehors, dépôt de la housse) non. Le sol, une marche ou une rampe **plus basse que 20 cm** passent dessous ; ce qui est plus haut bloque.
+1. On **soulève** la capsule de `HauteurMarche` (20 cm), puis on la fait **glisser à l'horizontale** du pas voulu avec `SweepSingleByChannel` (voir [Line Trace vs Sweep](#notion-line-trace-sweep)), sur le canal et avec les réponses de la capsule elle-même (profil *Pawn*) : murs, décor et joueur la bloquent (**correctif D033, §2.10 : les objets déplaçables sont traversés**) ; les volumes *Trigger* (zone Dehors, dépôt de la housse) non. Le sol, une marche ou une rampe **plus basse que 20 cm** passent dessous ; ce qui est plus haut bloque.
 2. Si rien ne bloque, on **redescend** la capsule (second balayage vers le bas, 120 cm au plus) : pour un balayage, `Hit.Location` est **le centre de la forme au moment du contact**, donc exactement la position « posée sur le sol ». Le policier suit ainsi les rampes (la rampe `SM_Ramp11` monte de 1,3 cm par pas de 2,5 cm) et la marche de 10 cm du disque central.
 3. Si quelque chose bloque : rien ne bouge, état **Bloque** ; il attend `DureeAttenteBloque` (1 s), réessaie, etc. Bloqué plus de `DureeMaxBloque` (8 s) sur le même point, **il renonce à ce point** et passe au suivant (log `il renonce au point N`). Sans pathfinding, c'est ce qui garantit que la ronde **se termine toujours** (le joueur qui bloque le passage ne gèle pas la mission).
 - Seuls X et Y des points comptent : la hauteur vient du sol. On peut poser les points n'importe où au-dessus du sol.
@@ -150,7 +150,7 @@ Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procéd
 - Code **écrit, non compilé**. Statut de la fiche : « Code écrit, à compiler ».
 - **Comportement validé préservé** : niveau sans policier → ronde simulée T007 (même code) ; S'échapper avant la ronde → T007 ; bilan, score, `EstPorteParJoueur`, zone Dehors, housse, outils, Grab / Pull / lancer non touchés.
 - **Pour l'orchestrateur — proposition D :** « chemin = liste de points `MakeEditWidget` avec case arrêt (pas de spline) ; policiers posés dans le niveau, cachés jusqu'à la ronde ; déplacement par Tick allumé à la demande + balayage de capsule soulevée de 20 cm (marches et rampes), bloqué → attente 1 s, renonce au point après 8 s ; regard par minuterie, 2 rayons (centre + 3 cm au-dessus) vers l'acteur visible de la preuve (`GetActeurVisible` : la housse pour son contenu), regard penché de 15° ; tolérance joueur mesurée en secondes, par policier ; HUD = même texte. »
-- Choix ajoutés à la fiche, à valider : `InclinaisonRegard` (15°, sinon une tache à moins de 1,6 m des pieds est hors du cône), `DureeMaxBloque` (8 s, pour que la ronde finisse toujours), `HauteurMarche` (20 cm : un objet plus bas, couteau ou housse, est enjambé ; un corps de 22 cm bloque).
+- Choix ajoutés à la fiche, à valider : `InclinaisonRegard` (15°, sinon une tache à moins de 1,6 m des pieds est hors du cône), `DureeMaxBloque` (8 s, pour que la ronde finisse toujours), `HauteurMarche` (20 cm). *Mis à jour par D033 : les objets déplaçables sont traversés, voir le correctif ci-dessous.*
 - Risques de compilation : voir le rapport ; aucun connu.
 
 ### Pièges / gestes clés (pour le Fil pédagogique)
@@ -162,6 +162,36 @@ Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procéd
 - **Geste clé** : Tick seulement pour ce qui change à chaque image (la marche), minuterie pour le reste (le regard, 5 fois par seconde).
 - **Piège** : une tolérance comptée en **nombre de regards** changerait avec l'intervalle ; geste : la mesurer en **secondes** de jeu.
 - **Piège** : un pion posé dans le niveau reçoit un contrôleur d'IA par défaut ; geste : `AutoPossessAI = Disabled`.
+- **Piège (R1, QA)** : si les objets que le joueur peut déplacer arrêtent le policier, une caisse posée sur son chemin sabote la ronde. Geste : un balayage qui **ignore** ce qui simule la physique (`IsSimulatingPhysics` → `AddIgnoredComponent`, puis on recommence).
+- **Piège (R2, QA)** : un acteur attendu par un autre (la mission attend chaque policier) qui disparaît doit le **prévenir** dans son `EndPlay`, sinon l'attente ne finit jamais ; seulement pour `EEndPlayReason::Destroyed`, pas à la fermeture du jeu.
+
+### Correctif après QA (R1, R2, R4 ; décision D033) — 2026-12-11
+**Fichier modifié :** `Source/Nettoyeur/Police/Policier.cpp` **seulement**. Aucun `.h`, aucune `UPROPERTY`/`UFUNCTION` : **Live Coding suffit** (`Ctrl+Alt+F11`, éditeur ouvert).
+
+**R1 → D033 : le policier traverse les objets déplaçables.** Constat QA : une caisse posée sur le chemin bloquait le policier 8 s puis lui faisait sauter un point (ronde « sabotable »). Décision du développeur : seuls les murs et le décor fixe l'arrêtent.
+- Nouvelle fonction locale `BalayerSansObjetsDeplacables` (namespace anonyme de `Policier.cpp`) qui remplace les trois `SweepSingleByChannel` de la marche (`Avancer` : balayage horizontal **et** descente vers le sol ; `PoserAuSol`) :
+  ```cpp
+  for (int32 Essai = 0; Essai <= MaxObjetsTraverses; ++Essai)
+  {
+      if (!Monde.SweepSingleByChannel(Impact, Depart, Arrivee, Rotation, Canal, Forme, Parametres, Reponses))
+          return false;                                   // libre
+      UPrimitiveComponent* Touche = Impact.GetComponent();
+      if (!Touche || !Touche->IsSimulatingPhysics())
+          return true;                                    // mur, sol, décor, joueur : bloqué
+      Parametres.AddIgnoredComponent(Touche);             // objet déplaçable : traversé, on recommence
+  }
+  return true;
+  ```
+- **Critère « déplaçable » = le composant simule la physique** (`IsSimulatingPhysics`) : caisses de test, corps, parties, housse, outils posés, couteau. C'est la définition même d'« objet qu'on peut pousser ou porter » dans le jeu ; pas de liste de classes à tenir à jour. `FCollisionQueryParams::AddIgnoredComponent` ajoute un composant à ignorer **pour cette requête seulement** (les paramètres sont copiés dans la fonction). Une requête « Multi » ne servirait pas : elle s'arrête elle aussi au premier objet bloquant.
+- Descente au sol : elle ignore aussi ces objets, donc le policier ne **monte** pas sur une caisse, il la traverse en restant au sol.
+- Conséquences acceptées : le **corps cloué** ne simule pas (il est fixé) : il reste un obstacle, comme le décor. La capsule du policier garde sa collision (le joueur ne passe pas au travers) ; un objet physique qu'il traverse peut être légèrement repoussé par le moteur physique (il ne saigne pas : actions bloquées en phase Ronde, T009). `DureeAttenteBloque` / `DureeMaxBloque` restent pour les vrais obstacles (le joueur qui barre le passage, un mur mal placé).
+- **Le regard ne change pas** (D033) : un objet entre le policier et une preuve la cache toujours ; l'objet tenu par le joueur peut le cacher (R3, voulu).
+
+**R2 : policier détruit pendant la ronde.** `EndPlay` : si l'état était Marche, Arrêt ou Bloqué **et** `EndPlayReason == EEndPlayReason::Destroyed` ([notion](#notion-endplay-reason)), il appelle `UMissionSubsystem::SignalerFinChemin(this)` (log `detruit pendant la ronde`) : s'il était le dernier, la ronde se termine (`RondeTerminee`). Pas à l'arrêt du PIE ni au changement de niveau (on ne termine pas une mission pendant que le monde se ferme). `EndPlay` appelle aussi `ArreterRonde()`.
+
+**R4 : « Joueur vu = oui » après l'arrestation.** `ArreterRonde()` remet `HeureDebutJoueurVu` à −1 : après la fin de la mission, `Nettoyeur.Ronde.Etat` affiche `Joueur vu = non`. Cosmétique.
+
+**R3 : rien** (D033 : se cacher derrière l'objet tenu est voulu).
 
 ---
 

@@ -29,6 +29,37 @@ namespace
 	/** Distance (cm, au sol) a laquelle un point est considere atteint. */
 	constexpr float ToleranceArrivee = 5.0f;
 
+	/** Nombre maximal d'objets deplacables ignores par un seul balayage (securite de la boucle). */
+	constexpr int32 MaxObjetsTraverses = 16;
+
+	/**
+	 * D033 : balayage de la capsule du policier qui TRAVERSE les objets deplacables.
+	 * Un objet qui simule la physique (caisse, corps, housse, outil, preuve portable)
+	 * ne l'arrete pas : on l'ajoute aux composants ignores et on recommence le meme
+	 * balayage. Seuls les murs et le decor fixe (ou le joueur) l'arretent.
+	 * Vrai = bloque par un obstacle (Impact rempli) ; faux = passage libre.
+	 */
+	bool BalayerSansObjetsDeplacables(const UWorld& Monde, FHitResult& Impact, const FVector& Depart, const FVector& Arrivee,
+		const FQuat& Rotation, ECollisionChannel Canal, const FCollisionShape& Forme,
+		FCollisionQueryParams Parametres, const FCollisionResponseParams& Reponses)
+	{
+		for (int32 Essai = 0; Essai <= MaxObjetsTraverses; ++Essai)
+		{
+			if (!Monde.SweepSingleByChannel(Impact, Depart, Arrivee, Rotation, Canal, Forme, Parametres, Reponses))
+			{
+				return false;
+			}
+
+			UPrimitiveComponent* Touche = Impact.GetComponent();
+			if (!Touche || !Touche->IsSimulatingPhysics())
+			{
+				return true; // mur, sol, decor fixe, joueur
+			}
+			Parametres.AddIgnoredComponent(Touche); // objet deplacable : on passe au travers
+		}
+		return true; // trop d'objets empiles : on considere le passage bloque
+	}
+
 	/** Nom C++ d'une valeur d'enum de la police (ex. "Marche"). Nom propre au fichier (unity build). */
 	template <typename TEnum>
 	FString NomEnumPolice(TEnum Valeur)
@@ -112,9 +143,19 @@ void APolicier::BeginPlay()
 
 void APolicier::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (UWorld* Monde = GetWorld())
+	// R2 (QA T010) : un policier DETRUIT en pleine ronde (Destroy, pas la fin du jeu ou
+	// un changement de niveau) ne finira jamais son chemin : on previent la mission
+	// comme s'il l'avait fini, sinon la ronde attendrait pour rien. Hors ronde,
+	// SignalerFinChemin ne fait rien.
+	const bool bEnRoute = Etat == EEtatPolicier::Marche || Etat == EEtatPolicier::Arret || Etat == EEtatPolicier::Bloque;
+	ArreterRonde();
+	if (bEnRoute && EndPlayReason == EEndPlayReason::Destroyed)
 	{
-		Monde->GetTimerManager().ClearTimer(MinuterieRegard);
+		if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+		{
+			UE_LOG(LogPolice, Display, TEXT("Policier %s detruit pendant la ronde : il ne compte plus."), *GetActorNameOrLabel());
+			Mission->SignalerFinChemin(this);
+		}
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -165,6 +206,9 @@ void APolicier::ArreterRonde()
 		Monde->GetTimerManager().ClearTimer(MinuterieRegard);
 	}
 	SetActorTickEnabled(false);
+
+	// R4 (QA T010) : il ne regarde plus, donc il ne « voit » plus le joueur (Ronde.Etat).
+	HeureDebutJoueurVu = -1.0;
 
 	if (Etat != EEtatPolicier::Cache)
 	{
@@ -288,17 +332,19 @@ bool APolicier::Avancer(const FVector& DeplacementHorizontal)
 	const FQuat Rotation = Capsule->GetComponentQuat();
 
 	// On ignore le policier lui-meme ; la capsule repond comme dans le jeu (profil Pawn :
-	// murs, caisses, corps, joueur la bloquent ; les volumes Trigger non).
+	// murs, decor, joueur la bloquent ; les volumes Trigger non ; D033 : les objets qui
+	// simulent la physique sont traverses, voir BalayerSansObjetsDeplacables).
 	FCollisionQueryParams Parametres(FName(TEXT("MarchePolicier")), false, this);
 	const FCollisionResponseParams Reponses(Capsule->GetCollisionResponseToChannels());
 	const ECollisionChannel Canal = Capsule->GetCollisionObjectType();
 
 	// 1. Soulever de HauteurMarche puis balayer a l'horizontale : le sol, une marche ou
-	//    une rampe plus basses que HauteurMarche ne bloquent pas ; un mur ou une caisse, si.
+	//    une rampe plus basses que HauteurMarche ne bloquent pas ; un mur, si. D033 : les
+	//    objets deplacables (qui simulent la physique) sont traverses, jamais bloquants.
 	const FVector Depart = Position + Haut * HauteurMarche;
 	const FVector Arrivee = Depart + FVector(DeplacementHorizontal.X, DeplacementHorizontal.Y, 0.0f);
 	FHitResult Impact;
-	if (Monde->SweepSingleByChannel(Impact, Depart, Arrivee, Rotation, Canal, Forme, Parametres, Reponses))
+	if (BalayerSansObjetsDeplacables(*Monde, Impact, Depart, Arrivee, Rotation, Canal, Forme, Parametres, Reponses))
 	{
 		return false; // obstacle (ou capsule deja dans un objet au depart)
 	}
@@ -306,7 +352,7 @@ bool APolicier::Avancer(const FVector& DeplacementHorizontal)
 	// 2. Redescendre jusqu'au sol (au plus HauteurMarche + 100 cm sous la position de depart).
 	FVector NouvellePosition = Arrivee - Haut * HauteurMarche;
 	FHitResult Sol;
-	if (Monde->SweepSingleByChannel(Sol, Arrivee, Arrivee - Haut * (HauteurMarche + 100.0f), Rotation, Canal, Forme, Parametres, Reponses)
+	if (BalayerSansObjetsDeplacables(*Monde, Sol, Arrivee, Arrivee - Haut * (HauteurMarche + 100.0f), Rotation, Canal, Forme, Parametres, Reponses)
 		&& !Sol.bStartPenetrating)
 	{
 		// Pour un balayage, Location = centre de la forme au moment du contact.
@@ -329,7 +375,7 @@ void APolicier::PoserAuSol()
 	const FVector Position = GetActorLocation();
 	FCollisionQueryParams Parametres(FName(TEXT("SolPolicier")), false, this);
 	FHitResult Sol;
-	if (Monde->SweepSingleByChannel(Sol, Position + FVector(0.0f, 0.0f, 100.0f), Position - FVector(0.0f, 0.0f, 300.0f),
+	if (BalayerSansObjetsDeplacables(*Monde, Sol, Position + FVector(0.0f, 0.0f, 100.0f), Position - FVector(0.0f, 0.0f, 300.0f),
 		Capsule->GetComponentQuat(), Capsule->GetCollisionObjectType(), Capsule->GetCollisionShape(), Parametres,
 		FCollisionResponseParams(Capsule->GetCollisionResponseToChannels()))
 		&& !Sol.bStartPenetrating)
