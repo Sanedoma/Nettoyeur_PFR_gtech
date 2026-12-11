@@ -4,6 +4,173 @@
 
 ---
 
+## QA T011 — La maison (greybox) — 2026-12-11
+**Verdict :** ❌ **Renvoyé** :
+- **R1** (le Pull soulève les objets jusqu'au plafond) est à l'**orchestrateur**, qui choisit le correctif : niveau (`editeur-contenu`) ou code (`gameplay-cpp`) ;
+- **R2** (le couteau masqué ne peut pas être ramassé) est à **`editeur-contenu`**.
+
+Tout le reste est conforme : niveau, ouvertures, murs invisibles, zones Dehors, ronde, cachettes, équilibrage, menu, log.
+
+**Branche et méthode.** Branche `tache/T011-maison`, HEAD `b0fcea1`. Éditeur ouvert, MCP Unreal. 8 sessions de PIE (`editor_request_begin_play` / `end_play`).
+
+Ce que j'ai utilisé :
+- les commandes `Nettoyeur.*` et `BugItGo` / `Walk` ;
+- côté joueur : `K2_TeleportTo`, `LaunchCharacter` et `SetControlRotation` ;
+- les vraies fonctions de jeu :
+  - `ActionPrincipale` (saisir, lancer), `EntrerModeLancer` et `Pull` / `RelacherPull` de l'`InteractionComponent` ;
+  - `RamasserOutilVise` et `SelectionnerEmplacement` de l'inventaire ;
+  - `TenterNettoyage` ;
+  - `GererClicJouer` / `GererClicRetourMenu` (les fonctions branchées sur les boutons) ;
+- `SetPhysicsLinearVelocity` sur un objet, seulement pour la porte d'entrée, la fenêtre de la salle de bain et la housse fermée.
+
+Ce que je n'ai pas fait : brancher un delegate Python, ou appeler `set_editor_property` en PIE. État final : aucun paquet modifié, `git status` propre.
+
+### Compilation
+Aucune : pas de C++ modifié.
+
+### Critères d'acceptation
+- [x] **Menu → Jouer → `L_Maison`, mission, S'échapper → résultat → menu.**
+  - `GererClicJouer` → `LoadMap: /Game/Nettoyeur/Maps/L_Maison`, `Game class is 'BP_FirstPersonGameMode_C'`, `Mission demarree : DA_Mission_Maison … chrono 480 s, seuil 25.0 %`.
+  - Tableau lisible dans l'entrée (capture) ; *Niveau Mission* lu sur le widget = `L_Maison`.
+  - `Nettoyeur.Mission.Echapper` → `ECHEC | Raison = Echappe` ; `GererClicRetourMenu` → `LoadMap: L_MenuPrincipal`, `BP_GameModeMenu_C`.
+- [x] **6 pièces, ouvertures, plafond, éclairage ; impossible de sortir ou de traverser un mur.**
+  - Les 102 acteurs ont les cotes du journal, à 1 cm près (lecture des boîtes englobantes).
+  - Murs et meubles : `BlockAll`, mobilité Static.
+  - Captures de l'entrée, du salon, de la cuisine, du couloir, de la chambre et de la salle de bain : éclairées, sans trou ni fuite de lumière, rien ne flotte ; ciel bleu foncé visible par les fenêtres à hauteur d'yeux.
+  - Sortie à pied, joueur projeté vers dehors avec un saut de 420 cm/s (voir le tableau Q5) : arrêté chaque fois.
+  - Le joueur ne peut pas s'accroupir (pas d'action Crouch) : avec sa capsule de 192 cm, il ne passe aucune fenêtre de 100 cm.
+- [x] **Spawn** : 4 outils, 1 `BP_Housse` (corps physique x 90–280, y 1010–1080 : il ne touche aucun mur), `BP_TableauObjectifs`, `BP_BoutonEchapper` sur son socle, `ConfigMission`, `PlayerStart` (150 ; 950) avec un regard à −90°.
+- [ ] **Preuves placées, aucun asset de test, une preuve masquée** : 13 preuves, total 53, aucun `_Test` ; le couteau est bien invisible pour la police. **Mais on ne peut pas le ramasser (R2)** : la preuve masquée ne peut donc jamais être « déplacée ».
+- [x] **Chaque ouverture évacue ; rien n'est évacué au démarrage ; aucune zone ne touche l'intérieur.**
+  - Les 6 zones sont hors de l'emprise de la maison (x −10 → 1610, y −10 → 1110) : la plus proche est à 10 cm de la face extérieure.
+  - Au démarrage, `ListePreuves` donne `Evacuee=non` pour les 13 preuves.
+  - Évacuations : voir le tableau Q6 / Q7.
+- [x] **Ronde** : toutes les pièces, **81,9 s** à vitesse 1 (éditeur en arrière-plan, de 15:14:42,07 à 15:16:03,98) ; 10 arrêts de 4 s aux points 0, 3, 4, 6, 8, 10, 12, 14, 16 et 19 ; aucun `passage bloque` ; `fin du chemin` atteinte dans les 4 rondes jouées.
+- [x] **Cachettes** :
+  - cachette 1 (400 ; 1010), vitesse 1, et cachette 2 (1500 ; 800), vitesse 2 : jamais `voit le joueur` ;
+  - hors cachette (700 ; 900) : `voit le joueur` vers le point 16, puis `joueur vu depuis 0.67 s, arrestation` → `ECHEC | Raison = Arrete`.
+- [x] **Équilibrage**, recalculé à partir des gravités :
+  - total : 12 + 3 × 4 + 6 + 2 × 3 + 5 × 2 + 7 = **53** ;
+  - sans rien faire, la police voit tout sauf le couteau (6) et l'empreinte (7, UV) : 40 / 53 = **75,5 %**, mesuré `ECHEC | RondeTerminee | 75.5 % | Vues = 11 | Restantes = 2` ;
+  - scénario de réussite (corps et 3 morceaux en housse par la porte arrière, lampe et chaise dehors, aucune tache nettoyée) : 10 / 53 = **18,9 %**, mesuré `SUCCES | 18.9 % | Vues = 5 | Evacuees = 6` (6 et non 7 : le couteau n'a pas pu sortir, R2 ; sans effet sur le score, la police ne le voit pas).
+- [ ] **Log sans Warning ni Error, aucune régression.**
+  - Log : aucun Warning ni Error de 14:58 à 15:19 (hors `LogPython`).
+  - **Régression du Pull dans `L_Maison` (R1)** : la housse et le corps ne peuvent pas être traînés.
+- [x] **Journaux, notions, Fil pédagogique** : conformes (remarques mineures plus bas). Le Fil pédagogique reste à remplir à la validation, comme prévu.
+
+### Tableau des tests
+| # | Test | Valeur obtenue | Résultat |
+|---|---|---|---|
+| Q1 | Menu → Jouer | `L_Maison`, `BP_FirstPersonGameMode_C`, chrono 480 s | OK |
+| Q2 | `ListePreuves` | 13 preuves, total 53,00, corps 12 (surchargée), aucune évacuée, aucun `_Test` | OK |
+| Q3 | `Ronde.Etat` | `Policier_1 \| Cache \| Point 1/20 (arret) \| (70 ; 850 ; 92)` | OK |
+| Q4 | 6 pièces (captures) | éclairées, lisibles ; ciel bleu foncé, sol extérieur gris foncé | OK |
+| Q5 | Sortie à pied (projection de 900 cm/s + saut de 420 cm/s) | PE : x = 44,9 (et en diagonale, en l'air à z 185) ; P2 : x = 1555,1 ; F2 debout sur le plan de travail : y = 44,95 ; F4 debout sur la baignoire : y = 1055,05 ; F1 : y = 44,95 ; F3 : y = 1055,05 | OK |
+| Q5b | Rayons Visibility à travers les 6 ouvertures | aucun impact (bloqueurs : Visibility, Camera, PhysicsBody = Ignore ; Pawn = Block ; Query Only ; cachés en jeu) | OK |
+| Q6 | Vrai lancer visé (`ActionPrincipale` + `EntrerModeLancer`) | F1 lampe → `Preuve evacuee dehors : Lampe_Renversee` ; F2 chaise → `… Chaise_Renversee` ; F3 jambe → elle traverse (y = 1377 dehors), `Evacuation refusee … il faut la housse` (règle correcte) ; F4 chiffon et PE éponge (vitesse donnée) → `Outil jete dehors` | OK |
+| Q6b | Prendre le couteau derrière le canapé | **impossible**, voir R2 | **KO** |
+| Q7 | Housse : vraie traîne (`Pull`) | **la housse monte à z ≈ 294–329, contre le plafond**, voir R1 | **KO** |
+| Q7b | Housse poussée (vitesse) par P2 : vide / ouverte / fermée avec 4 objets | `refusee : vide` / `refusee : ouverte` / `Housse evacuee dehors : Housse, 4 preuve(s)`, facteur 0,60 | OK |
+| Q8 | Cachette 1, vitesse 1 | 81,9 s, 0 `passage bloque`, joueur jamais vu, `ECHEC RondeTerminee 75.5 % Vues 11 Restantes 2` | OK |
+| Q9 | Cachette 2, vitesse 2 | joueur jamais vu, `SUCCES 18.9 %` (scénario Q11) | OK |
+| Q10 | Centre de la chambre, vitesse 1 | vu au point 16, arrêté après 0,67 s, `Raison = Arrete` | OK |
+| Q11 | Scénario de réussite | `SUCCES \| 18.9 % \| Vues = 5 \| Restantes = 2 \| Evacuees = 6` | OK (sans le couteau) |
+| Q12 | S'échapper sur une partie neuve, puis retour au menu | `ECHEC \| Echappe \| 86.8 % \| Vues = 12` → `L_MenuPrincipal` | OK (limite connue) |
+| Q13 | Log | 0 Warning, 0 Error du jeu | OK |
+| Q14 | Non-régression | `L_Maison01`, `Content/FirstPerson`, `__ExternalActors__` : 0 fichier modifié depuis `1ed8ab6` ; nettoyage OK ; Grab et lancer OK ; **Pull KO dans `L_Maison`** | **KO (R1)** |
+
+### Problèmes
+**R1 — BLOQUANT — Le Pull soulève l'objet tiré jusque sur le plafond.**
+- *Reproduire* :
+  1. Lancer `L_Maison`.
+  2. Viser la housse depuis (185 ; 930), avec un regard à −55° vers le bas et vers le sud.
+  3. Appuyer sur R (Pull).
+- *Obtenu* : la housse passe de z = 8 à **z = 294** (collée sous le plafond), ou à **z = 329** (posée sur le dessus du plafond, après un déplacement). *Attendu* : elle reste au sol (z ≈ 8).
+- *Cause* :
+  - `InteractionComponent.cpp`, lignes 326–357 : pour trouver le sol sous l'objet tiré, le code lance un rayon **Visibility qui part de 500 cm au-dessus** de la position voulue ;
+  - dans une maison, ce rayon touche d'abord le **dessus de `Plafond`** (z = 320 ; vérifié : `Plafond (185, 1000, 320)`) ;
+  - le code pose donc l'objet à 320 + 8 + 2 = 330.
+- *Conséquences* :
+  - la housse et le corps ne peuvent pas être traînés : le scénario de réussite (housse jusqu'à la porte arrière) est **injouable à la main** ;
+  - le même défaut soulèverait un objet tiré sous une table.
+  - L'agent ne l'a pas vu : il a poussé la housse en lui donnant une vitesse, et il l'a signalé comme non testé.
+- *Correctifs possibles* (au choix de l'orchestrateur) :
+  - (a) code (`gameplay-cpp`) : faire partir le rayon de la hauteur de l'objet (haut de ses bornes), et non de +500 cm. C'est la vraie correction ;
+  - (b) niveau (`editeur-contenu`) : `Plafond` en collision personnalisée avec Visibility = Ignore. Cela ne règle pas le cas d'une table.
+
+**R2 — BLOQUANT — Le couteau masqué ne peut pas être ramassé.**
+- *Données* :
+  - `Couteau_DerriereCanape` est en (22–28 ; 200–230 ; 0–4), dans une fente de **25 cm** entre le mur ouest (face à x = 10) et le canapé (x = 35) ;
+  - la visée du joueur est une sphère de **10 cm** de rayon (`InteractionComponent.cpp`, ligne 107), sur 300 cm ;
+  - le tangage de la caméra est bloqué à **−70°** ;
+  - la caméra est à au moins x ≈ 44 (rayon de la capsule : 34).
+- *Essais* : 450 positions du joueur (au nord, au sud et à l'est du canapé) × 8 points visés sur le couteau, plus 4 essais réels, dont debout **sur** le canapé avec la vraie visée. Le focus est toujours `Salon_Canape` ou `Mur_Ouest_1`, **jamais le couteau**.
+- *Conséquences* :
+  - Q6 (« prendre le couteau derrière le canapé ») est impossible ;
+  - la preuve masquée ne peut jamais être « déplacée » ;
+  - S'échapper coûte toujours ses 6 points (86,8 %), quoi que fasse le joueur.
+- *Correctif* (`editeur-contenu`) :
+  - élargir la fente à **≥ 50 cm**, par exemple canapé de x 60 à 150, ou cacher le couteau ailleurs (sous le lit, derrière la bibliothèque côté pièce) ;
+  - puis revérifier en jeu que la ronde ne le voit pas et qu'on peut le saisir avec la vraie visée.
+
+**R3 — mineur — Écart de doc.** `Sol_Dehors` a le matériau `WorldGridMaterial` dans le niveau, alors que le journal (§4.4) indique `BasicShapeMaterial`.
+
+**R4 — mineur — Lisibilité de la traînée.** Les deux taches étirées (`Trainee_SalonCuisine1` et `2`) se lisent comme **deux flaques rondes**, pas comme une traînée : vues du salon (capture), elles ressemblent aux autres taches. C'est acceptable en greybox ; à revoir avec les decals du Bloc 2.
+
+**Constat — limite connue, pas un défaut de T011.** S'échapper sur une partie neuve donne **86,8 % (12 vues)**, contre 75,5 % en restant caché : +6 points, ceux du couteau masqué, compté comme vu par la ronde simulée (D024 / D025).
+
+### Non-régression
+- **Nettoyage** : éponge ramassée par la vraie visée (`Outil ramasse : Outil_Eponge`), mise en main, 4 essuyages sur `Tache_Salon1` → `Intensite=0.00 Etat=Neutralisee`, tache cachée ; l'éponge devient `Outil souillé` (comportement T006).
+- **Grab et lancer visé** : OK (F1, F2, F3).
+- **Corps, housse et règles d'évacuation** : OK (pièce seule refusée, housse vide ou ouverte refusée, housse fermée acceptée).
+- **Ronde** : OK.
+- **Menu** : OK.
+- **Pull** : **KO dans `L_Maison`** (R1). Il marche toujours dans `Lvl_FirstPerson`, qui n'a pas de plafond (code inchangé).
+- **Fichiers** : `L_Maison01`, `Lvl_FirstPerson` et ses acteurs externes ne sont pas modifiés (`git diff --name-only 1ed8ab6 HEAD` : 0 fichier). Périmètre de `b0fcea1` conforme à la fiche ; les nouveaux assets sont en LFS.
+
+### Cas limites testés
+- Saut en diagonale contre le montant de la porte d'entrée : bloqué.
+- Debout sur le plan de travail et sur la baignoire, poussé vers la fenêtre : bloqué.
+- Pièce de corps seule jetée par une fenêtre : elle sort physiquement, mais l'évacuation est refusée (règle T009).
+- Housse vide, puis ouverte, poussée par la porte arrière : refusée.
+- Joueur hors cachette : arrêté.
+- Ronde à vitesse 2 : arrêts de 2 s, fin normale.
+- Objets évacués : cachés, sans collision (comportement T008).
+
+### Checklist du niveau (relecture du contenu)
+- Plan conforme au journal (cotes relues acteur par acteur) : 39 morceaux de mur, sol, plafond, 14 meubles, 6 lumières de 60 cd.
+- Les 6 bloqueurs sont conformes : `Custom`, Query Only, WorldStatic, Pawn seul en Block, *Generate Overlap* décoché, cachés en jeu, sans ombre.
+- `BP_Preuve_Chaise` / `_Lampe` : Visibility = Block ; évacuation correcte ; dimensions crédibles (chaise 45 × 45 × 90, lampe Ø 25 × 60).
+- Le policier démarre à l'intérieur et n'est gêné par aucun bloqueur.
+
+### Relecture documentation
+- L'entrée T011 du journal respecte `doc/CONVENTION.md` :
+  - fichiers créés et modifiés ;
+  - inventaire de départ ;
+  - plan ASCII coté et tableaux de positions ;
+  - étapes écrites comme dans l'éditeur ;
+  - calcul de l'équilibrage ;
+  - tests avec valeurs ;
+  - correspondance « appel MCP → geste manuel » ;
+  - pièges pour le Fil pédagogique.
+- Les 5 notions nouvelles sont expliquées dans le journal et ajoutées à `doc/notions.md` ; leurs ancres existent.
+- Remarques :
+  - le §4.11 et Q6 / Q11 présentent le couteau comme jetable par la fenêtre « testé » : il n'a été sorti qu'en le téléportant (R2) ;
+  - le §5 dit honnêtement que la vraie traîne de la housse n'a pas été testée : c'est là que se cache R1 ;
+  - R3 (matériau de `Sol_Dehors`).
+
+### Procédure de validation pour le développeur (après correction de R1 et R2)
+1. Ouvrir `L_MenuPrincipal` → Jouer → vérifier HUD, chrono 08:00, tableau et réticule.
+2. Aller à la housse (entrée), viser, **maintenir R** et la traîner jusqu'au salon : elle doit **rester au sol**, sans monter au plafond (R1).
+3. Housse ouverte (E), y traîner le corps (R), aller chercher les 3 morceaux (clic gauche) et les lâcher dedans, fermer (E), traîner la housse par la porte salon → cuisine jusqu'à la **porte arrière** → message d'évacuation.
+4. Aller derrière le canapé, **viser le couteau et le prendre** (R2), puis le lancer par la fenêtre de la chambre (clic droit maintenu, clic gauche).
+5. Lancer la lampe (fenêtre du salon) et la chaise (fenêtre de la cuisine).
+6. Essayer de sortir à pied et en sautant par chaque ouverture : impossible.
+7. Se cacher derrière l'armoire de la chambre ; console : `Nettoyeur.Mission.FinChrono` → la ronde dure 60 à 90 s et finit par « MISSION RÉUSSIE ».
+8. Rejouer sans rien faire, caché → échec, environ 75 % ; rejouer au milieu de la chambre → arrêté.
+
+---
+
 ## QA T010 (re-vérification n° 3, D034 : verdict et réticule) — Ronde de police — 2026-12-11
 **Verdict final :** ✅ **Validé QA — en attente du développeur.** Q17 et Q18 sont conformes, Q4 aussi. Je n'ai aucune réserve. Branche `tache/T010-ronde-police`, HEAD `028e236`.
 

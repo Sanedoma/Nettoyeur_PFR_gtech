@@ -1,6 +1,6 @@
 # T011 — La maison (greybox)
 
-**Statut :** Prêt pour QA (2026-12-11, editeur-contenu)
+**Statut :** Renvoyé à l'orchestrateur (R1 : Pull soulevé par le plafond, correctif code ou niveau à choisir) et à `editeur-contenu` (R2 : couteau masqué impossible à ramasser) — QA 2026-12-11, voir `doc/agents/qa.md`
 **Agents :** `editeur-contenu` (niveau, placement, réglages), puis `qa` ; `gameplay-cpp` seulement si un manque bloquant apparaît (à signaler à l'orchestrateur, pas de code sans accord)
 **Branche :** `tache/T011-maison`, depuis `tache/T010-ronde-police` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -102,16 +102,16 @@ Construire **le niveau de mission du sprint** : une petite maison en **formes gr
 - Modifier `Lvl_FirstPerson` ou `L_Maison01`.
 
 ## Critères d'acceptation
-- [ ] Menu → Jouer ouvre `L_Maison` ; la mission démarre (HUD, chrono, tableau) ; S'échapper → résultat → menu.
-- [ ] La maison a 5 à 6 pièces lisibles, des ouvertures extérieures, un plafond et un éclairage suffisant ; le joueur ne peut pas sortir ni passer à travers un mur.
-- [ ] Le spawn contient : 4 outils, 1 housse, le tableau et le bouton.
-- [ ] Toutes les preuves prévues sont placées, sans aucun asset de test. Une preuve est masquée au départ.
-- [ ] Chaque ouverture extérieure évacue un objet lancé ou une housse fermée. Aucune preuve n'est évacuée au démarrage. Aucune zone ne touche l'intérieur.
-- [ ] La ronde passe par toutes les pièces, dure 60 à 90 s et finit toujours. Le policier ne se bloque pas.
-- [ ] Les 2 cachettes fonctionnent : pas d'arrestation. Hors cachette : arrestation.
-- [ ] Équilibrage : le score sans rien faire est supérieur à 60 %. Un scénario de nettoyage documenté passe sous 25 % dans le temps du chrono.
-- [ ] Le log ne contient aucun Warning ni Error du jeu. Aucune régression des systèmes : nettoyage, outils, Grab, Pull, lancer, corps, housse, ronde.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Menu → Jouer ouvre `L_Maison` ; la mission démarre (HUD, chrono, tableau) ; S'échapper → résultat → menu.
+- [x] La maison a 5 à 6 pièces lisibles, des ouvertures extérieures, un plafond et un éclairage suffisant ; le joueur ne peut pas sortir ni passer à travers un mur.
+- [x] Le spawn contient : 4 outils, 1 housse, le tableau et le bouton.
+- [ ] Toutes les preuves prévues sont placées, sans aucun asset de test. Une preuve est masquée au départ. *(QA : non coché — R2, le couteau masqué ne peut pas être ramassé.)*
+- [x] Chaque ouverture extérieure évacue un objet lancé ou une housse fermée. Aucune preuve n'est évacuée au démarrage. Aucune zone ne touche l'intérieur.
+- [x] La ronde passe par toutes les pièces, dure 60 à 90 s et finit toujours. Le policier ne se bloque pas.
+- [x] Les 2 cachettes fonctionnent : pas d'arrestation. Hors cachette : arrestation.
+- [x] Équilibrage : le score sans rien faire est supérieur à 60 %. Un scénario de nettoyage documenté passe sous 25 % dans le temps du chrono.
+- [ ] Le log ne contient aucun Warning ni Error du jeu. Aucune régression des systèmes : nettoyage, outils, Grab, Pull, lancer, corps, housse, ronde. *(QA : non coché — R1, le Pull soulève la housse et le corps jusqu'au plafond dans `L_Maison`.)*
+- [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
