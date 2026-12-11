@@ -212,10 +212,18 @@ void UInteractionComponent::Pull()
 
     bIsGrabbing = false;
 
-    // Pull conserve la hauteur et l'orientation initiales de l'objet :
-    // contrairement à Grab, l'objet ne suit pas le Pitch de la caméra.
+    // Pull part de la position et de l'orientation actuelles de l'objet : contrairement
+    // à Grab, l'objet ne suit jamais le Pitch de la caméra (son tangage et son roulis restent).
     HeldTargetLocation = Primitive->GetComponentLocation();
     HeldTargetRotation = Primitive->GetComponentRotation();
+
+    // D036 (QA T011, R5) : en revanche il tourne AVEC le joueur autour de la verticale.
+    // On mémorise l'écart de lacet objet / vue ; UpdateHold le réapplique à chaque image.
+    // NormalizeAxis ramène l'écart entre -180 et 180 (ex. 350° devient -10°).
+    FVector ViewLocation;
+    FRotator ViewRotation;
+    GetViewPoint(ViewLocation, ViewRotation);
+    PullYawOffset = FRotator::NormalizeAxis(HeldTargetRotation.Yaw - ViewRotation.Yaw);
 
     if (IsHoldingObject())
     {
@@ -380,7 +388,10 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     HeldTargetLocation = FMath::VInterpTo(
         HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
 
-    // L'orientation reste celle de la saisie ; seul le déplacement au sol change.
+    // D036 : lacet = lacet de la vue + écart mémorisé à la saisie ; tangage et roulis de la
+    // saisie conservés. En tournant, le joueur aligne l'objet long (housse, corps) sur une porte.
+    // Pas de lissage ici : le Physics Handle tourne déjà l'objet progressivement (ressort angulaire).
+    HeldTargetRotation.Yaw = FRotator::NormalizeAxis(ViewRotation.Yaw + PullYawOffset);
     PhysicsHandle->SetTargetLocationAndRotation(HeldTargetLocation, HeldTargetRotation);
 }
 

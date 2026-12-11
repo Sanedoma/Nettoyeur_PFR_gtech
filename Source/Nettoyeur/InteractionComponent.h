@@ -262,6 +262,13 @@ private:
     FVector HeldTargetLocation = FVector::ZeroVector;
     FRotator HeldTargetRotation = FRotator::ZeroRotator;
 
+    /**
+     * Pull seulement (D036) : écart de lacet (degrés, entre -180 et 180) entre l'objet et la vue
+     * du joueur, mémorisé à la saisie. Chaque image, lacet de l'objet = lacet de la vue + cet écart :
+     * l'objet tourne avec le joueur autour de la verticale.
+     */
+    double PullYawOffset = 0.0;
+
     void UpdateFocus();
     void SetCurrentFocus(AActor* NewFocus);
     void UpdateHold(float DeltaTime);
