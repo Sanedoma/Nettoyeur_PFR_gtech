@@ -173,6 +173,7 @@
 - **`BugItGo x y z pitch yaw roll` / `BugIt`** — se téléporter en PIE pour refaire un test au même endroit → [explication](agents/editeur-contenu.md#notion-bugitgo)
 - **Vérifier des lignes de vue avant de jouer (simuler un regard)** — rejouer le trajet d'un garde par petits pas : cône + rayons Visibility vers chaque cible ; à la main avec le debug de la ronde → [explication](agents/editeur-contenu.md#notion-simulation-ronde)
 - **Tester un comportement physique en PIE sans manette** — téléporter un objet et lui donner une vitesse, `LaunchCharacter`, diffuser *OnClicked* d'un bouton ; ne remplace pas le test à la main → [explication](agents/editeur-contenu.md#notion-test-lancer-script)
+- **Ralentir le temps du jeu (`slomo`) et piloter le personnage par `AddMovementInput` pendant un test** — à 3 images/s un objet tenu oscille ; `slomo 0.25` rend la physique fiable sans rien enregistrer ; marcher par les vraies entrées plutôt que téléporter → [explication](agents/editeur-contenu.md#notion-slomo-pie)
 - **One File Per Actor (`__ExternalActors__`)** — un fichier par acteur placé dans le niveau → [explication](agents/editeur-contenu.md#notion-ofpa)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 
