@@ -24,6 +24,7 @@
 - **Line Trace vs Sweep (`FHitResult`, `FCollisionQueryParams`, Single / Multi)** — rayon fin ou forme glissée ; Multi s'arrête au premier bloquant → [explication](agents/gameplay-cpp.md#notion-line-trace-sweep)
 - **Canaux de collision (`ECC_Visibility`)** — chaque trace interroge un canal ; Block / Overlap / Ignore par objet → [explication](agents/gameplay-cpp.md#notion-canaux-collision)
 - **Physics Handle (`UPhysicsHandleComponent`)** — tenir un objet simulé par un ressort : Grab…, SetTarget…, Release → [explication](agents/gameplay-cpp.md#notion-physics-handle)
+- **Ressort du Physics Handle en « mode accélération » (Chaos)** — l'objet tenu suit la cible pareil quelle que soit sa masse ; le poids se rend ailleurs (vitesse du joueur…) → [explication](agents/gameplay-cpp.md#notion-drive-acceleration)
 - **Interpolation `FMath::VInterpTo` / `FInterpTo`** — rapprocher une valeur de sa cible d'une fraction par image, indépendamment des FPS → [explication](agents/gameplay-cpp.md#notion-vinterpto)
 - **Interpolation d'une rotation (`FMath::RInterpConstantTo` / `RInterpTo`)** — tourner un `FRotator` vers une cible à vitesse constante ou d'une fraction de l'écart, par le plus court chemin → [explication](agents/gameplay-cpp.md#notion-rinterp)
 - **Angle relatif (écart de lacet) et normalisation d'angle (`FRotator::NormalizeAxis`)** — retenir l'orientation d'un objet par rapport au joueur (lacet voulu = lacet de la vue + écart) ; ramener un angle dans (−180°, 180°] → [explication](agents/gameplay-cpp.md#notion-angle-relatif-normalize)

@@ -4,6 +4,154 @@
 
 ---
 
+## T011 — D037 housse portée, intangible, poids selon le contenu — 2026-12-13
+
+**Objectif :** appliquer D037, qui reprend les remarques 1 et 3 du développeur (`doc/00_etat-projet.md`) :
+1. la housse est **intangible pour le joueur** ;
+2. elle se **porte avec Grab** au lieu d'être tirée avec R ;
+3. son **poids dépend de son contenu**, et ralentit le joueur en conséquence.
+
+**Étape du GDD :** §5 (interaction physique), corps et housse (T009). **Décision :** D037.
+**Branche :** `tache/T011-maison`
+
+> Remarque sur la touche : D037 dit « Grab (clic droit maintenu) ». Dans le projet, **Grab est le clic gauche**, par appui simple, et l'objet reste en main sans maintenir (D018). Le clic droit maintenu est le **mode lancer**, refusé pour la housse (pas de Launch). Le code suit D018 : la housse se saisit et se pose au **clic gauche**.
+
+### 1. Fichiers modifiés
+- `Source/Nettoyeur/Corps/Housse.h` — **modifié** :
+  - `FacteurVitessePleine` est **retiré** ;
+  - deux `UPROPERTY` sont **ajoutées** (catégorie `Housse|Poids`) : `MasseContenuReference` (100 kg) et `FacteurVitesseChargee` (0,4) ;
+  - nouvelle fonction `GetMasseContenu()` ;
+  - commentaires de classe et de `GetFacteurVitesse` mis à jour.
+- `Source/Nettoyeur/Corps/Housse.cpp` — **modifié** :
+  - constructeur : profil Grab + Utiliser (au lieu de Pull + Utiliser), canal Pawn ignoré ;
+  - `BeginPlay` : canal Pawn ignoré une seconde fois ;
+  - `GetMasseContenu` (nouvelle fonction) et `GetFacteurVitesse` (nouveau calcul) ;
+  - `LoguerEtat` affiche la masse du contenu.
+- `Source/Nettoyeur/Outils/InventaireComponent.cpp` — **modifié** : deux commentaires seulement. Le code qui applique `GetFacteurVitesse()` à l'objet tenu ne change pas.
+- **Non modifiés :**
+  - ouvrir / fermer avec E, rangement, refus vide / ouverte, évacuation dehors, sang hors housse ;
+  - le corps (toujours tiré avec R) ;
+  - `UInteractionComponent` (Grab tient déjà la housse ; voir §2.2) ;
+  - aucun asset.
+
+### 2. Implémentation
+
+#### 2.1 Intangible pour le joueur
+```cpp
+CorpsPhysique->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+```
+- Le profil `PhysicsActor` bloque tous les canaux, dont **Pawn**, celui de la capsule du joueur (et des policiers). En ignorant Pawn, la capsule **traverse** la housse ; elle ne la pousse plus. C'est le réglage des outils (`AOutil`, QA T006 P3) et des parties de corps. Voir [canaux de collision](#notion-canaux-collision).
+- **Pourquoi c'était grave :** un objet léger (5 kg) coincé contre une capsule de personnage reçoit une poussée énorme. Il part à grande vitesse et peut traverser un mur fin entre deux pas de simulation : c'était la housse qui « disparaissait ».
+- **Ce qui ne change pas :** WorldStatic et WorldDynamic (murs, sol, meubles) et PhysicsBody (caisses, corps) restent en **Block** : la housse bute toujours contre le décor et les objets. **Visibility** reste en Block : la visée la trouve toujours, et la police la voit toujours.
+- **Écrit deux fois** :
+  - dans le constructeur, pour que les valeurs par défaut de `BP_Housse` affichent Pawn = Ignore ;
+  - dans `BeginPlay`, comme `AOutil`. Une instance posée dans un niveau peut garder une **surcharge** de collision enregistrée avant ce changement (voir [valeur surchargée](editeur-contenu.md#notion-valeur-surchargee)). Le `BeginPlay` passe après le chargement des valeurs de l'instance, il a donc le dernier mot.
+- `CanCharacterStepUpOn = ECB_No`, déjà fixé dans le constructeur, est redit au même endroit : le joueur ne « monte » pas sur un objet qu'il traverse.
+
+#### 2.2 Portée avec Grab, jamais lancée
+```cpp
+ProfilInteractions->AllowedInteractions.Add(EInteractionType::Grab);     // au lieu de Pull
+ProfilInteractions->AllowedInteractions.Add(EInteractionType::Utiliser);
+```
+- Le prompt affiche donc « Clic gauche : Saisir » et « E : Ouvrir la housse » ; « R (maintenir) : Tirer » disparaît. R sur la housse ne fait plus rien, car `Pull()` vérifie le profil.
+- **Pas de Launch** : `GetObjetLancable()` lit le profil de l'objet **tenu** et rend `nullptr`. Le clic droit (mode lancer) ne s'active pas, et le clic gauche **pose** simplement la housse (`ReleaseGrab` hors mode lancer).
+- **La molette** (D036) la fait tourner de 15° par cran autour de la verticale. En Grab, l'objet ne suit pas le lacet du joueur : c'est la molette qui l'aligne sur une porte.
+- **Un objet lourd en Grab ?** J'ai vérifié trois choses :
+  1. `UInteractionComponent::Grab` n'a **aucune limite de masse**. Il vérifie seulement le profil et que l'objet simule la physique.
+  2. Le Physics Handle tire l'objet par un ressort (`LinearStiffness` 750, `AngularStiffness` 1500). Sous Chaos, ce ressort est en **mode accélération** : dans le code du moteur, `FPBDJointSettings` règle `LinearDriveForceMode` et `AngularDriveForceMode` sur `EJointForceMode::Acceleration` par défaut. L'objet est donc tenu **de la même façon quelle que soit sa masse**. Voir [notion ressort en mode accélération](#notion-drive-acceleration).
+  3. La masse physique de la housse reste **5 kg** (`MasseKg`). Le contenu ne s'y ajoute pas, car ce ne serait pas utile au Grab (point 2). Une housse physique de 75 kg tirée par le même ressort pousserait en revanche les caisses et s'enfoncerait davantage dans un mur quand le joueur la presse contre. Le poids du contenu est donc rendu **par la vitesse du joueur** (§2.3), simple et sans effet de bord.
+- `UMissionSubsystem::EstPorteParJoueur` (contenu emporté si le joueur s'échappe) et la zone Dehors (« tenue par le joueur → rien ») lisent le Physics Handle. Ils marchent pareil en Grab et en Pull, sans changement.
+
+#### 2.3 Poids selon le contenu
+```cpp
+float AHousse::GetMasseContenu() const      // somme des MasseKg des ACorps / APartieCorps rangés
+float AHousse::GetFacteurVitesse() const
+{
+    const float Charge = Min(GetMasseContenu() / Max(MasseContenuReference, 1), 1);
+    return 1 - (1 - Clamp(FacteurVitesseChargee, 0.1, 1)) * Charge;
+}
+```
+- **« Envergure » = masse** : on additionne le réglage `MasseKg` de chaque objet rangé (corps 70 kg, tête ≈ 5, bras ≈ 4, jambe ≈ 10). On ne lit pas la masse physique (`GetMass()`) : un objet rangé est caché, sans physique ni collision, et sa masse physique n'est plus fiable.
+- **Calcul :** même forme que la charge des outils (`UInventaireComponent::MettreAJourVitesse`). C'est une interpolation linéaire entre 1 (vide) et `FacteurVitesseChargee` (à `MasseContenuReference` et au-delà).
+
+| Contenu | Charge | Facteur | Vitesse (base 600 cm/s, sans outil) |
+|---|---|---|---|
+| vide | 0 | 1 | 600 |
+| une tête 5 kg | 0,05 | 0,97 | 582 |
+| corps entier 70 kg | 0,70 | 0,58 | 348 |
+| corps + parties ≥ 100 kg | 1 | 0,40 | 240 |
+
+- Avec un corps entier, on retombe près de l'ancien 0,6 fixe : le jeu ne change pas brutalement.
+- **Ouverte ou fermée** : le facteur s'applique dans les deux cas, car ce qui est dedans pèse pareil. Avant, seule une housse **fermée et pleine** ralentissait. Les règles de rangement (ouverte) et d'évacuation (fermée) ne changent pas.
+- **Qui l'applique :** la ceinture (`UInventaireComponent::MettreAJourVitesse`, seule source de `MaxWalkSpeed`) multiplie la vitesse par `GetFacteurVitesse()` quand l'objet tenu par le Physics Handle est une housse. Elle recalcule au début et à la fin de chaque tenue. Le contenu ne peut pas changer pendant qu'on porte la housse : un objet porté n'est jamais rangé (`RangerSiPossible`), et le joueur ne tient qu'un objet à la fois.
+- Remplacer `FacteurVitessePleine` est sans risque pour les assets. Je l'ai vérifié en lecture seule (MCP Unreal, puis recherche du nom dans les fichiers) : ni `BP_Housse`, ni `L_Maison.umap`, ni l'instance de `Lvl_FirstPerson` n'enregistrent cette propriété.
+
+#### 2.4 Vérification de `BP_Housse` et des instances (lecture seule)
+- Je n'ai rien modifié ni sauvegardé. J'ai lu le CDO de `BP_Housse_C` par `ue_python` :
+  - `MasseKg` 5, `FacteurVitessePleine` 0,6 ;
+  - interactions [Pull, Utiliser] ;
+  - `CorpsPhysique` : profil `PhysicsActor`, Pawn = Block, Visibility = Block.
+  
+  Ces valeurs sont **celles du C++ actuel** (avant compilation).
+- Je n'ai trouvé dans le fichier `BP_Housse.uasset` aucun nom de propriété `AllowedInteractions`, `BodyInstance`, `CollisionResponses`, `MasseKg` ni `FacteurVitessePleine`. Le Blueprint ne **surcharge** donc ni les interactions ni la collision. Il enregistre seulement les différences avec le C++ (voir [notion delta](editeur-contenu.md#notion-tmap-delta)), et prendra les nouvelles valeurs C++ tout seul.
+- Dans `L_Maison.umap`, il n'y a pas de `AllowedInteractions` (le profil de l'instance n'est pas surchargé). Il y a **un** `CollisionResponses`, que je ne peux pas attribuer sans ouvrir le niveau : un autre acteur ou l'instance de housse. Le `BeginPlay` (§2.1) rend la housse intangible dans tous les cas. Contrôle visuel conseillé : procédure, étape 2.
+
+### 3. Notions
+<a id="notion-drive-acceleration"></a>
+> **Notion nouvelle — Ressort du Physics Handle en « mode accélération » (masse indifférente)**
+> - Le [Physics Handle](#notion-physics-handle) relie l'objet tenu à un point cible par une contrainte (*joint*) munie d'un **ressort** (*drive*) : raideur (`Stiffness`) et amortissement (`Damping`).
+> - Un ressort peut fonctionner de deux façons :
+>   - en **force** : il applique une force F = raideur × écart ; un objet deux fois plus lourd accélère deux fois moins, il traîne et pend ;
+>   - en **accélération** : il impose directement une accélération a = raideur × écart, et le moteur calcule la force nécessaire (F = masse × a). Tout objet suit la cible de la même façon, qu'il pèse 1 kg ou 100 kg.
+> - Sous Chaos (UE5), le joint du Physics Handle est en mode **accélération** par défaut (`EJointForceMode::Acceleration`). Conséquence pratique : on ne règle pas « ce qu'on peut porter » par la masse physique. Pour qu'un objet lourd se sente lourd, il faut agir ailleurs : vitesse du joueur (ce que fait la housse), refus de saisie au-delà d'une masse, ou raideur plus faible.
+> - Revers : un objet très lourd tenu de force contre un mur pousse le mur avec une force proportionnelle à sa masse. C'est une raison de ne pas gonfler la masse physique sans besoin.
+
+### 4. Configuration
+- Sur `BP_Housse` (ou une instance), Details → **Housse | Poids** :
+  - `Masse Contenu Reference` : 100 kg (bornes 1 à 300 dans le curseur) ;
+  - `Facteur Vitesse Chargee` : 0,4 (bornes 0,1 à 1).
+- `Facteur Vitesse Pleine` disparaît du panneau. Aucun `.ini`.
+
+### 5. Compilation
+**Non faite par moi : l'éditeur est ouvert.** Les `.h` changent (une `UPROPERTY` retirée, deux ajoutées, une `UFUNCTION` ajoutée) : il faut **fermer l'éditeur**, puis lancer `Build.bat` depuis PowerShell (commande dans `CLAUDE.md` §7). Attendu : 0 erreur, 0 nouvel avertissement.
+
+### 6. Procédure de test (humain)
+1. Éditeur fermé, compiler ; vérifier « Result: Succeeded ». Rouvrir le projet.
+2. **Contrôle éditeur**, sans rien modifier :
+   - ouvrir `L_Maison` et sélectionner la housse ; Details → composant `CorpsPhysique` → Collision → Collision Presets → déplier. **Pawn** doit être sur **Ignore** ;
+   - si Pawn est sur Block avec une **flèche jaune** à côté (surcharge d'instance), cliquer la flèche jaune pour revenir à la valeur par défaut, puis sauvegarder le niveau. Même contrôle dans `BP_Housse` (Class Defaults) ;
+   - le composant `ProfilInteractions` doit lister **Grab** et **Utiliser**.
+3. **Play** dans `L_Maison`. Viser la housse : le prompt montre « Clic gauche : Saisir » et « E : Ouvrir la housse », sans ligne « R ».
+4. **Intangible :**
+   - marcher sur la housse posée au sol : on la traverse, elle ne bouge pas ;
+   - courir dedans (plusieurs passages, de face et de biais) : elle reste en place et ne traverse aucun mur ;
+   - la viser après coup : toujours saisissable.
+5. **Elle bloque toujours le décor :** la porter contre un mur (elle bute), la poser sur une caisse ou contre une caisse physique (elle la pousse ou repose dessus, sans la traverser).
+6. **R sur la housse** : rien ne se passe. **Clic droit** en la tenant : pas d'arc de lancer. **Clic gauche** en la tenant : elle est posée (lâchée), pas lancée.
+7. **Molette** en la tenant : elle tourne de 15° par cran. L'aligner sur la porte P1 et la passer.
+8. **Poids :**
+   - porter la housse **vide** et traverser une pièce : vitesse normale ;
+   - l'ouvrir (E), y ranger le corps (le tirer avec R dans la housse) ;
+   - la porter de nouveau (ouverte puis fermée) : le joueur est **nettement plus lent**, autour de 58 % de sa vitesse ;
+   - console `Nettoyeur.Housse` : la ligne montre `Masse contenu = 70.0 kg | Facteur de vitesse = 0.58` (avec le corps par défaut) ;
+   - ajouter une partie (tête, bras) : facteur un peu plus bas ;
+   - la poser : la vitesse redevient normale.
+9. **Sortie par la porte arrière, portée :** housse fermée et pleine, la porter dehors (porte arrière / P2), puis la lâcher dans la zone Dehors (clic gauche). Le contenu est évacué et la housse disparaît, comme avant.
+10. **Refus inchangés :**
+    - housse **vide** fermée lâchée dehors : refus « vide » ;
+    - housse **ouverte** et pleine lâchée dehors : refus, puis la fermer (E) dans la zone : elle est évacuée ;
+    - un corps hors de la housse saigne toujours quand on le traîne.
+11. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
+
+### 7. Points ouverts
+- **Gestes éditeur :** aucun n'est obligatoire. Seul le contrôle de l'étape 2 est à faire (surcharge de collision éventuelle de l'instance dans `L_Maison`, inoffensive grâce au `BeginPlay`).
+- **Touche de Grab :** D037 dit « clic droit maintenu » ; le code suit D018 (clic gauche, sans maintien). À corriger dans `decisions.md` par l'orchestrateur si c'est bien une coquille.
+- **Hauteur de port :** en Grab, la housse est tenue à `HoldDistance` (150 cm) devant la caméra, à hauteur des yeux quand on regarde droit devant. Pour passer une porte, regarder un peu vers le bas la garde sous le linteau. Si ça gêne, il faudra une distance ou une hauteur de port propres à la housse, hors fiche.
+- La fiche T009 et le GDD parlent encore de housse « traînée (Pull) » et de `FacteurVitessePleine` : mise à jour à faire par l'orchestrateur.
+- Le policier (Pawn) traverse aussi la housse : sans effet au MVP, car il ne la déplace pas.
+
+---
+
 ## T011 — correctif R5 : l'objet tiré tourne avec le joueur, et la molette tourne l'objet tenu — 2026-12-11
 
 **Objectif :** corriger R5 du rapport QA T011 (revérification n° 1) : en Pull (**R**), la housse (190 × 70 cm) et le corps (162 cm) gardaient l'orientation de la saisie et ne passaient que les portes (100 cm) alignées avec cette orientation. Le trajet entrée → salon → cuisine → dehors de `L_Maison` était impossible.

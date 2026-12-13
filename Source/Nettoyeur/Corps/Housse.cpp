@@ -35,6 +35,8 @@ AHousse::AHousse()
 	SetRootComponent(CorpsPhysique);
 	CorpsPhysique->InitBoxExtent(FVector(95.0f, 35.0f, 8.0f));
 	CorpsPhysique->SetCollisionProfileName(UCollisionProfile::PhysicsActor_ProfileName);
+	// D037 : intangible pour le joueur (redit au BeginPlay, voir la raison la-bas).
+	CorpsPhysique->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	CorpsPhysique->SetSimulatePhysics(true);
 	CorpsPhysique->SetGenerateOverlapEvents(true);
 	CorpsPhysique->CanCharacterStepUpOn = ECB_No;
@@ -84,9 +86,11 @@ AHousse::AHousse()
 	Depot = CreateDefaultSubobject<UComposantDepot>(TEXT("Depot"));
 	Depot->DefinirVolume(ZoneDepot);
 
-	// Pull (R) pour la trainer, Utiliser (E) pour l'ouvrir / la fermer (D002, D025).
+	// Grab (clic gauche) pour la porter, Utiliser (E) pour l'ouvrir / la fermer (D002, D025).
+	// D037 : Grab remplace Pull. Pas de Launch : en main, le mode lancer est refuse
+	// (UInteractionComponent::GetObjetLancable lit ce profil) et le clic gauche la pose.
 	ProfilInteractions = CreateDefaultSubobject<UInteractionProfileComponent>(TEXT("ProfilInteractions"));
-	ProfilInteractions->AllowedInteractions.Add(EInteractionType::Pull);
+	ProfilInteractions->AllowedInteractions.Add(EInteractionType::Grab);
 	ProfilInteractions->AllowedInteractions.Add(EInteractionType::Utiliser);
 
 	TexteOuvrir = LOCTEXT("Ouvrir", "E : Ouvrir la housse");
@@ -109,6 +113,17 @@ void AHousse::BeginPlay()
 	if (CorpsPhysique)
 	{
 		CorpsPhysique->SetMassOverrideInKg(NAME_None, MasseKg, true);
+
+		/*
+		 * D037 : le joueur (canal Pawn) traverse la housse au lieu de la cogner. Avant,
+		 * une housse de 5 kg heurtee en courant etait projetee et pouvait traverser un mur.
+		 * Redit ici (en plus du constructeur), comme AOutil : une instance placee dans un
+		 * niveau avant ce changement peut avoir garde l'ancienne reponse Block en surcharge.
+		 * Les autres canaux ne changent pas : murs, sol et objets physiques la bloquent,
+		 * la visee et la police (Visibility) la voient.
+		 */
+		CorpsPhysique->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		CorpsPhysique->CanCharacterStepUpOn = ECB_No;
 	}
 
 	if (Depot)
@@ -208,9 +223,40 @@ TArray<AActor*> AHousse::GetContenu() const
 	return Resultat;
 }
 
+float AHousse::GetMasseContenu() const
+{
+	// On lit le reglage MasseKg de chaque objet range, et non sa masse physique : range,
+	// il ne simule plus et n'a plus de collision, sa masse physique n'est plus fiable.
+	float Masse = 0.0f;
+	for (const AActor* Objet : GetContenu())
+	{
+		if (const ACorps* Corps = Cast<ACorps>(Objet))
+		{
+			Masse += Corps->MasseKg;
+		}
+		else if (const APartieCorps* Partie = Cast<APartieCorps>(Objet))
+		{
+			Masse += Partie->MasseKg;
+		}
+	}
+	return Masse;
+}
+
 float AHousse::GetFacteurVitesse() const
 {
-	return (!bOuverte && !EstVide()) ? FMath::Clamp(FacteurVitessePleine, 0.1f, 1.0f) : 1.0f;
+	/*
+	 * D037 : Facteur = 1 - (1 - FacteurVitesseChargee) x Min(MasseContenu / Reference, 1)
+	 *
+	 * Exemple (reglages par defaut : reference 100 kg, facteur charge 0,4) :
+	 *   vide           -> 1                           (aucun effet)
+	 *   une tete 5 kg  -> 1 - 0,6 x 0,05 = 0,97
+	 *   corps 70 kg    -> 1 - 0,6 x 0,70 = 0,58       (proche de l'ancien 0,6 fixe)
+	 *   100 kg ou plus -> 1 - 0,6 x 1    = 0,4        (jamais moins)
+	 * Ouverte ou fermee : ce qui est dedans pese pareil.
+	 */
+	const float Charge = FMath::Min(GetMasseContenu() / FMath::Max(MasseContenuReference, 1.0f), 1.0f);
+	const float FacteurMin = FMath::Clamp(FacteurVitesseChargee, 0.1f, 1.0f);
+	return 1.0f - (1.0f - FacteurMin) * Charge;
 }
 
 void AHousse::GererDepot(AActor* Objet)
@@ -322,11 +368,12 @@ void AHousse::LoguerEtat() const
 		Liste += Objet->GetActorNameOrLabel();
 	}
 
-	UE_LOG(LogCorps, Display, TEXT("Housse %s | %s | %d objet(s) : %s | Facteur de vitesse = %.2f | Cachee (evacuee) = %s"),
+	UE_LOG(LogCorps, Display, TEXT("Housse %s | %s | %d objet(s) : %s | Masse contenu = %.1f kg | Facteur de vitesse = %.2f | Cachee (evacuee) = %s"),
 		*GetActorNameOrLabel(),
 		bOuverte ? TEXT("ouverte") : TEXT("fermee"),
 		Contenu.Num(),
 		Liste.IsEmpty() ? TEXT("(vide)") : *Liste,
+		GetMasseContenu(),
 		GetFacteurVitesse(),
 		IsHidden() ? TEXT("oui") : TEXT("non"));
 }
