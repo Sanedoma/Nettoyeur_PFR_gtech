@@ -222,5 +222,16 @@ Preuves : 13, total des gravités 53 → corps 12, 3 morceaux × 4, couteau 6, 5
 | 20 | Nouvelle partie, bouton **S'échapper**, puis **Retour au menu** | résultat « Échappé » (86,8 %, limite connue), retour au menu |
 | 21 | `Lvl_FirstPerson` : tire `BP_ObjetPull_Test` (R) au sol, contre une caisse, au bord du vide | glisse au sol, passe la caisse, lâché au bord du vide ; il bute contre les plateformes hautes (voulu, D035) |
 
+## Ajouts du développeur (2026-12-13, pendant sa validation)
+- **D037** : housse portée (Grab), intangible pour le joueur, poids selon le contenu (code fait, compilé).
+- **D038** : champ de vision des policiers dessiné au sol pendant la ronde (`gameplay-cpp` + matériau par `editeur-contenu`).
+- **D039** : S'échapper → la vraie ronde se joue, caméra en troisième personne derrière le policier ; plus de ronde simulée s'il y a des policiers (`gameplay-cpp`).
+- **D040** : maison agrandie d'environ 25 % (≈ 20 × 14 m), portes intérieures de 120 cm ; chemin, cachettes, zones, bloqueurs et équilibrage refaits (`editeur-contenu`).
+
+Critères ajoutés :
+- [ ] Pendant la ronde, la zone vue par chaque policier est visible au sol, coupée par les murs et les meubles, et suit son regard (arrêts compris) ; rien avant ni après la ronde.
+- [ ] S'échapper (pendant le nettoyage ou pendant la ronde) → caméra en 3e personne derrière le policier jusqu'à la fin du chemin → résultat `Echappe` ; seules les preuves touchées par les rayons sont vues (le couteau caché ne l'est pas) ; ce que le joueur portait est emporté.
+- [ ] Maison agrandie (~20 × 14 m, portes 120 cm), tous les critères de niveau ci-dessus revérifiés (sorties, zones, ronde 60–90 s, cachettes, > 60 % sans rien faire, < 25 % en scénario de réussite).
+
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

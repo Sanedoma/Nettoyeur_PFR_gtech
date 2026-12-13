@@ -193,3 +193,15 @@
 - son **poids dépend de son contenu** (masse / envergure des corps et parties rangés) : plus elle est chargée, plus le joueur ralentit.
 Correctif de code accepté dans T011 (comme D035, D036). Les remarques 2 (housse ouverte déplacée → sang ou éléments qui ressortent) et 4 (score de la police) restent pour plus tard.
 **Raison :** en test, la housse cognée partait et disparaissait ; la porter est plus naturel que la tirer.
+
+## D038 — Champ de vision des policiers visible en jeu — 2026-12-13
+**Décision (développeur, orchestrateur pour la forme) :** pendant la ronde, le champ de vision de chaque policier est **dessiné au sol** : une zone translucide (éventail de rayons horizontaux depuis les yeux, coupé par les murs et les meubles), recalculée quelques fois par seconde, aux mêmes réglages que le vrai regard (demi-angle, portée). Visible par le joueur ; cachée avant et après la ronde. Mise en œuvre : `UProceduralMeshComponent` (module `ProceduralMeshComponent`) + matériau translucide non éclairé.
+**Raison :** le joueur doit pouvoir lire où la police regarde pour se cacher (convention des jeux d'infiltration) ; le dessin de debug (`Ronde.Debug`) n'existe pas dans un exécutable Shipping.
+
+## D039 — S'échapper : la vraie ronde, vue en troisième personne — 2026-12-13
+**Décision (développeur) :** remplace la ronde **simulée** de D024/D025 quand le niveau a des policiers. Quand le joueur s'échappe (avant ou pendant la ronde), son personnage quitte la maison (caché, sans collision, ce qu'il porte est **emporté**, D026/D028) et la **vraie ronde** se joue : la caméra suit le policier **en troisième personne** (caméra derrière et au-dessus de lui) jusqu'à la fin du chemin, puis l'écran de résultat. Le joueur ne peut plus être arrêté. Niveau sans policier → ronde simulée comme avant.
+**Raison :** le développeur veut voir la phase de recherche ; corrige aussi la limite connue « fuir compte comme vues les preuves cachées » (seules les preuves réellement touchées par les rayons comptent).
+
+## D040 — Maison agrandie — 2026-12-13
+**Décision (développeur, mesures par l'orchestrateur) :** `L_Maison` est agrandie d'environ **25 %** (≈ 20 × 14 m au lieu de 16 × 11), portes intérieures à **120 cm** de large ; même organisation des pièces, mêmes ouvertures extérieures, même contenu. Chemin de ronde, cachettes, zones Dehors, murs invisibles et équilibrage sont refaits et revérifiés.
+**Raison :** pièces jugées étroites en test, surtout pour porter la housse.
