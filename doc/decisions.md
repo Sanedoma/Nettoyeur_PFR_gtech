@@ -185,3 +185,11 @@
 - **En plus** (demande du développeur) : pendant qu'on tient un objet (Pull, ou Grab hors mode lancer), **chaque cran de molette le fait tourner** d'un pas réglable (`PasRotationMolette`, 15° par défaut). En Pull la molette modifie l'écart mémorisé ; en Grab elle tourne l'orientation tenue.
 - Aiguillage unique de la molette (`UtiliserMolette`) : lancer armé → puissance ; objet tenu → rotation ; sinon → outil suivant. Correctif de code accepté dans T011 comme D035.
 **Raison :** la housse (190 × 70 cm) et le corps (162 cm) ne passaient que les portes de 100 cm alignées avec leur orientation de départ ; le développeur veut aussi un contrôle explicite de l'orientation.
+
+## D037 — Housse portée (Grab), intangible pour le joueur, poids selon le contenu — 2026-12-13
+**Décision (développeur, pendant ses tests de T011) :** reprise immédiate des remarques 1 et 3 du 2026-12-11 :
+- la housse est **intangible pour le joueur** (comme les outils) : on ne peut plus la cogner, la pousser ni la faire « disparaître » en marchant dedans ; elle bloque toujours le décor et les objets ;
+- elle se **porte avec Grab** (clic droit maintenu) au lieu d'être tirée avec R (le corps seul reste tiré) ; elle ne se lance pas ;
+- son **poids dépend de son contenu** (masse / envergure des corps et parties rangés) : plus elle est chargée, plus le joueur ralentit.
+Correctif de code accepté dans T011 (comme D035, D036). Les remarques 2 (housse ouverte déplacée → sang ou éléments qui ressortent) et 4 (score de la police) restent pour plus tard.
+**Raison :** en test, la housse cognée partait et disparaissait ; la porter est plus naturel que la tirer.

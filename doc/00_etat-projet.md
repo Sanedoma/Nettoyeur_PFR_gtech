@@ -60,9 +60,9 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 
 ## Remarques du développeur à reprendre (2026-12-11, après T010)
 Notées à la validation de T010, **pas encore planifiées** (à reprendre après le Sprint 1 ou dans une tâche dédiée) :
-1. **Housse intangible comme les outils** : le joueur ne doit pas la bousculer / la pousser en marchant.
+1. *(Repris dans T011, D037)* **Housse intangible comme les outils** : le joueur ne doit pas la bousculer / la pousser en marchant.
 2. **Housse ouverte déplacée maladroitement** : du sang coule, ou certains éléments rangés en ressortent.
-3. **Porter la housse avec Grab, pas Pull** ; son poids augmente selon l'envergure des corps qu'elle contient.
+3. *(Repris dans T011, D037)* **Porter la housse avec Grab, pas Pull** ; son poids augmente selon l'envergure des corps qu'elle contient.
 4. **La police ne compte que les preuves touchées par ses rayons**, pas les preuves encore dans la scène. État actuel à clarifier : le numérateur du score final ne contient déjà que les preuves vues (D025), mais le dénominateur est le total de **toutes** les preuves du niveau (45), et l'écran de résultat liste aussi les preuves restantes ; à revoir (formule et/ou présentation) avant de trancher par une décision.
 
 ## Points en attente du développeur
