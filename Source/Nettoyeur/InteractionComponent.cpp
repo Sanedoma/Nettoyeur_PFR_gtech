@@ -558,6 +558,21 @@ void UInteractionComponent::EntrerModeLancer()
     }
 }
 
+void UInteractionComponent::DesactiverVisee()
+{
+    // Mode lancer coupé AVANT le relâchement : sinon ReleaseGrab lancerait l'objet (D019).
+    DefinirModeLancer(false);
+    RelacherObjet();
+
+    // Plus de cible : OnFocusChanged(nullptr) cache le prompt (UWidgetInteraction).
+    CurrentFocusComponent = nullptr;
+    SetCurrentFocus(nullptr);
+
+    // Plus de Tick : UpdateFocus partirait du point de vue du joueur, qui est désormais
+    // la caméra du policier (GetPlayerViewPoint suit la cible de vue).
+    SetComponentTickEnabled(false);
+}
+
 void UInteractionComponent::QuitterModeLancer()
 {
     // DefinirModeLancer ne fait rien (ni diffusion ni masquage) si le mode est déjà coupé.

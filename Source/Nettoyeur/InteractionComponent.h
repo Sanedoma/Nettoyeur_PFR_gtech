@@ -249,6 +249,14 @@ public:
     UFUNCTION(BlueprintPure, Category = "Interaction|Tenir")
     bool IsHoldingObject() const;
 
+    /**
+     * D039 : le joueur quitte la maison. Coupe le mode lancer (sans lancer), lâche l'objet
+     * tenu, vide la cible visée (le prompt se cache) et arrête la visée : la vue du joueur
+     * suit alors la caméra d'un policier, la visée ne doit pas partir de là.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Visee")
+    void DesactiverVisee();
+
 protected:
     virtual void BeginPlay() override;
     virtual void TickComponent(float DeltaTime, ELevelTick TickType,

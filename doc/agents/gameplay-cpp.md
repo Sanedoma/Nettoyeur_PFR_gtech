@@ -4,6 +4,226 @@
 
 ---
 
+## T011 — D038 champ de vision visible, D039 fuite en 3e personne — 2026-12-13
+
+**Objectif :**
+- **D038** : pendant la ronde, la zone que voit chaque policier est **dessinée au sol** (translucide), coupée par les murs et les meubles, et suit son regard (balayage compris). Rien avant ni après la ronde. Doit marcher dans un exécutable Shipping (pas de `DrawDebug`).
+- **D039** : **S'échapper** (pendant le nettoyage ou pendant la ronde) dans un niveau avec policiers : le personnage quitte la maison (caché, sans collision, sans touches, ce qu'il porte est **emporté**), la **vraie ronde** se joue, vue **en troisième personne** derrière le premier policier, jusqu'à l'écran de résultat (`Echappe`). Seules les preuves réellement touchées par les rayons comptent. Niveau sans policier : ronde simulée comme avant.
+
+**Étape du GDD :** §9 (inspection) ; décisions D031–D033, D038, D039 (et D026 / D028 pour « emporté »).
+**Branche :** `tache/T011-maison` (pas de commit : l'orchestrateur commite).
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Nettoyeur.Build.cs` — **modifié** : dépendance privée vers le module `ProceduralMeshComponent`.
+- `Nettoyeur.uproject` — **modifié** : le plugin `ProceduralMeshComponent` est déclaré `Enabled: true` (il l'était déjà par défaut ; voir §3).
+- `Source/Nettoyeur/Police/Policier.h` / `.cpp` — **modifiés** :
+  - 3 composants nouveaux : `ChampVision` (`UProceduralMeshComponent`), `BrasCamera` (`USpringArmComponent`), `CameraSuivi` (`UCameraComponent`) ;
+  - 7 `UPROPERTY` nouvelles (catégories *Policier | Champ de vision* et *Policier | Camera*) ;
+  - `SuivreAvecCamera` (nouvelle `UFUNCTION`) ; `DemarrerChampVision`, `ArreterChampVision`, `MettreAJourChampVision` (privées) ;
+  - `Regarder` ignore les preuves emportées et le joueur échappé ; `LoguerEtat` affiche l'état du champ de vision.
+- `Source/Nettoyeur/Mission/MissionSubsystem.h` / `.cpp` — **modifiés** : `Echapper`, `LancerRonde`, `SignalerArrestation`, `CalculerResultat`, `LoguerEtat` ; nouveaux `EstJoueurEchappe` (`UFUNCTION`), `EstPreuveEmportee`, `FaireQuitterMaison`, membres `bJoueurEchappe` et `PreuvesEmportees` ; texte d'aide de `Nettoyeur.Mission.Echapper`.
+- `Source/Nettoyeur/PersonnageNettoyeur.h` / `.cpp` — **modifiés** : nouvelle `UFUNCTION` `QuitterMaison()`.
+- `Source/Nettoyeur/InteractionComponent.h` / `.cpp` — **modifiés** : nouvelle `UFUNCTION` `DesactiverVisee()`.
+- **Pourquoi aussi le personnage et la visée** (hors `Police/` et `Mission/`) : cacher le réticule et la ceinture, couper les touches et le mouvement sont des affaires du personnage (il crée ces widgets) ; vider la cible visée (pour cacher le prompt) n'est possible que dans `UInteractionComponent` (`SetCurrentFocus` est privée). Une fonction publique de plus dans chacun, rien d'autre ne change.
+- **Non modifiés :** la marche, le regard (cône, rayons, arrestation), `ACheminRonde`, la zone Dehors, la housse, le bilan hors fuite, l'écran de résultat, aucun asset.
+
+### 2. Implémentation du code
+
+#### 2.1 D038 — le champ de vision au sol (`Policier.cpp`)
+**Idée.** On ne peut pas « peindre » le cône de vision tel quel : il traverserait les murs. On fait comme les jeux d'infiltration : un **éventail de rayons** horizontaux part des yeux ; chaque rayon s'arrête au premier obstacle ; on relie les bouts des rayons à la pointe de l'éventail par des **triangles** posés au sol. La forme obtenue est exactement la zone « libre » vue depuis les yeux, coupée aux murs.
+
+<a id="notion-eventail-rayons"></a>
+> **Notion nouvelle — Éventail de rayons (champ de vision coupé par les obstacles)**
+> On répartit N directions à angles égaux entre −demi-angle et +demi-angle autour du regard. Pour chaque direction, un [Line Trace](#notion-line-trace-sweep) de la portée maximale ; la distance utile est celle de l'impact (`Impact.Distance`) ou la portée s'il n'y a rien. Les N bouts + la pointe forment un polygone en éventail. Plus N est grand, plus le contour suit finement les coins (32 rayons sur 90° = un rayon tous les 2,9°). Coût : N rayons à chaque recalcul (32 × 10 par seconde = 320 rayons/s, négligeable). (Ajoutée à `doc/notions.md`.)
+
+**Le composant.** `ChampVision` est un `UProceduralMeshComponent`, un composant de rendu dont on fournit soi-même les sommets et les triangles en C++.
+
+<a id="notion-procedural-mesh"></a>
+> **Notion nouvelle — Maillage procédural (`UProceduralMeshComponent`) : sommets, triangles, ordre des sommets**
+> Un maillage, c'est une liste de **sommets** (positions `FVector`) et une liste de **triangles**, chacun donné par **trois indices** de sommets (`TArray<int32>`, 3 entrées par triangle). On peut y ajouter une **normale** par sommet (direction « dehors » de la surface, ici `FVector::UpVector`) et des **UV** (coordonnées de texture, `FVector2D`).
+> - `CreateMeshSection_LinearColor(Section, Sommets, Triangles, Normales, UV, Couleurs, Tangentes, bCollision)` crée (ou remplace) une **section** (un morceau du maillage, avec son propre matériau, `SetMaterial(Section, …)`). `bCollision = false` : pas de collision à calculer.
+> - `UpdateMeshSection_LinearColor(...)` déplace seulement les sommets d'une section existante, **même nombre de sommets**, triangles inchangés : moins coûteux, bon pour une forme recalculée souvent.
+> - **Ordre des sommets d'un triangle** : il décide quelle face est la face **avant** (seule dessinée si le matériau n'est pas *Two Sided*). Pour le moteur, le dessus d'une boîte (`UKismetProceduralMeshLibrary::GenerateBoxMesh`, source du plugin) est donné dans un ordre tel que `(B − A) × (C − A)` (produit vectoriel) pointe vers le **bas**. On a suivi le même ordre.
+> - Le plugin **ProceduralMeshComponent** fournit ce composant : il faut son module dans le `.Build.cs` (voir [module d'un plugin](#notion-module-plugin)). Il fonctionne dans un exécutable Shipping (ce n'est pas un outil de debug). (Ajoutée à `doc/notions.md`.)
+
+**Où sont les sommets ?** En **coordonnées du monde** : le composant est attaché à la capsule (pour le ranger dans l'arbre des composants de `BP_Policier`) mais en [transformation absolue](#notion-transform-absolue), à l'origine, sans rotation ni échelle (`SetUsingAbsoluteLocation/Rotation/Scale(true)` + `SetRelativeTransform(Identity)`). Un sommet calculé en coordonnées du monde se dessine donc tel quel. C'est plus simple que de tout convertir dans le repère du policier, qui tourne et avance : la zone n'est pas « emportée » par le policier entre deux recalculs, c'est le recalcul (toutes les 0,1 s) qui la déplace. Décalage maximal entre deux recalculs : 15 cm à 150 cm/s, invisible (la pointe reste sous le corps, rayon 30 cm).
+
+**`MettreAJourChampVision` pas à pas :**
+1. **Origine** : la position de `PivotRegard` (les yeux, 160 cm du sol), abaissée de `AbaissementRayonsChampVision` (0 par défaut). **Direction centrale** : le seul **lacet** de `PivotRegard` (gauche / droite, balayage des arrêts compris). L'inclinaison de 15° vers le bas est ignorée : les rayons restent horizontaux.
+2. **Hauteur de la zone** : bas de la capsule (`GetActorLocation().Z − GetScaledCapsuleHalfHeight()`, le policier est posé au sol) + `HauteurChampVisionAuSol` (2 cm, pour ne pas [scintiller avec le sol](editeur-contenu.md#notion-z-fighting)).
+3. **Rayons** : `NombreRayonsChampVision` (32) directions `FRotator(0, Lacet + Angle, 0).Vector()`, angle de −`DemiAngleVision` à +`DemiAngleVision` (`FMath::Lerp`), longueur `PorteeVision` (15 m) : **les mêmes réglages que le vrai regard** (un seul endroit à changer). Canal **Visibility**, seul le policier est ignoré — exactement comme `VoitActeur` : un mur, un meuble, un objet (même déplaçable) ou le joueur coupent la zone là où ils coupent le regard. Les murs invisibles « Pawn seulement » ne la coupent pas (ils ignorent Visibility), comme pour le regard.
+4. **Sommets** : sommet 0 = pointe (sous les yeux), sommets 1..N = bouts des rayons, tous ramenés à la hauteur de la zone. **UV** : U = position dans l'éventail (0 à gauche, 1 à droite), V = distance / portée (0 à la pointe) : le matériau peut s'estomper avec la distance s'il le veut (facultatif).
+5. **Triangles** : `(0, i+1, i)` pour i = 1..N−1 → 31 triangles (voir l'ordre des sommets ci-dessus). Normales : toutes vers le haut.
+6. **Création ou mise à jour** : si le nombre de sommets n'a pas changé depuis la fois précédente (`NombreSommetsChampVision`), `UpdateMeshSection_LinearColor` ; sinon (premier calcul, ou `NombreRayonsChampVision` changé) `CreateMeshSection_LinearColor`. Les tableaux sont des membres (`SommetsChampVision`…) vidés par `Reset` : pas d'allocation dix fois par seconde.
+
+**Quand c'est visible.**
+- `BeginPlay` : caché (`SetVisibility(false)`), et le policier lui-même est caché jusqu'à la ronde.
+- `DemarrerRonde` → `DemarrerChampVision` : si `bAfficherChampVision` et `MateriauChampVision` sont remplis, matériau posé, premier calcul, visible, puis une [minuterie](#notion-timer) qui se répète toutes les `IntervalleChampVision` (0,1 s). **Pas de Tick en plus** : 10 calculs par seconde suffisent, et le Tick de marche ne tourne pas dans tous les états. Sans matériau : un message *Display* (« aucun MateriauChampVision… »), rien n'est dessiné, la ronde marche (pas de Warning : ce n'est pas une erreur de jeu).
+- `ArreterRonde` (fin du chemin, arrestation, fin de mission, `EndPlay`) → `ArreterChampVision` : minuterie coupée, caché. Sur l'écran de résultat, la zone n'existe donc plus.
+
+**Réglages du composant** (constructeur) : profil *NoCollision*, pas d'événements de chevauchement, pas d'effet sur la navigation, **pas d'ombre** (`SetCastShadow(false)`), ne reçoit pas les decals (les taches de sang ne se projettent pas dessus).
+
+**Limite connue (voulue par la règle « rayons horizontaux depuis les yeux »)** : à 160 cm, seuls les meubles **plus hauts que les yeux** (armoire, colonne, murs) coupent la zone ; un canapé ou une table ne la coupent pas. C'est cohérent pour le joueur (sa tête, à 160 cm, serait vue au-dessus d'un canapé), mais une preuve **au sol** derrière un canapé peut être dans la zone dessinée sans être vue. Le réglage `AbaissementRayonsChampVision` (ex. 100 cm) fait couper la zone par les meubles bas : à décider en jeu par le développeur.
+
+#### 2.2 D039 — la caméra du policier (`Policier.cpp`)
+<a id="notion-spring-arm"></a>
+> **Notion nouvelle — Spring Arm (bras de caméra) et caméra en troisième personne**
+> `USpringArmComponent` est un « bras » : son bout (la *socket* `USpringArmComponent::SocketName`) se trouve à `TargetArmLength` cm **derrière** son origine, dans la direction de sa rotation. On attache une `UCameraComponent` à ce bout. Avec `bDoCollisionTest = true`, il fait glisser à chaque image une petite sphère (`ProbeSize`, canal `ProbeChannel` = *Camera*) de son origine vers la caméra : si un mur coupe le trajet, la caméra se place **devant** le mur au lieu de passer derrière (sinon on verrait l'extérieur de la maison). Le propriétaire (le policier) est ignoré. `bEnableCameraLag` / `CameraLagSpeed` et `bEnableCameraRotationLag` / `CameraRotationLagSpeed` font suivre la caméra avec un léger retard (mouvement adouci). `bUsePawnControlRotation = false` : le bras suit la rotation de l'acteur, pas celle d'une souris. (Ajoutée à `doc/notions.md`.)
+
+Réglages (modifiables dans `BP_Policier`, composant `BrasCamera`, *Détails*) :
+- attaché à la **capsule**, pas à la tête : il suit la marche et les demi-tours, pas le balayage du regard (sinon la caméra tournerait de ±60° à chaque arrêt) ;
+- origine à **+60 cm** du centre (150 cm du sol), rotation **−20°** (plonge vers le policier), longueur **320 cm** → caméra ≈ 3 m derrière et ≈ 2,6 m au-dessus du sol, sous le plafond de 3 m ;
+- collision : sphère de **12 cm**, canal *Camera* ; retard : position 8, rotation 5.
+
+<a id="notion-view-target"></a>
+> **Notion nouvelle — Cible de vue (`SetViewTarget`, `SetViewTargetWithBlend`)**
+> L'image vient du **gestionnaire de caméra** du `PlayerController` (`APlayerCameraManager`), qui filme sa **cible de vue** (*view target*) : par défaut le pion possédé. `Controleur->SetViewTargetWithBlend(Acteur, Duree, VTBlend_Cubic)` change cette cible : le gestionnaire cherche alors une **caméra active** sur cet acteur et filme par elle, avec un **fondu** de `Duree` secondes (cubique : départ et arrivée doux). Le contrôleur **garde** son pion : seule l'image change. Attention : `GetPlayerViewPoint` (utilisé par la visée) rend désormais le point de vue de la nouvelle caméra. (Ajoutée à `doc/notions.md`.)
+
+`SuivreAvecCamera(Controleur)` fait exactement cela, avec `DureeTransitionCamera` (1 s). La mission l'appelle sur le **premier** policier en route (pas de changement de policier ensuite, comme demandé).
+
+#### 2.3 D039 — S'échapper (`MissionSubsystem.cpp`)
+**Nouveau chemin :**
+```
+Echapper()  phase Nettoyage -> RaisonFin = Echappe, chrono arrete, LancerRonde()
+            phase Ronde     -> deja parti ? rien. Sinon RaisonFin = Echappe et, s'il y a
+                               des policiers en route, FaireQuitterMaison() (ils continuent)
+LancerRonde()  phase Ronde ; TOUS les policiers prets partent (avant : seulement si le joueur
+               ne s'etait pas echappe) ; s'il y en a ET que le joueur s'echappe ->
+               FaireQuitterMaison() ; s'il n'y en a aucun -> SimulerRonde() + TerminerRonde()
+               (chemin T007 inchange, joueur echappe ou non)
+```
+`SimulerRonde` ne sert donc plus que dans un niveau **sans policier prêt**. Le cas « s'échapper pendant la ronde sans aucun policier en route » ne devrait pas exister (la ronde se termine quand le dernier policier finit) ; il garde l'ancien comportement par sécurité.
+
+**`FaireQuitterMaison()`** (privée), dans l'ordre :
+1. `bJoueurEchappe = true` ; la vue passe sur le premier policier en route (`SuivreAvecCamera`), même s'il n'y a pas de personnage.
+2. **Liste de ce que le joueur porte**, *avant* de lâcher quoi que ce soit — la même règle que `EstPorteParJoueur` (D028), sous forme de liste :
+   - `Joueur->GetAttachedActors(Liste, true, true)` : les acteurs attachés au joueur **et ceux attachés à eux** (le dernier `true` = récursif) : outils de la ceinture et en main ;
+   - l'objet tenu par le Physics Handle (`GrabbedComponent->GetOwner()`, Grab ou Pull) et ce qui lui est attaché (contenu de la housse).
+3. **Preuves emportées** : les `UEvidenceComponent` de ces acteurs ([`TInlineComponentArray`](#notion-cacher-detruire)), rangés dans `PreuvesEmportees` ([pointeurs faibles](#notion-tweakobjectptr)). **Pourquoi une liste figée ?** Juste après, le personnage lâche l'objet tenu : `EstPorteParJoueur` ne le dirait plus « porté », et le bilan le compterait « restant ». La liste garde la vérité du moment du départ.
+4. **Le personnage part** : `APersonnageNettoyeur::QuitterMaison()` (§2.4). Pour un autre pion (niveau de test), le minimum : touches coupées, sans collision, caché.
+5. **Ce qu'il emporte disparaît avec lui** : pour chaque acteur de la liste, physique coupée sur la racine (`SetSimulatePhysics(false)`), collision coupée, caché — voir [cacher plutôt que détruire](#notion-cacher-detruire). Sans collision, un objet qui simule encore tomberait sous le sol jusqu'à la limite basse du monde, serait **détruit** et sortirait du bilan. Caché et sans collision, il n'est ni vu (`GetActeurVisible` rend `nullptr` pour un acteur caché sans parent visible), ni évacué par une zone Dehors (pas de chevauchement), ni rangé dans la housse.
+6. Log : `Le joueur quitte la maison : N objet(s) emporte(s), dont M preuve(s).`
+
+**Qui lit quoi :**
+- `EstJoueurEchappe()` (`UFUNCTION BlueprintPure`) : le policier ne regarde plus le joueur ; `SignalerArrestation` est ignorée (`Arrestation ignoree : le joueur s'est echappe.`), donc même `Nettoyeur.Mission.Arreter` ne peut plus l'arrêter.
+- `EstPreuveEmportee(Preuve)` : `Preuve && bJoueurEchappe && PreuvesEmportees.Contains(Preuve)` (un `TWeakObjectPtr` se compare directement à un pointeur brut). Le policier saute ces preuves (en plus de `EstPorteParJoueur`, toujours vrai pour les outils attachés).
+- **Bilan** (`CalculerResultat`) : une preuve est « Emportée » si le joueur s'est échappé, qu'elle est Active, ni évacuée ni vue, et `EstPorteParJoueur(...) || EstPreuveEmportee(...)`. L'ordre exclusif Vue > Évacuée > Emportée > Restante (D028) ne change pas. Vues = seulement ce que les rayons ont touché ; Restantes = le reste laissé dans la maison (couteau caché, empreinte UV…). Le **verdict D034** reste juste : raison `Echappe`, pas `Arrete`, donc il dépend du score.
+- `LoguerEtat` (commande `Nettoyeur.Mission.Etat`) ajoute la ligne `Joueur echappe (D039) : oui | Preuves emportees en partant = M`.
+
+**Remise à zéro** : `Initialize` remet `bJoueurEchappe` et `PreuvesEmportees` à zéro (un nouveau monde = un nouveau sous-système, comme le reste).
+
+#### 2.4 Le personnage quitte la maison (`PersonnageNettoyeur.cpp`, `InteractionComponent.cpp`)
+`UInteractionComponent::DesactiverVisee()` :
+1. coupe le mode lancer **puis** relâche l'objet (dans cet ordre, sinon `ReleaseGrab` le **lancerait**, D019) ;
+2. vide la cible visée (`SetCurrentFocus(nullptr)` → `OnFocusChanged(nullptr)` → le prompt « E : S'échapper » disparaît) ;
+3. coupe le Tick du composant : sinon `UpdateFocus` viserait depuis `GetPlayerViewPoint`… qui est maintenant la caméra du policier, et des prompts apparaîtraient selon ce que filme le policier.
+
+`APersonnageNettoyeur::QuitterMaison()` :
+1. `InteractionComponent->DesactiverVisee()` ;
+2. `GetCharacterMovement()->StopMovementImmediately()` puis `DisableMovement()` ;
+3. `DisableInput(Controleur)` ;
+4. `SetActorEnableCollision(false)`, `SetActorHiddenInGame(true)` ;
+5. réticule et ceinture `Collapsed` (vue en troisième personne). Le HUD de mission reste : en phase Ronde il affiche déjà « La police inspecte… » (`UWidgetHudMission::Rafraichir`, T010).
+
+<a id="notion-retirer-joueur"></a>
+> **Notion nouvelle — Retirer le joueur de la partie sans le détruire (`DisableMovement`, `DisableInput`, Kill Z)**
+> - `UCharacterMovementComponent::DisableMovement()` met le mouvement en mode *None* : ni marche, ni **chute**. Indispensable si on coupe aussi la collision : sinon la gravité fait tomber le personnage à travers le sol jusqu'au **Kill Z** (altitude minimale du monde, *World Settings*), où le moteur **détruit** l'acteur — et avec lui les widgets qu'il a créés.
+> - `APawn::DisableInput(Controleur)` : le pion ne reçoit plus les touches (son composant d'entrée n'est plus consulté par le contrôleur). Les liaisons C++ et celles du graphe Blueprint sont coupées ensemble. Le contrôleur, lui, continue (l'écran de résultat passe ensuite en mode « UI seulement », [voir](#notion-pause-modes-entree)).
+> - Le personnage reste possédé et en mémoire : le bilan, le HUD et l'écran de résultat continuent de fonctionner. (Ajoutée à `doc/notions.md`.)
+
+**Ce qui marche comme avant à la fin :** `Terminer` → `OnMissionTerminee` → `GererFinMission` (rien n'est tenu : le relâchement ne fait rien), écran de résultat, pause, curseur, entrées « UI seulement ». La vue reste sur le policier derrière l'écran de résultat. « Retour au menu » recharge un niveau : tout repart de zéro.
+
+#### 2.5 Le regard du policier (`Policier.cpp`, `Regarder`)
+- Preuves : on saute aussi `Mission->EstPreuveEmportee(Preuve)`.
+- Joueur : `if (!Joueur || Mission->EstJoueurEchappe())` → `HeureDebutJoueurVu = −1`, on ne regarde pas. **Indispensable** : le personnage caché est toujours à sa place, sans collision ; un rayon vers lui ne toucherait rien, et `VoitActeur` considère « rien touché » comme une vue libre.
+- `LoguerEtat` (`Nettoyeur.Ronde.Etat`) : `… | Champ de vision = affiche / cache`.
+
+### 3. Configuration
+- `Source/Nettoyeur/Nettoyeur.Build.cs` : `PrivateDependencyModuleNames` + `"ProceduralMeshComponent"` (avant : absent). Privée : seul `Policier.cpp` inclut `ProceduralMeshComponent.h` ; `Policier.h` n'a qu'une [déclaration anticipée](#notion-declaration-anticipee).
+- `Nettoyeur.uproject`, section `Plugins` : ajout de `{ "Name": "ProceduralMeshComponent", "Enabled": true }` (avant : absent ; le plugin est `EnabledByDefault` dans le moteur, il était donc déjà actif). Pourquoi l'écrire : le code en dépend maintenant ; la ligne empêche qu'on le désactive par erreur dans *Edit → Plugins* et documente la dépendance.
+
+<a id="notion-module-plugin"></a>
+> **Notion nouvelle — Utiliser le module d'un plugin du moteur**
+> Certaines classes ne sont pas dans les modules de base (Engine…) mais dans un **plugin** (ici `Engine/Plugins/Runtime/ProceduralMeshComponent`). Il faut : (1) que le plugin soit **actif** (fenêtre *Edit → Plugins*, ou section `Plugins` du `.uproject`) ; (2) ajouter **son module** aux dépendances du `.Build.cs` ([module et Build.cs](#notion-modules-build-cs)), sinon l'`#include` est introuvable ou l'édition de liens échoue. Un plugin *Runtime* est embarqué dans l'exécutable du jeu. (Ajoutée à `doc/notions.md`.)
+
+Nouveaux réglages de `APolicier` (tous visibles dans `BP_Policier` → *Class Defaults* ou sur l'instance) :
+
+| Catégorie | Propriété | Défaut | Bornes | Rôle |
+|---|---|---|---|---|
+| Policier \| Champ de vision | `MateriauChampVision` | vide | — | matériau de la zone (à remplir : `M_ChampVision`) |
+| | `bAfficherChampVision` | vrai | — | faux = jamais dessinée |
+| | `NombreRayonsChampVision` | 32 | 3–128 | finesse du contour |
+| | `IntervalleChampVision` | 0,1 s | 0,02–1 | fréquence du recalcul |
+| | `HauteurChampVisionAuSol` | 2 cm | 0,5–20 | hauteur au-dessus du sol |
+| | `AbaissementRayonsChampVision` | 0 cm | 0–150 | rayons plus bas que les yeux (meubles bas) |
+| Policier \| Camera | `DureeTransitionCamera` | 1 s | 0–5 | fondu vers la caméra du policier |
+
+### 4. Étapes dans l'éditeur — procédure pour `editeur-contenu`
+Le code est compilé éditeur fermé ; à la réouverture, les nouveaux composants apparaissent seuls dans `BP_Policier`.
+
+**4.1 Créer le matériau `M_ChampVision`**
+1. **Content Browser** → dossier de `BP_Policier` (ex. `Content/Nettoyeur/Police/`) → clic droit dans le vide → **Material** → nommer `M_ChampVision` → double-clic.
+2. Clic sur le nœud résultat (*M_ChampVision*) → panneau **Détails** :
+   - **Blend Mode** = **Translucent** ;
+   - **Shading Model** = **Unlit** ;
+   - **Two Sided** = coché (la zone reste visible quel que soit l'ordre des triangles) ;
+   - catégorie *Translucency* : décocher **Apply Fogging** si le brouillard la ternit (facultatif).
+   - Voir la notion [matériau translucide non éclairé](editeur-contenu.md#notion-translucent-unlit-usage). Si la zone s'affiche avec le matériau gris par défaut en jeu, lire le log : un drapeau *Usage* manquant y est nommé.
+3. Graphe : touche **3** + clic → *Constant3Vector* couleur **jaune-orangé** (R 1, G 0,6, B 0,1) → relier à **Emissive Color**. Touche **1** + clic → *Constant* **0,25** → relier à **Opacity**.
+4. Facultatif (zone qui s'estompe au loin) : *TexCoord* (UV0) → *Component Mask* (G seulement) → *OneMinus* → *Multiply* par 0,35 → **Opacity** (V = 0 à la pointe, 1 à la portée maximale).
+5. **Apply** puis **Save**.
+
+**4.2 Régler `BP_Policier`**
+1. Ouvrir `BP_Policier` → **Class Defaults** → catégorie **Policier | Champ de vision** → **Materiau Champ Vision** = `M_ChampVision`. Les autres valeurs : défauts.
+2. Panneau **Composants** : `BrasCamera` (enfant de `Capsule`) et `CameraSuivi` (au bout du bras) existent déjà (hérités du C++). Pour régler la caméra : sélectionner `BrasCamera` → **Détails** → *Camera* : **Target Arm Length** (320) ; *Transform* : **Location Z** (60), **Rotation Y** (−20) ; *Camera Collision* : **Do Collision Test** coché, **Probe Size** 12, **Probe Channel** *Camera* ; *Lag* : **Enable Camera Lag** (vitesse 8), **Enable Camera Rotation Lag** (vitesse 5). Ne changer que si le développeur le demande après essai.
+3. Vérifier l'instance `Policier_1` posée dans `L_Maison` : ses *Détails* ne doivent pas surcharger `MateriauChampVision` (pas de flèche jaune « réinitialiser »).
+4. **Compile**, **Save**.
+
+### 5. Compilation et tests
+- **Compilation** : éditeur fermé (`Get-Process UnrealEditor` : aucun), `Build.bat NettoyeurEditor Win64 Development` → **Succeeded**, 0 erreur, 0 avertissement (UHT en `-WarningsAsErrors`). Après la correction de l'ordre des triangles et la réorganisation de `FaireQuitterMaison` : recompilé → **Succeeded**, 0 avertissement.
+- **Compilation Shipping** (vérification « marche dans un exécutable ») : `Build.bat Nettoyeur Win64 Shipping` → **Succeeded** en 86 s, 0 avertissement. Les commandes console restent dans `#if !UE_BUILD_SHIPPING` ; le champ de vision n'en dépend pas.
+- **Tests en jeu** : **non faits par moi** (tâche de la QA, et le matériau n'existe pas encore). Procédure ci-dessous.
+
+#### Procédure de test QA (valeurs attendues)
+Préalable : §4 fait (matériau assigné). Éditeur au premier plan. Les scores ci-dessous sont ceux de la maison **actuelle** (16 × 11 m, total 53) ; si `editeur-contenu` a déjà agrandi la maison (D040), reprendre ses valeurs d'équilibrage — les **relations** restent vraies.
+
+| # | Procédure | Attendu |
+|---|---|---|
+| V1 | `L_Maison`, Play, pendant le nettoyage | aucune zone au sol ; `Nettoyeur.Ronde.Etat` → `Etat = Cache … Champ de vision = cache` |
+| V2 | `Nettoyeur.Mission.FinChrono`, regarder le policier | une zone jaune translucide au sol, en éventail de 90°, devant lui ; coupée net par les murs et l'armoire / la colonne ; elle suit ses demi-tours et **balaie ±60° aux arrêts** ; `Ronde.Etat` → `Champ de vision = affiche` |
+| V3 | Pendant la ronde, `Nettoyeur.Ronde.Debug 1` | le cône jaune du debug et la zone au sol pointent dans la même direction (la zone est horizontale, le cône penche de 15°) |
+| V4 | Fin de la ronde (ou arrestation) | zone disparue sur l'écran de résultat ; `Ronde.Etat` → `Champ de vision = cache` |
+| V5 | Sans matériau (vider le champ dans BP_Policier, ne pas sauver) | aucune zone, log `aucun MateriauChampVision…` (Display), ronde normale, aucun crash |
+| E1 | Partie neuve, ne rien faire, **bouton S'échapper** (E) | fondu (1 s) vers une vue **derrière et au-dessus** du policier ; plus de réticule, de ceinture ni de prompt ; HUD « La police inspecte… » ; la zone au sol est visible ; logs `Le joueur s'echappe…`, `Ronde de police : 1 policier(s) en route.`, `Camera : la vue suit le policier Policier_1…`, `Le personnage … quitte la maison…`, `Le joueur quitte la maison : 0 objet(s) emporte(s), dont 0 preuve(s).` |
+| E2 | Laisser la ronde finir (≈ 75–81 s) | jamais `voit le joueur` ; près des murs, la caméra se rapproche au lieu de traverser ; résultat **`ECHEC | Raison = Echappe | 75.5 % | Vues = 11 | Restantes = 2 | Emportees = 0`** (couteau caché et empreinte non vus ; avant D039 : 12 vues, 86,8 %) ; verdict « trop de preuves vues », pas « la police t'a vu » ; curseur visible ; **Retour au menu** fonctionne |
+| E3 | Partie neuve, prendre la **lampe** (Grab), aller au bouton, S'échapper | la lampe disparaît avec le joueur ; log `… 1 objet(s) emporte(s), dont 1 preuve(s)` ; fin : `Vues = 10 | Emportees = 1`, score 37 / 53 = **69,8 %** |
+| E4 | Partie neuve, ramasser 2 outils (F) puis S'échapper | les outils ne restent pas dans la maison ; log `2 objet(s) emporte(s)` |
+| E5 | Partie neuve, FinChrono, se cacher (cachette 1), après ~20 s `Nettoyeur.Mission.Echapper` | la vue passe sur le policier, qui continue son chemin là où il était ; ce qu'il avait déjà vu reste vu ; fin `Raison = Echappe` |
+| E6 | Après E1 ou E5 : `Nettoyeur.Mission.Echapper` puis `Nettoyeur.Mission.Arreter` | `S'echapper : le joueur est deja parti.` puis `Arrestation ignoree : le joueur s'est echappe.` ; la ronde continue |
+| E7 | `Nettoyeur.Mission.Etat` pendant la ronde après la fuite | ligne `Joueur echappe (D039) : oui | Preuves emportees en partant = …` |
+| E8 | Niveau **sans policier prêt** : partie neuve, `DestroyAll Policier` (avant la ronde), puis S'échapper | ronde **simulée** immédiate comme avant D039 (`Ronde simulee : N preuve(s) vue(s)`), pas de changement de caméra, résultat tout de suite |
+| E9 | Non-régression : FinChrono sans fuite, joueur au milieu de la chambre ; puis cachettes 1 et 2 | arrestation comme avant (`Raison = Arrete`) ; en cachette : jamais vu |
+| E10 | Log | aucun Warning ni Error de `LogPolice` / `LogMission` |
+
+### 6. Git
+- Aucun commit (consigne : l'orchestrateur commite). Fichiers à committer : ceux du §1, cette entrée et `doc/notions.md`. Message proposé : `T011: dessiner le champ de vision des policiers et montrer la ronde en 3e personne quand on s'echappe (D038, D039)`.
+
+### 7. Résultat et points ouverts
+- **Compilé** (Editor Development et Game Shipping), **non testé en jeu**.
+- **À faire par `editeur-contenu`** : `M_ChampVision` + assignation dans `BP_Policier` (§4).
+- **Pièges / gestes clés (pour le Fil pédagogique)** :
+  - un joueur sans collision **tombe** et se fait détruire par le Kill Z si on ne coupe pas son mouvement ;
+  - la visée part de `GetPlayerViewPoint`, qui suit la **cible de vue** : changer de caméra sans couper la visée ferait apparaître des prompts « vus » par le policier ;
+  - « rien touché » = « vu » dans le test de ligne de vue : un joueur caché sans collision serait vu partout s'il n'était pas exclu explicitement ;
+  - l'ordre des sommets d'un triangle décide de la face visible (vérifié dans la source du moteur, et matériau *Two Sided* par sécurité).
+- **Questions pour l'orchestrateur / le développeur** :
+  1. Rayons à hauteur des yeux : les meubles bas ne coupent pas la zone (§2.1, limite). Garder 0, ou régler `AbaissementRayonsChampVision` (≈ 100 cm) ?
+  2. Ceinture cachée en vue 3e personne en plus du réticule (la fiche ne demandait que le réticule) : à confirmer.
+  3. Un outil propre emporté (pas une preuve) disparaît de la maison sans rien compter : cohérent avec D026, à confirmer.
+  4. Plusieurs policiers : la caméra suit le premier ; s'il finit avant les autres, elle reste sur lui à l'arrêt.
+
+---
+
 ## T011 — D037 housse portée, intangible, poids selon le contenu — 2026-12-13
 
 **Objectif :** appliquer D037, qui reprend les remarques 1 et 3 du développeur (`doc/00_etat-projet.md`) :

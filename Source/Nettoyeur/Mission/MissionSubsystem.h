@@ -8,6 +8,7 @@
 
 class AActor;
 class APolicier;
+class UEvidenceComponent;
 class UMissionDataAsset;
 
 /** Categorie de log de la mission (filtre « LogMission » dans l'Output Log). */
@@ -34,7 +35,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnChronoMissionChange, float, Temps
  *     -> phase Ronde -> LancerRonde()
  *          T010 : policiers dans le niveau -> ils marchent ; le dernier qui finit son
  *                 chemin appelle SignalerFinChemin -> TerminerRonde()
- *          sans policier, ou joueur deja echappe : SimulerRonde() + TerminerRonde() (T007)
+ *          D039 : joueur echappe + policiers -> le joueur quitte la maison
+ *                 (FaireQuitterMaison), la vraie ronde se joue, vue en 3e personne
+ *          sans policier : SimulerRonde() + TerminerRonde() (T007)
  *     -> phase Resultat + OnMissionTerminee
  *   SignalerArrestation() (un policier voit le joueur) -> phase Resultat directement (echec).
  */
@@ -99,12 +102,26 @@ public:
 	void TerminerNettoyage();
 
 	/**
-	 * Bouton « S'echapper » : pendant le Nettoyage, coupe le chrono et passe par
-	 * la ronde SANS le joueur (raison Echappe). Pendant la Ronde : la ronde est
-	 * terminee sans le joueur. Sans effet en phase Aucune ou Resultat.
+	 * Bouton « S'echapper » (raison Echappe). D039 : s'il y a des policiers, le joueur
+	 * quitte la maison (cache, sans collision, sans entrees, ce qu'il porte est emporte)
+	 * et la vraie ronde se joue jusqu'au bout, vue en troisieme personne derriere le
+	 * premier policier. Pendant le Nettoyage : coupe le chrono et lance la ronde. Pendant
+	 * la Ronde : les policiers continuent. Sans policier : ronde simulee (T007).
+	 * Sans effet en phase Aucune ou Resultat, ou si le joueur est deja parti.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Mission")
 	void Echapper();
+
+	/** D039 : vrai quand le joueur s'est echappe pendant une vraie ronde (il n'est plus dans la maison). */
+	UFUNCTION(BlueprintPure, Category = "Mission")
+	bool EstJoueurEchappe() const { return bJoueurEchappe; }
+
+	/**
+	 * D039 : vrai si Preuve faisait partie de ce que le joueur portait quand il a quitte
+	 * la maison (liste figee a ce moment). La police l'ignore, le bilan la compte
+	 * « emportee ». Faux si Preuve est nulle ou si le joueur n'est pas parti.
+	 */
+	bool EstPreuveEmportee(const UEvidenceComponent* Preuve) const;
 
 	/**
 	 * Fin de la ronde de police : calcule le bilan et passe en Resultat.
@@ -127,7 +144,7 @@ public:
 	/**
 	 * Le joueur est vu par la police : fin immediate, ECHEC quel que soit le score
 	 * (raison Arrete). T010 l'appellera ; en T007, commande Nettoyeur.Mission.Arreter.
-	 * Sans effet en phase Aucune ou Resultat.
+	 * Sans effet en phase Aucune ou Resultat, ni si le joueur s'est echappe (D039).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Mission")
 	void SignalerArrestation();
@@ -208,6 +225,23 @@ private:
 	 */
 	TArray<TWeakObjectPtr<APolicier>> PoliciersEnRonde;
 
+	/** D039 : le joueur a quitte la maison pendant une vraie ronde (voir FaireQuitterMaison). */
+	bool bJoueurEchappe = false;
+
+	/**
+	 * D039 : preuves que le joueur portait quand il a quitte la maison, figees a ce
+	 * moment-la (l'objet tenu est lache juste apres : EstPorteParJoueur ne le dirait plus).
+	 */
+	TArray<TWeakObjectPtr<const UEvidenceComponent>> PreuvesEmportees;
+
+	/**
+	 * D039 : le joueur quitte la maison. Retient ce qu'il porte (PreuvesEmportees), fait
+	 * disparaitre son personnage (APersonnageNettoyeur::QuitterMaison) et ce qu'il porte
+	 * (cache, sans collision ni physique : ni vu, ni evacue), puis la vue passe sur la
+	 * camera du premier policier en route. A appeler pendant une vraie ronde seulement.
+	 */
+	void FaireQuitterMaison();
+
 	/** T010 : immobilise tous les policiers partis (fin de mission, quelle qu'en soit la raison). */
 	void ArreterPoliciers();
 
@@ -225,9 +259,9 @@ private:
 
 	/**
 	 * Passe en phase Ronde puis joue la ronde. T010 : les policiers du niveau
-	 * (APolicier) partent ; ils termineront la ronde par SignalerFinChemin. Sans
-	 * policier pret, ou si le joueur s'est deja echappe : ronde simulee et immediate
-	 * (SimulerRonde puis TerminerRonde), comme en T007.
+	 * (APolicier) partent ; ils termineront la ronde par SignalerFinChemin. D039 : si
+	 * le joueur s'est echappe, il quitte la maison et la vue suit un policier. Sans
+	 * policier pret : ronde simulee et immediate (SimulerRonde puis TerminerRonde), comme en T007.
 	 */
 	void LancerRonde();
 
@@ -235,9 +269,8 @@ private:
 	 * Ronde simulee (D025) : toute preuve que la police PEUT voir
 	 * (UEvidenceComponent::PeutEtreVueParPolice : Active, visibilite Directe, pas
 	 * evacuee) est marquee vue. Sert aussi quand le joueur s'echappe : la ronde se
-	 * joue sans lui, et sans ce qu'il porte (EstPorteParJoueur, D026). T010 : s'il
-	 * s'echappe pendant la vraie ronde, elle simule le reste (ce que les policiers
-	 * n'ont pas encore vu).
+	 * joue sans lui, et sans ce qu'il porte (EstPorteParJoueur, D026). D039 : ne sert
+	 * plus que dans un niveau SANS policier pret.
 	 */
 	void SimulerRonde();
 

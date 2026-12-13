@@ -233,5 +233,12 @@ Critères ajoutés :
 - [ ] S'échapper (pendant le nettoyage ou pendant la ronde) → caméra en 3e personne derrière le policier jusqu'à la fin du chemin → résultat `Echappe` ; seules les preuves touchées par les rayons sont vues (le couteau caché ne l'est pas) ; ce que le joueur portait est emporté.
 - [ ] Maison agrandie (~20 × 14 m, portes 120 cm), tous les critères de niveau ci-dessus revérifiés (sorties, zones, ronde 60–90 s, cachettes, > 60 % sans rien faire, < 25 % en scénario de réussite).
 
+## Réalisation gameplay-cpp — D038, D039 (2026-12-13)
+**Statut de cette partie :** code compilé (Editor Development et Game Shipping, 0 erreur, 0 avertissement), **non testé en jeu** ; prêt pour QA **après** le geste éditeur ci-dessous. Détail : `doc/agents/gameplay-cpp.md`, entrée « T011 — D038 champ de vision visible, D039 fuite en 3e personne ».
+- **D038** : `APolicier` a un composant `ChampVision` (maillage procédural) : éventail de 32 rayons Visibility depuis les yeux, mêmes demi-angle et portée que le regard, recalculé toutes les 0,1 s pendant la ronde, posé 2 cm au-dessus du sol, caché hors ronde. Réglages *Policier | Champ de vision*. Plugin `ProceduralMeshComponent` (Build.cs + `.uproject`).
+- **D039** : S'échapper avec des policiers → le joueur quitte la maison (caché, sans collision ni touches ; ce qu'il porte est emporté et caché), la vraie ronde se joue, vue par `BrasCamera` + `CameraSuivi` du premier policier (`SetViewTargetWithBlend`, 1 s) ; réticule, ceinture et prompt cachés ; plus de vue ni d'arrestation du joueur ; bilan : seules les preuves touchées par les rayons sont vues. Sans policier : ronde simulée comme avant.
+- **Geste éditeur (`editeur-contenu`)** : créer `M_ChampVision` (Translucent, Unlit, Two Sided, Emissive jaune-orangé, Opacity 0,25) et le mettre dans `BP_Policier` → *Materiau Champ Vision* (procédure : journal gameplay-cpp §4).
+- **QA doit vérifier** : tests V1–V5 et E1–E10 du journal gameplay-cpp §5 (zone au sol pendant la ronde seulement, coupée par les murs, suit le balayage ; fuite pendant le nettoyage et pendant la ronde ; caméra derrière le policier sans traverser les murs ; `Echappe` avec couteau caché non vu ; emportés ; pas d'arrestation après la fuite ; ronde simulée sans policier ; non-régression ronde / arrestation / cachettes ; log propre).
+
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

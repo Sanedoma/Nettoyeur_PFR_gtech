@@ -112,6 +112,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Outils")
 	void UtiliserMolette(float ValeurMolette);
 
+	/**
+	 * D039 : le joueur s'échappe pendant une vraie ronde et quitte la maison. Lâche l'objet
+	 * tenu et coupe la visée (UInteractionComponent::DesactiverVisee), s'immobilise (plus de
+	 * gravité), coupe ses touches, ses collisions, se cache, et cache le réticule et la
+	 * ceinture (la vue passe en troisième personne derrière un policier). Le HUD de mission
+	 * reste (« La police inspecte… »). Appelée par UMissionSubsystem ; ce que le joueur
+	 * portait est caché par la mission elle-même.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Mission")
+	void QuitterMaison();
+
 protected:
 	/** Refuse le saut tant qu'un objet est tenu. */
 	virtual bool CanJumpInternal_Implementation() const override;
