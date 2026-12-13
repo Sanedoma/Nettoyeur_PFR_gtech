@@ -168,5 +168,59 @@ Ouvrir `L_Maison` (ou partir du menu). Éditeur **au premier plan** pour les mes
 | Q13 | Log `Saved/Logs/Nettoyeur.log` | aucun Warning ni Error de `LogMission`, `LogPolice`, `LogPreuves`, `LogCorps`, `LogOutils` |
 | Q14 | Non-régression | `Lvl_FirstPerson` et `L_Maison01` non modifiés (`git status`) ; nettoyage (éponge sur une tache, chiffon sur l'empreinte), Grab, Pull, lancer visé, housse, ronde OK dans `L_Maison` |
 
+## Tests du développeur (validation)
+La revérification QA n° 2 (R5 + molette, D036) a été interrompue avant de rendre un résultat. Ces tests la remplacent et valent validation.
+
+### Plan de `L_Maison` (vu de dessus, nord en haut)
+```
+ x:  0            300                 900   1050                1600
+y=0  +----[F1]-----------------------+------[F2]--------------------+
+     |#|canapé|      lampe↓          |   plan de travail             |
+     |K|      |                      |   chaise↓     bras            |
+     |#|      |   CORPS (démembré)   P3              table+empreinte P2 → DEHORS (porte arrière)
+     |#|      |  table basse   ~~~~ traînée ~~~~>                    |
+     |bout    |   SALON              |   CUISINE                     |
+y=500+--[P1]--+--------[P4]----------+-----[P5]----------------------+
+     |        P6              COULOIR                                |
+y=700|        +----[P7]------------------+--------[P8]---------------+
+     | ENTRÉE |  armoire     jambe        |  colonne                  |
+     | outils |  [C1]                     |  [C2]       bras          |
+PE ← | housse |       CHAMBRE    lit      |   SdB    lavabo baignoire |
+     | tableau|                           |                           |
+     | bouton |                           |                           |
+y=1100+-------+-------[F3]----------------+----------[F4]-------------+
+ K = couteau caché (fente de 60 cm entre le mur ouest et le canapé, accès par le nord)
+ bout = meuble « bout de canapé » qui cache le couteau à la police
+ [C1] cachette derrière l'armoire (≈ 400 ; 1010)   [C2] cachette derrière la colonne (≈ 1500 ; 800)
+ PE = porte d'entrée (le policier part de là)   P2 = porte arrière   F1–F4 = fenêtres (à 90 cm du sol)
+ Chaque ouverture extérieure (PE, P2, F1–F4) a une zone DEHORS juste derrière ; le joueur ne peut pas sortir.
+```
+Preuves : 13, total des gravités 53 → corps 12, 3 morceaux × 4, couteau 6, 5 taches × 2, empreinte 7 (UV, invisible pour la police), lampe 3, chaise 3.
+
+### Tests (éditeur au premier plan, en jouant depuis le menu)
+| # | Ce que tu fais | Ce que tu dois voir |
+|---|---|---|
+| 1 | Ouvre `L_MenuPrincipal`, Play, clique **Jouer** | la maison se charge ; HUD, chrono 08:00, réticule ; tableau lisible dans l'entrée |
+| 2 | Fais le tour des 6 pièces à pied | tout est éclairé et lisible, ciel par les fenêtres, aucun trou, rien qui flotte |
+| 3 | Essaie de sortir par la porte d'entrée, la porte arrière et chaque fenêtre (saute, monte sur le plan de travail et la baignoire) | tu ne sors jamais |
+| 4 | **Molette sans objet** | change d'outil comme avant |
+| 5 | Vise la housse, maintiens **R** et tourne sur toi | elle reste au sol et tourne avec toi |
+| 6 | Toujours en tenant R, molette cran par cran (haut puis bas) | elle tourne de 15° par cran (haut = vers la droite), sans sauter, même après plusieurs tours |
+| 7 | Aligne la housse sur la porte P1 et tire-la jusqu'au salon | elle passe la porte |
+| 8 | Housse au salon : **E** pour l'ouvrir, tire le corps (R) dedans, ramène les 3 morceaux (bras cuisine, jambe chambre, bras salle de bain) et lâche-les dedans, **E** pour fermer | tout disparaît dans la housse |
+| 9 | Tire la housse fermée par P3 (cuisine) puis dehors par la porte arrière P2 | message « housse évacuée », 4 preuves |
+| 10 | Variante : essaie de sortir la housse vide ou ouverte | refusée avec un message |
+| 11 | **Grab** (clic droit maintenu) sur la lampe, molette | elle tourne de 15° par cran sans s'incliner ; elle ne tourne pas quand tu tournes la tête |
+| 12 | Toujours la lampe en main, clic gauche (mode lancer), molette | la **puissance** change (arc), l'objet ne tourne pas ; lance-la par la fenêtre F1 → évacuée |
+| 13 | Chaise par la fenêtre F2 de la cuisine | évacuée |
+| 14 | Couteau : passe par le nord du canapé, vise vers le bas dans la fente, attrape-le (clic droit), lance-le par une fenêtre | tu peux le viser et l'attraper ; évacué |
+| 15 | Tire le corps (R) près de la table basse et du canapé | il peut monter sur la table basse (marche ≤ 50 cm), il ne doit **pas** passer à travers le canapé |
+| 16 | Nettoie une tache avec l'éponge (E) | la tache s'efface comme avant |
+| 17 | Va en cachette 1 (derrière l'armoire de la chambre), console `Nettoyeur.Mission.FinChrono` | le policier fait sa ronde (≈ 75–80 s) sans se bloquer et ne te voit pas ; résultat : si tu as tout fait jusqu'ici → **RÉUSSIE** (≈ 18,9 %, moins si tu as nettoyé des taches) |
+| 18 | Nouvelle partie, ne fais rien, cache-toi en cachette 2 (derrière la colonne de la salle de bain), FinChrono | jamais vu ; **ÉCHOUÉE**, 75,5 %, « Toi, elle ne t'a pas vu » |
+| 19 | Nouvelle partie, reste au milieu de la chambre, FinChrono | arrêté quand le policier arrive à la chambre |
+| 20 | Nouvelle partie, bouton **S'échapper**, puis **Retour au menu** | résultat « Échappé » (86,8 %, limite connue), retour au menu |
+| 21 | `Lvl_FirstPerson` : tire `BP_ObjetPull_Test` (R) au sol, contre une caisse, au bord du vide | glisse au sol, passe la caisse, lâché au bord du vide ; il bute contre les plateformes hautes (voulu, D035) |
+
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
