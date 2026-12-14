@@ -1,6 +1,6 @@
 # T012 — Exécutable du sprint 1
 
-**Statut :** Validé QA — en attente du développeur (2026-12-14) — clics Jouer / Retour au menu / Quitter et partie à la main en Shipping à faire par le développeur ([rapport QA](../agents/qa.md))
+**Statut :** ✅ Validé par le développeur (2026-12-14), après QA (validé du premier coup). Reste : merges dans `master` (D011), tag `sprint-01` et release GitHub (D041).
 **Agents :** `editeur-contenu` (réglages de packaging, build), puis `qa` (test de l'exécutable) ; `gameplay-cpp` seulement si le build Shipping révèle un problème de code (à signaler à l'orchestrateur)
 **Branche :** `tache/T012-executable`, depuis `tache/T011-maison` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -101,4 +101,9 @@ Détail complet (réglages avec leur chemin dans *Project Settings*, commande, o
 **Échec du test** si : crash ou fenêtre d'erreur, matériau gris/damier, texte manquant ou carré à la place d'un accent, champ de vision invisible, score ou résultat différent de l'éditeur, Jouer/Retour/Quitter sans effet. Noter alors la version (Shipping/Development), le numéro du test, et joindre le journal de la Development.
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** un vrai jeu qu'on lance en double-cliquant sur `Nettoyeur.exe`, sans ouvrir Unreal : le menu, la maison, la police, l'écran de fin, et Quitter.
+- **L'idée en mots simples :** dans l'éditeur, le jeu est comme une recette en train d'être cuisinée, avec tous les ustensiles sur la table. Faire l'exécutable, c'est « mettre en boîte » : on cuit seulement les plats utiles (le menu et la maison), on les range dans de grosses boîtes (les fichiers `.pak`), et on ajoute le programme qui sait les ouvrir. La version **Development** garde une petite porte pour le cuisinier (la console) ; la version **Shipping** est celle qu'on donne aux joueurs, sans porte.
+- **Ce qu'on apprend :** la liste des cartes à inclure et la carte de démarrage ; le *cook* (convertir les assets pour Windows) ; le packaging en ligne de commande (`RunUAT BuildCookRun`) et son équivalent dans le menu *Platforms → Windows → Package Project* ; Development contre Shipping ; lire le journal d'un exécutable et lui passer des commandes au lancement (`-ExecCmds`) ; ne jamais versionner un exécutable (`.gitignore`). Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) régler les cartes à inclure et la configuration ; 2) ignorer `Builds/` dans Git ; 3) construire la Development et la tester avec la console ; 4) construire la Shipping ; 5) jouer une partie complète à la souris (réussite, échec, fuite), revenir au menu, quitter. Détail : journal `editeur-contenu.md`, entrée T012.
+- **Pièges rencontrés :** le disque presque plein (un build prend 0,7 à 1 Go, sans compter les copies intermédiaires) → construire directement dans le dossier final ; la Shipping n'écrit pas de journal et ignore la carte passée en argument → tester d'abord en Development ; un build lancé depuis l'éditeur suit la configuration réglée dans les Project Settings.
+- **Pour aller plus loin :** donne une icône au jeu (*Project Settings → Platforms → Windows → Game Icon*) et refais la Shipping ; ou mesure combien pèse le jeu si on ajoute `Lvl_FirstPerson` aux cartes incluses.
