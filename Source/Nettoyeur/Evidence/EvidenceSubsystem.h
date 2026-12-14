@@ -48,6 +48,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Preuves")
 	float GetScoreDetection() const { return ScoreDetection; }
 
+	/**
+	 * T007 (D025) : score final de la mission en %, 0..100 :
+	 * 100 x Somme(gravite x intensite AU MOMENT OU LA POLICE L'A VUE, preuves vues)
+	 *     / le meme total que le score de detection (gravites + gravite retiree, D014).
+	 * Calcule a la demande (lu une fois, a la fin de la mission). 0 sans preuve.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuves")
+	float GetScoreVuParPolice() const;
+
+	/** Denominateur des deux scores : gravites des preuves enregistrees (sauf Invalides) + gravite retiree. */
+	UFUNCTION(BlueprintPure, Category = "Preuves")
+	float GetTotalMaximal() const;
+
 	/** Preuves enregistrees encore valides, dans l'ordre d'enregistrement. */
 	UFUNCTION(BlueprintCallable, Category = "Preuves")
 	TArray<UEvidenceComponent*> GetPreuves() const;

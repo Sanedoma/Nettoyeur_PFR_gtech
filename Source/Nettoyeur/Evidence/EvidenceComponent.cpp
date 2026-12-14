@@ -189,6 +189,37 @@ float UEvidenceComponent::GetContributionMaximale() const
 	return Etat == EEvidenceState::Invalide ? 0.0f : Gravite;
 }
 
+bool UEvidenceComponent::PeutEtreVueParPolice() const
+{
+	// D024 / D025 : la police ne voit qu'a l'oeil nu. Une preuve nettoyee
+	// (Neutralisee), cachee (Masquee) ou incoherente (Invalide) n'est pas vue.
+	return !bVueParPolice
+		&& Etat == EEvidenceState::Active
+		&& Visibilite == EEvidenceVisibilite::Directe;
+}
+
+bool UEvidenceComponent::MarquerVueParPolice()
+{
+	if (!PeutEtreVueParPolice())
+	{
+		return false;
+	}
+
+	bVueParPolice = true;
+
+	// On fige l'intensite du moment : si la preuve changeait encore apres la ronde,
+	// le score final resterait celui de ce que la police a vu.
+	IntensiteVueParPolice = Intensite;
+
+	NotifierChangement();
+	return true;
+}
+
+float UEvidenceComponent::GetContributionVueParPolice() const
+{
+	return bVueParPolice ? Gravite * IntensiteVueParPolice : 0.0f;
+}
+
 void UEvidenceComponent::NotifierChangement()
 {
 	OnEvidenceChanged.Broadcast(this);

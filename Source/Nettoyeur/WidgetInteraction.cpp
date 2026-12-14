@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "InteractionComponent.h"
+#include "Mission/BoutonEchapper.h"
 #include "Outils/InventaireComponent.h"
 #include "Outils/Outil.h"
 #include "Outils/ToolDataAsset.h"
@@ -23,6 +24,7 @@ UWidgetInteraction::UWidgetInteraction(const FObjectInitializer& ObjectInitializ
 	TextesInteractions.Add(EInteractionType::Pull, LOCTEXT("Pull", "R (maintenir) : Tirer"));
 	TextesInteractions.Add(EInteractionType::Grab, LOCTEXT("Grab", "Clic gauche : Saisir"));
 	TextesInteractions.Add(EInteractionType::Ramasser, LOCTEXT("Ramasser", "F : Ramasser"));
+	TextesInteractions.Add(EInteractionType::Utiliser, LOCTEXT("Utiliser", "E : Utiliser"));
 
 	TexteOutilRequis = LOCTEXT("OutilRequis", "Il faut : {Outils}");
 }
@@ -168,6 +170,16 @@ void UWidgetInteraction::RafraichirPrompt()
 	// « E : Nettoyer (Éponge) », « F : Ramasser (Éponge) » : texte de la table + nom de l'outil.
 	const FText FormatAvecOutil = LOCTEXT("AvecOutil", "{0} ({1})");
 
+	// T007 : la cible « utilisable » donne elle-même sa ligne (« E : S'échapper »).
+	// Un seul objet utilisable aujourd'hui, le bouton ; un deuxième justifiera une interface.
+	const ABoutonEchapper* BoutonVise = ComposantInteraction
+		? Cast<ABoutonEchapper>(ComposantInteraction->GetCurrentFocus())
+		: nullptr;
+	const FText TexteUtiliserCible = (BoutonVise && !BoutonVise->TextePrompt.IsEmpty())
+		? BoutonVise->TextePrompt
+		: FText::GetEmpty();
+	bool bLigneUtiliserFaite = false;
+
 	if (ComposantInteraction && !bTientObjet)
 	{
 		for (const TPair<EInteractionType, FText>& Entree : TextesInteractions)
@@ -219,7 +231,23 @@ void UWidgetInteraction::RafraichirPrompt()
 				continue;
 			}
 
+			// Utiliser : le texte de la cible s'il y en a un, sinon celui de la table.
+			if (Entree.Key == EInteractionType::Utiliser)
+			{
+				Lignes.Add(TexteUtiliserCible.IsEmpty() ? Entree.Value : TexteUtiliserCible);
+				bLigneUtiliserFaite = true;
+				continue;
+			}
+
 			Lignes.Add(Entree.Value);
+		}
+
+		// Table de WBP_Interaction sans ligne Utiliser (table surchargée dans le Blueprint
+		// avant T007) : la ligne de la cible s'affiche quand même, à la fin.
+		if (!bLigneUtiliserFaite && !TexteUtiliserCible.IsEmpty()
+			&& ComposantInteraction->CanFocusPerform(EInteractionType::Utiliser))
+		{
+			Lignes.Add(TexteUtiliserCible);
 		}
 	}
 

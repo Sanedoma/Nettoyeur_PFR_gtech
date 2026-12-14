@@ -7,6 +7,11 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InteractionComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Mission/BoutonEchapper.h"
+#include "Mission/MissionSubsystem.h"
+#include "Mission/WidgetHudMission.h"
+#include "Mission/WidgetResultat.h"
 #include "Outils/InventaireComponent.h"
 #include "Outils/WidgetCeinture.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
@@ -37,40 +42,84 @@ bool APersonnageNettoyeur::CanJumpInternal_Implementation() const
 }
 
 // ---------------------------------------------------------------------------
-// Barre de la ceinture
+// Interface du joueur : ceinture (T006), chrono et résultat (T007)
 // ---------------------------------------------------------------------------
 
 void APersonnageNettoyeur::BeginPlay()
 {
     Super::BeginPlay();
 
-    // Si le joueur contrôle déjà le personnage, la barre apparaît tout de suite ;
+    // Si le joueur contrôle déjà le personnage, l'interface apparaît tout de suite ;
     // sinon NotifyControllerChanged s'en chargera à la prise de contrôle.
-    CreerWidgetCeinture();
+    PreparerInterfaceJoueur();
+
+    // T007 : la fin de mission affiche l'écran de résultat. Le sous-système existe
+    // déjà (créé avec le monde), même si la mission ne démarre qu'après nous.
+    if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+    {
+        Mission->OnMissionTerminee.AddUniqueDynamic(this, &APersonnageNettoyeur::GererFinMission);
+    }
 }
 
 void APersonnageNettoyeur::NotifyControllerChanged()
 {
     Super::NotifyControllerChanged();
 
-    // Avant BeginPlay, on attend : le BeginPlay ci-dessus créera la barre.
+    // Avant BeginPlay, on attend : le BeginPlay ci-dessus créera l'interface.
     if (HasActorBegunPlay())
     {
-        CreerWidgetCeinture();
+        PreparerInterfaceJoueur();
     }
 }
 
 void APersonnageNettoyeur::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    // Le widget appartient au PlayerController, pas au personnage : on le retire
-    // de l'écran nous-mêmes quand le personnage disparaît.
+    if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+    {
+        Mission->OnMissionTerminee.RemoveDynamic(this, &APersonnageNettoyeur::GererFinMission);
+    }
+
+    // Les widgets appartiennent au PlayerController, pas au personnage : on les
+    // retire de l'écran nous-mêmes quand le personnage disparaît.
     if (WidgetCeinture)
     {
         WidgetCeinture->RemoveFromParent();
         WidgetCeinture = nullptr;
     }
+    if (WidgetHudMission)
+    {
+        WidgetHudMission->RemoveFromParent();
+        WidgetHudMission = nullptr;
+    }
+    if (WidgetResultat)
+    {
+        WidgetResultat->RemoveFromParent();
+        WidgetResultat = nullptr;
+    }
 
     Super::EndPlay(EndPlayReason);
+}
+
+void APersonnageNettoyeur::PreparerInterfaceJoueur()
+{
+    APlayerController* Controleur = Cast<APlayerController>(GetController());
+    if (!Controleur || !Controleur->IsLocalController())
+    {
+        return; // pas encore contrôlé, ou contrôlé par une IA : pas d'écran
+    }
+
+    CreerWidgetCeinture();
+    CreerWidgetHudMission();
+
+    // T007 : en venant du menu principal, la fenêtre est restée en mode « UI
+    // seulement » avec le curseur (ces réglages vivent dans le viewport, qui survit
+    // au changement de niveau). On remet le mode « jeu seulement » : souris captée,
+    // curseur caché, touches envoyées au jeu. Sauf si l'écran de résultat est affiché.
+    if (!WidgetResultat)
+    {
+        Controleur->SetInputMode(FInputModeGameOnly());
+        Controleur->SetShowMouseCursor(false);
+    }
 }
 
 void APersonnageNettoyeur::CreerWidgetCeinture()
@@ -99,8 +148,82 @@ void APersonnageNettoyeur::CreerWidgetCeinture()
     WidgetCeinture->AddToViewport();
 }
 
+void APersonnageNettoyeur::CreerWidgetHudMission()
+{
+    if (WidgetHudMission || !ClasseWidgetHudMission)
+    {
+        return; // déjà créé, ou aucune classe choisie dans les Class Defaults
+    }
+
+    APlayerController* Controleur = Cast<APlayerController>(GetController());
+    if (!Controleur || !Controleur->IsLocalController())
+    {
+        return;
+    }
+
+    // Le HUD se cache lui-même hors de la phase Nettoyage (niveau sans mission compris).
+    WidgetHudMission = CreateWidget<UWidgetHudMission>(Controleur, ClasseWidgetHudMission);
+    if (WidgetHudMission)
+    {
+        WidgetHudMission->AddToViewport();
+    }
+}
+
+void APersonnageNettoyeur::GererFinMission(const FResultatMission& Resultat)
+{
+    APlayerController* Controleur = Cast<APlayerController>(GetController());
+    if (!Controleur || !Controleur->IsLocalController() || WidgetResultat)
+    {
+        return;
+    }
+
+    // Fin du chrono pendant qu'on porte un objet : on le lâche simplement. Le mode
+    // lancer est coupé AVANT, sinon ReleaseGrab lancerait l'objet (D019).
+    if (InteractionComponent)
+    {
+        InteractionComponent->QuitterModeLancer();
+        InteractionComponent->ReleaseGrab();
+    }
+
+    if (!ClasseWidgetResultat)
+    {
+        UE_LOG(LogMission, Warning,
+            TEXT("PersonnageNettoyeur : ClasseWidgetResultat n'est pas reglee (Class Defaults > Mission | Interface), pas d'ecran de resultat."));
+        return;
+    }
+
+    WidgetResultat = CreateWidget<UWidgetResultat>(Controleur, ClasseWidgetResultat);
+    if (!WidgetResultat)
+    {
+        return;
+    }
+
+    // Le bilan d'abord, puis l'affichage, au-dessus de tout le reste (ZOrder élevé).
+    WidgetResultat->AfficherResultat(Resultat);
+    WidgetResultat->AddToViewport(100);
+
+    // Le chrono n'a plus de sens (il se cache déjà hors Nettoyage) : on le retire.
+    if (WidgetHudMission)
+    {
+        WidgetHudMission->RemoveFromParent();
+        WidgetHudMission = nullptr;
+    }
+
+    // Entrées « UI seulement » : la souris clique le bouton, les touches de jeu
+    // (E, clic droit, ZQSD...) ne font plus rien. Curseur visible, non bloqué.
+    FInputModeUIOnly ModeResultat;
+    ModeResultat.SetWidgetToFocus(WidgetResultat->TakeWidget());
+    ModeResultat.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    Controleur->SetInputMode(ModeResultat);
+    Controleur->SetShowMouseCursor(true);
+
+    // Pause : le monde s'arrête (physique, minuteries, Tick). L'interface, elle,
+    // continue de réagir à la souris.
+    UGameplayStatics::SetGamePaused(this, true);
+}
+
 // ---------------------------------------------------------------------------
-// Entrées des outils (T006)
+// Entrées des outils (T006) et de la mission (T007)
 // ---------------------------------------------------------------------------
 
 void APersonnageNettoyeur::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -145,6 +268,19 @@ void APersonnageNettoyeur::SetupPlayerInputComponent(UInputComponent* PlayerInpu
         Entrees->BindAction(ActionMolette, ETriggerEvent::Triggered, this, &APersonnageNettoyeur::EntreeMolette);
     }
 
+    // T007 : E pour Utiliser. Même action que le bloc Essuyer du graphe (IA_Essuyer) :
+    // les deux liaisons se déclenchent, et c'est la cible visée qui décide laquelle
+    // a un effet (voir ActionUtiliser).
+    if (ActionUtiliser)
+    {
+        Entrees->BindAction(ActionUtiliser, ETriggerEvent::Started, this, &APersonnageNettoyeur::EntreeUtiliser);
+    }
+    else
+    {
+        UE_LOG(LogMission, Warning,
+            TEXT("PersonnageNettoyeur : ActionUtiliser n'est pas renseignee (Class Defaults > Mission | Entrees), E n'active pas le bouton S'echapper."));
+    }
+
     if (!ActionRamasserOutil || !ActionLacherOutil || ActionsEmplacements.Num() == 0 || !ActionMolette)
     {
         UE_LOG(LogOutils, Warning,
@@ -173,6 +309,23 @@ void APersonnageNettoyeur::EntreeEmplacement(int32 Index)
     if (Inventaire)
     {
         Inventaire->SelectionnerEmplacement(Index);
+    }
+}
+
+void APersonnageNettoyeur::EntreeUtiliser()
+{
+    // Même règle que le prompt : rien de tenu, cible visée qui autorise Utiliser.
+    if (!InteractionComponent || InteractionComponent->IsHoldingObject()
+        || !InteractionComponent->CanFocusPerform(EInteractionType::Utiliser))
+    {
+        return;
+    }
+
+    // Un seul objet utilisable en T007 : le bouton. Un deuxième (porte, interrupteur)
+    // justifiera une interface commune ; pas avant (pas d'abstraction prématurée).
+    if (ABoutonEchapper* Bouton = Cast<ABoutonEchapper>(InteractionComponent->GetCurrentFocus()))
+    {
+        Bouton->Utiliser(this);
     }
 }
 

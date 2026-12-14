@@ -104,6 +104,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve|Suivi")
 	EEvidenceEmplacement Emplacement = EEvidenceEmplacement::Scene;
 
+	/**
+	 * T007 (D025) : vrai = la police a vu cette preuve pendant sa ronde. Distinct
+	 * de bDecouverte (repere par le JOUEUR). Seul le score final de la mission le
+	 * lit. Pas reglable : en jeu, passe a vrai seulement par MarquerVueParPolice.
+	 */
+	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Preuve|Suivi")
+	bool bVueParPolice = false;
+
+	/** Intensite de la preuve au moment ou la police l'a vue (0 tant qu'elle n'est pas vue). */
+	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Preuve|Suivi")
+	float IntensiteVueParPolice = 0.0f;
+
 	/** Diffuse apres chaque changement d'intensite ou d'etat. */
 	UPROPERTY(BlueprintAssignable, Category = "Preuve")
 	FOnEvidenceChanged OnEvidenceChanged;
@@ -154,6 +166,26 @@ public:
 	/** Gravite comptee dans le total maximal : Gravite, sauf Invalide (0). */
 	UFUNCTION(BlueprintPure, Category = "Preuve")
 	float GetContributionMaximale() const;
+
+	/**
+	 * T007 : regle unique « la police peut-elle voir cette preuve ? » : Active,
+	 * visibilite Directe (les preuves « UV seulement » et Invisibles lui echappent)
+	 * et pas deja vue. Lue par la ronde simulee (T007) et par la vraie ronde (T010).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
+	bool PeutEtreVueParPolice() const;
+
+	/**
+	 * La police voit la preuve : bVueParPolice = vrai et l'intensite du moment est
+	 * gardee pour le score final. Sans effet (renvoie faux) si PeutEtreVueParPolice
+	 * est faux. Diffuse OnEvidenceChanged.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Preuve|Police")
+	bool MarquerVueParPolice();
+
+	/** Gravite x IntensiteVueParPolice si la police l'a vue, sinon 0 (numerateur du score final). */
+	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
+	float GetContributionVueParPolice() const;
 
 protected:
 	virtual void BeginPlay() override;

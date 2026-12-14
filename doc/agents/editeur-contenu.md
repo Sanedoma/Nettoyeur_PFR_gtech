@@ -4,6 +4,177 @@
 
 ---
 
+## T007 — Mission, menus et résultat : Widget Blueprints, menu, Data Asset, réglages, niveau (éditeur) — 2026-12-09
+
+**Objectif :** donner au code de T007 son contenu : le Data Asset de la mission « maison », les quatre Widget Blueprints (chrono, tableau, résultat, menu), le niveau du menu principal avec son Game Mode, la carte de démarrage du jeu, les réglages du personnage, et le tableau des objectifs, le bouton « S'échapper » et la configuration de mission posés au départ du joueur.
+**Étape du GDD :** §4.6, §9, §10.5 ; décisions D024, D025, D026.
+**Branche :** `tache/T007-mission-menus` (non changée, **aucun commit**, consigne de l'orchestrateur). C++ compilé au commit `f3c2ad3`, éditeur ouvert.
+
+> Les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`, `ue_console_command`). Chacune est retraduite en clics ci-dessous (procédure A à J de la fiche, qui fait foi) ; le §8 donne la correspondance « appel MCP → geste manuel ».
+> **Les quatre Widget Blueprints sont créés avec la bonne classe parente mais leur Concepteur est VIDE** : l'arbre de widgets n'est pas modifiable proprement par Python (constaté en T006). Le remplir est un **geste du développeur** (fiche, section « Gestes du développeur », G1 à G4), avec le retrait du faux « Mission terminée » (section K). Tant que ce n'est pas fait, le jeu tourne (aucun plantage, aucun Warning en jeu : le C++ vérifie chaque pointeur) mais **rien ne s'affiche** : ni chrono, ni tableau, ni écran de résultat, ni boutons du menu.
+
+### 1. Fichiers créés / modifiés
+**Créés** (tous dans `Content/Nettoyeur/Mission/`, sauf mention)
+- `WBP_HudMission.uasset` — Widget Blueprint enfant de `WidgetHudMission` (chrono en haut de l'écran). **Concepteur vide** (G1).
+- `WBP_Tableau.uasset` — enfant de `WidgetTableauObjectifs` (contenu du tableau des objectifs). **Concepteur vide** (G2).
+- `WBP_Resultat.uasset` — enfant de `WidgetResultat` (écran de fin). **Concepteur vide** (G3).
+- `WBP_MenuPrincipal.uasset` — enfant de `WidgetMenuPrincipal` ; Class Defaults *Niveau Mission* = `Lvl_FirstPerson`. **Concepteur vide** (G4).
+- `BP_ControleurMenu.uasset` — Blueprint enfant de `ControleurMenu` (PlayerController du menu) ; *Classe Widget Menu* = `WBP_MenuPrincipal`.
+- `BP_GameModeMenu.uasset` — Blueprint enfant de `Game Mode Base` ; *Player Controller Class* = `BP_ControleurMenu`, *Default Pawn Class* = Aucun.
+- `BP_TableauObjectifs.uasset` — Blueprint enfant de `TableauObjectifs` ; composant *Ecran* → *Widget Class* = `WBP_Tableau`.
+- `BP_BoutonEchapper.uasset` — Blueprint enfant de `BoutonEchapper` ; *MeshBouton* : échelle (0,3 ; 0,3 ; 0,1), matériau `BasicShapeMaterial`.
+- `DA_Mission_Maison.uasset` — Data Asset `MissionDataAsset` (nom, briefing, 4 objectifs, 480 s, 25 %, niveau du menu).
+- `Content/Nettoyeur/Maps/L_MenuPrincipal.umap` — niveau vide du menu (sans World Partition : un seul fichier), *GameMode Override* = `BP_GameModeMenu`.
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/8/7F/…` (`ConfigMission`), `…/E/JB/…` (`BP_TableauObjectifs`), `…/B/UL/…` (`SM_SocleBouton`), `…/D/72/…` (`BP_BoutonEchapper`) — les quatre acteurs posés dans le niveau ([One File Per Actor](#notion-ofpa)).
+
+**Modifiés**
+- `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter.uasset` — Class Defaults *Mission | Entrees* et *Mission | Interface*. **Graphe non modifié** (le bloc « Mission terminée » est le geste K du développeur).
+- `Content/Nettoyeur/WBP_Interaction.uasset` — ligne *Utiliser* de *Textes Interactions* enregistrée dans l'asset (elle existait déjà comme valeur par défaut C++).
+- `Config/DefaultEngine.ini` — `GameDefaultMap` (voir §3).
+
+Tous les `.uasset` / `.umap` passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune (code de `gameplay-cpp`, voir son journal, entrée T007).
+
+### 3. Configuration
+- `Config/DefaultEngine.ini`, section `[/Script/EngineSettings.GameMapsSettings]` : `GameDefaultMap` = `/Game/FirstPerson/Lvl_FirstPerson.Lvl_FirstPerson` → `/Game/Nettoyeur/Maps/L_MenuPrincipal.L_MenuPrincipal` — le jeu lancé (Standalone, packagé) démarre sur le menu. `EditorStartupMap` **inchangée** (`Lvl_FirstPerson` : l'éditeur s'ouvre toujours sur le niveau de travail). `GlobalDefaultGameMode` inchangé (`BP_FirstPersonGameMode` ; le menu le remplace par son *GameMode Override*). Voir [Maps & Modes et World Settings](#notion-maps-modes-world-settings).
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- Niveau ouvert : `Lvl_FirstPerson`, aucun PIE en cours, `git status` propre.
+- Les neuf classes C++ de T007 sont chargées (C++ compilé pris en compte).
+- Inventaire : pas de dossier `Content/Nettoyeur/Mission/` ; `Content/Nettoyeur/Maps/` existe déjà (contient `L_Maison01`) ; aucun asset de mission, de menu ni de Game Mode de menu.
+
+#### 4.1 Dossier (procédure A)
+**Navigateur de contenu (Content Browser)** → `Content/Nettoyeur/` → clic droit dans le vide → **Nouveau dossier (New Folder)** → `Mission`.
+
+#### 4.2 Widget Blueprints (procédure B — partie faite)
+Voir [Widget Blueprint enfant d'une classe C++](#notion-widget-parent-cpp).
+1. Dans `Content/Nettoyeur/Mission/` → clic droit → **Interface utilisateur (User Interface)** → **Widget Blueprint** → fenêtre *Choisir la classe parente* → **Toutes les classes (All Classes)** → taper `WidgetHudMission` → la choisir → **Sélectionner** → nommer `WBP_HudMission`.
+2. Même chose pour `WBP_Tableau` (parent `WidgetTableauObjectifs`), `WBP_Resultat` (parent `WidgetResultat`), `WBP_MenuPrincipal` (parent `WidgetMenuPrincipal`).
+3. Ouvrir `WBP_MenuPrincipal` → bouton **Class Defaults** (barre d'outils) → **Détails** → catégorie *Menu* → **Niveau Mission** = `Lvl_FirstPerson` (liste déroulante). Compiler, Enregistrer.
+4. **Le Concepteur reste vide** : à la compilation, chaque WBP affiche dans le *Journal de compilation* « Une association de widget requise "TexteChrono" de type Text n'a pas été trouvée » (une ligne par élément manquant). C'est **attendu** : c'est exactement la liste des éléments que le développeur doit placer (fiche, G1 à G4). Voir la notion [Widget Blueprint « coquille »](#notion-wbp-coquille).
+
+#### 4.3 PlayerController et Game Mode du menu (procédure C)
+1. `Content/Nettoyeur/Mission/` → clic droit → **Classe Blueprint (Blueprint Class)** → **Toutes les classes** → `ControleurMenu` → **Sélectionner** → `BP_ControleurMenu`. Ouvrir → **Class Defaults** → *Menu* → **Classe Widget Menu** = `WBP_MenuPrincipal`. **Compiler**, **Enregistrer**.
+2. Clic droit → **Classe Blueprint** → bouton **Game Mode Base** (section *Classes courantes*) → `BP_GameModeMenu`. Ouvrir → **Class Defaults** → *Classes* : **Player Controller Class** = `BP_ControleurMenu` ; **Default Pawn Class** = **Aucun (None)** ; *HUD Class* laissé à `HUD`. **Compiler**, **Enregistrer**. Voir [Game Mode](#notion-game-mode).
+
+#### 4.4 Niveau du menu (procédure D)
+1. **Fichier → Nouveau niveau (New Level)** → **Niveau vide (Empty Level)** → **Créer**. (Pas *Basique* ni *Open World* : le menu n'a besoin ni de sol, ni de lumière, ni de World Partition ; on ne voit que le widget, sur fond noir.)
+2. **Fichier → Enregistrer le niveau sous (Save Current Level As)** → `Content/Nettoyeur/Maps/` → nom `L_MenuPrincipal` → **Enregistrer**.
+3. **Fenêtre → Paramètres du monde (Window → World Settings)** → catégorie *Game Mode* → **GameMode Override** = `BP_GameModeMenu`. **Ctrl+S**.
+4. Revenir sur le niveau de travail : **Fichier → Ouvrir le niveau** → `Content/FirstPerson/Lvl_FirstPerson`.
+
+#### 4.5 Data Asset de mission (procédure E)
+Voir [Data Asset](gameplay-cpp.md#notion-data-asset).
+1. `Content/Nettoyeur/Mission/` → clic droit → **Divers (Miscellaneous)** → **Data Asset** → `MissionDataAsset` → **Sélectionner** → `DA_Mission_Maison`.
+2. Ouvrir → **Détails** :
+
+   | Champ (catégorie) | Valeur |
+   |---|---|
+   | Nom Mission (Mission) | `Mission 1 — La maison` |
+   | Briefing (Mission) | `Un appel anonyme. Une maison, une victime, et pas beaucoup de temps avant que la police ne fasse sa ronde. Fais disparaître les traces.` |
+   | Objectifs (Mission) | bouton **+** quatre fois : [0] `Nettoyer le sang`, [1] `Effacer les empreintes`, [2] `Ne rien laisser derrière soi`, [3] `Partir avant la police` |
+   | Duree Nettoyage (Mission \| Regles) | `480` (s = 8 min) |
+   | Seuil Reussite (Mission \| Regles) | `25` |
+   | Niveau Menu (Mission \| Niveaux) | `L_MenuPrincipal` |
+3. **Enregistrer**. (Le *Niveau Menu* ne peut être choisi qu'**après** l'étape 4.4, puisque le niveau doit exister.)
+
+#### 4.6 Project Settings (procédure F)
+**Modifier → Paramètres du projet (Edit → Project Settings)** → *Projet* → **Cartes et modes (Maps & Modes)** → *Default Maps* → **Game Default Map** = `L_MenuPrincipal`. **Editor Startup Map : ne pas toucher** (reste `Lvl_FirstPerson`). Les Project Settings s'enregistrent tout seuls dans `Config/DefaultEngine.ini` (vérifier la ligne `GameDefaultMap=/Game/Nettoyeur/Maps/L_MenuPrincipal.L_MenuPrincipal`).
+
+#### 4.7 Blueprints du tableau et du bouton (procédure G)
+1. Clic droit → **Classe Blueprint** → **Toutes les classes** → `TableauObjectifs` → `BP_TableauObjectifs`. Ouvrir → panneau **Composants** → sélectionner **Ecran** → **Détails** → *Interface utilisateur (User Interface)* → **Widget Class** = `WBP_Tableau`. Vérifié sans changer : *Space* = **World**, *Draw Size* = **1000 × 700**, position relative X = 3,5 (juste devant la planche), échelle 0,2 (l'écran mesure donc 200 × 140 cm) ; *Panneau* = cube aplati 5 × 210 × 150 cm. **Compiler**, **Enregistrer**. Voir [UWidgetComponent](gameplay-cpp.md#notion-widgetcomponent).
+2. Clic droit → **Classe Blueprint** → `BoutonEchapper` → `BP_BoutonEchapper`. Ouvrir → composant **MeshBouton** (cylindre du moteur) → **Détails** → *Transformation* → **Échelle** = (0,3 ; 0,3 ; 0,1) → disque de 30 cm de diamètre et 10 cm d'épaisseur ; *Matériaux* → **Élément 0** = `BasicShapeMaterial`. **Class Defaults** → *Bouton* → **Texte Prompt** = « E : S'échapper » (valeur par défaut, vérifiée). Composant **ProfilInteractions** → *Allowed Interactions* = [**Utiliser**] (vérifié, mis par le C++). **Compiler**, **Enregistrer**.
+
+#### 4.8 `BP_FirstPersonCharacter` (procédure H)
+Ouvrir `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Class Defaults** → **Détails** :
+- *Mission | Entrees* → **Action Utiliser** = `IA_Essuyer` (aucune Input Action créée : la même touche E sert, la cible visée décide — D026) ;
+- *Mission | Interface* → **Classe Widget Hud Mission** = `WBP_HudMission`, **Classe Widget Resultat** = `WBP_Resultat`.
+**Compiler** (aucune erreur, aucun avertissement), **Enregistrer**. **Graphe non touché.**
+
+#### 4.9 `WBP_Interaction` (procédure I)
+Ouvrir `Content/Nettoyeur/WBP_Interaction` → **Class Defaults** → *Interaction | Prompt* → **Textes Interactions** : la ligne **Utiliser** → « E : Utiliser » était **déjà là** (valeur par défaut du C++, contrairement à la ligne Ramasser de T006). Valeur réécrite à l'identique pour qu'elle soit enregistrée dans l'asset. **Compiler**, **Enregistrer**. Le bouton affiche de toute façon son propre texte « E : S'échapper ».
+
+#### 4.10 `Lvl_FirstPerson` (procédure J)
+Repères relevés dans le niveau : *Player Start* en (0, 0, 302), regard vers **+X** ; plateforme ronde (cylindre aplati, rayon 350 cm) dont le dessus est à **z = 205** ; les trois outils en x = 250 ; tache 1 en (150, 0).
+1. Panneau **Placer des acteurs (Place Actors)** → chercher « Config Mission » → glisser dans le niveau → **Détails** → *Transformation* → Position (−100 ; 0 ; 260) (sans importance, acteur invisible) ; *Mission* → **Mission** = `DA_Mission_Maison`. Libellé dans l'Outliner : `ConfigMission`. **Un seul** dans le niveau.
+2. Glisser `BP_TableauObjectifs` (Navigateur de contenu → vue) → Position (**320 ; 0 ; 360**), Rotation Z (lacet) = **180**. Le centre est à 155 cm au-dessus de la plateforme, la planche va de 80 à 230 cm. Rotation 180 : la face avant (axe X, flèche rouge) regarde vers −X, donc vers le joueur qui apparaît en (0, 0) et regarde +X : le tableau est **droit devant au spawn**, derrière les outils.
+3. **Socle du bouton** (choix de l'agent : la fiche dit « sur un socle ou un mur », la plateforme n'a pas de mur proche) : **Placer des acteurs** → *Formes de base (Basic)* → **Cube** → glisser → libellé `SM_SocleBouton` ; Position (**200 ; −180 ; 252,5**), Échelle (**0,4 ; 0,4 ; 0,95**) → colonne de 40 × 40 × 95 cm posée sur la plateforme (de 205 à 300) ; matériau `BasicShapeMaterial`.
+4. Glisser `BP_BoutonEchapper` → Position (**200 ; −180 ; 305**), rotation nulle : le disque est posé à plat sur le socle, à **~1 m** au-dessus de la plateforme, un peu à droite du joueur (à ~2,7 m du spawn), visible dès le départ.
+5. **Fichier → Enregistrer tout (Save All, Ctrl+Maj+S)** : quatre nouveaux fichiers d'acteurs dans `__ExternalActors__`.
+
+> **Piège — le pivot des formes de base est au centre.** Le cube du moteur a son origine au **centre** (pas en bas). Placé à z = 205 (le dessus de la plateforme), le socle était à moitié enterré. Correction : z = 205 + (hauteur / 2) = 205 + 47,5 = **252,5**. Même chose pour le cylindre du bouton (z = 300 + 5).
+
+### 5. Compilation et tests
+- **Compilation C++** : aucune (faite par l'orchestrateur, commit `f3c2ad3`).
+- **Compilation des Blueprints** : `BP_ControleurMenu`, `BP_GameModeMenu`, `BP_TableauObjectifs`, `BP_BoutonEchapper`, `BP_FirstPersonCharacter`, `WBP_Interaction` → sans erreur ni avertissement. Les quatre WBP → « association de widget requise … non trouvée » (attendu, Concepteur vide, voir §4.2).
+- **Test 1 — mission (PIE sur `Lvl_FirstPerson`)** : Jouer (PIE) → `Nettoyeur.Mission.Etat` → `Nettoyeur.Mission.Duree 20` → attendre la fin → `Nettoyeur.Mission.Etat` → arrêt du PIE.
+  - Attendu : démarrage de la mission avec les valeurs du Data Asset ; fin du chrono → ronde simulée → `ECHEC`, `RondeTerminee`, 36,4 % (= 100 × (2×1 + 2×1) / 11) ; aucun Warning.
+  - Obtenu (log `Saved/Logs/Nettoyeur.log`) :
+    ```
+    LogMission: Mission demarree : DA_Mission_Maison (Mission 1 — La maison), chrono 480 s, seuil 25.0 %
+    LogMission: Phase de mission : Nettoyage
+    LogMission: Mission : DA_Mission_Maison | Phase = Nettoyage | Chrono = 08:00 (479.6 s restantes sur 480) | Seuil = 25.0 %
+    LogMission:   Score de detection (risque, toutes les preuves actives) = 100.0 % | Score vu par la police = 0.0 % | Total = 11.00
+    LogMission: Chrono regle a 20 s.
+    LogMission: Fin du chrono : la police arrive.
+    LogMission: Phase de mission : Ronde
+    LogMission: Ronde simulee : 2 preuve(s) vue(s) par la police.
+    LogMission: Phase de mission : Resultat
+    LogMission:   Resultat : ECHEC | Raison = RondeTerminee | Score final = 36.4 % (seuil 25.0 %) | Vues = 2 | Restantes = 1 | Traitees = 0 | Traces du joueur = 0 | Temps utilise = 23.3 s
+    ```
+    **Conforme.** Aucun Warning ni Error du jeu pendant la session (ni `ActionUtiliser`, ni `ClasseWidgetResultat`, ni `NiveauMenu`). Écran de résultat, HUD et tableau **non vérifiables visuellement** : Concepteurs vides.
+- **Test 2 — menu (PIE sur `L_MenuPrincipal`)** : log `Game class is 'BP_GameModeMenu_C'` ; lecture de l'état (sans rien modifier) : PlayerController = `BP_ControleurMenu_C`, curseur visible, **aucun pion**, un widget `WBP_MenuPrincipal_C` à l'écran (vide). Aucun Warning. Retour sur `Lvl_FirstPerson` ensuite.
+- Non testés (relèvent des gestes du développeur puis de la QA) : affichage du chrono, du tableau, de l'écran de résultat ; boutons Jouer / Quitter / Retour au menu ; E sur le bouton ; Standalone.
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur). Fichiers en attente : voir §1 ; tous en LFS.
+
+### 7. Résultat et points ouverts
+- **Fait :** procédure A à J, sauf le **contenu des Concepteurs** des quatre WBP (B).
+- **Gestes du développeur** (fiche, section « Gestes du développeur ») : **G1** `WBP_HudMission`, **G2** `WBP_Tableau`, **G3** `WBP_Resultat`, **G4** `WBP_MenuPrincipal`, **K** retrait du faux « Mission terminée ». Puis contrôle rapide **G5**.
+- Écart à la fiche : ajout de `SM_SocleBouton` (cube du moteur) sous le bouton, pour qu'il ne flotte pas.
+- **Reprise après interruption (limite d'usage)** : l'éditeur n'était plus joignable par le MCP ; l'état a été vérifié **sur disque** : les 9 assets de `Content/Nettoyeur/Mission/`, `L_MenuPrincipal.umap` (référence `BP_GameModeMenu`), les 4 fichiers d'acteurs, et les références enregistrées (`DA_Mission_Maison` → `L_MenuPrincipal`, `BP_FirstPersonCharacter` → `IA_Essuyer`, `WBP_HudMission`, `WBP_Resultat`, `WBP_MenuPrincipal` → `Lvl_FirstPerson`, `BP_TableauObjectifs` → `WBP_Tableau`, `ConfigMission` → `DA_Mission_Maison`). Tout avait été enregistré avant l'interruption.
+- Question pour l'orchestrateur : aucune.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python` sauf mention) | Geste manuel équivalent |
+|---|---|
+| `EditorAssetLibrary.make_directory("/Game/Nettoyeur/Mission")` | Navigateur de contenu → clic droit → Nouveau dossier → `Mission` |
+| `AssetTools.create_asset(..., WidgetBlueprint, WidgetBlueprintFactory(parent_class=...))` ×4 | Clic droit → Interface utilisateur → Widget Blueprint → Toutes les classes → classe C++ → Sélectionner |
+| `get_default_object(WBP_MenuPrincipal_C).set_editor_property("niveau_mission", Lvl_FirstPerson)` | WBP_MenuPrincipal → Class Defaults → Menu → Niveau Mission |
+| `create_asset(..., Blueprint, BlueprintFactory(parent_class=...))` ×4 | Clic droit → Classe Blueprint → (Toutes les classes) → parent |
+| `set_editor_property("classe_widget_menu" / "player_controller_class" / "default_pawn_class")` sur les CDO | Class Defaults → Détails des Blueprints du menu |
+| `CDO.ecran.set_editor_property("widget_class", WBP_Tableau_C)` | BP_TableauObjectifs → Composants → Ecran → Widget Class |
+| `CDO.mesh_bouton` : `relative_scale3d`, `set_material(0, ...)` | BP_BoutonEchapper → Composants → MeshBouton → Échelle, Matériaux |
+| `BlueprintEditorLibrary.compile_blueprint` puis `EditorAssetLibrary.save_asset` | bouton **Compiler** puis **Enregistrer** |
+| `create_asset(..., DataAssetFactory(data_asset_class=MissionDataAsset))` + `set_editor_property` | Clic droit → Divers → Data Asset → MissionDataAsset ; remplir les Détails |
+| `LevelEditorSubsystem.new_level(...)` puis `save_current_level()` | Fichier → Nouveau niveau → Niveau vide ; Enregistrer le niveau sous |
+| `get_world_settings().set_editor_property("default_game_mode", ...)` | Paramètres du monde → GameMode Override |
+| `GameMapsSettings.set_editor_property("game_default_map", ...)` + modification de la ligne dans `DefaultEngine.ini` | Paramètres du projet → Cartes et modes → Game Default Map |
+| `CDO(BP_FirstPersonCharacter / WBP_Interaction).set_editor_property(...)` | Class Defaults → Détails (catégories Mission, Interaction \| Prompt) |
+| `EditorActorSubsystem.spawn_actor_from_class(...)`, `set_actor_label`, `set_actor_location`, `set_actor_scale3d`, `set_editor_property("mission", ...)` | Glisser depuis Placer des acteurs / le Navigateur de contenu ; Détails → Transformation ; Détails → Mission |
+| `EditorLoadingAndSavingUtils.save_dirty_packages(True, True)` | Fichier → Enregistrer tout (Ctrl+Maj+S) |
+| `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()` | bouton **Jouer** / **Échap** (ou bouton Arrêter) |
+| `ue_console_command("Nettoyeur.Mission.Etat")`, `"Nettoyeur.Mission.Duree 20"` | en PIE, touche **`** (console) → taper la commande → Entrée |
+
+### 9. Pièges pour le fil pédagogique
+- **Un Widget Blueprint « coquille » compile avec des messages, mais le jeu ne plante pas** : la liste « association requise non trouvée » est la liste des choses à faire dans le Concepteur ([notion](#notion-wbp-coquille)).
+- **Le pivot des formes de base est au centre** : poser un cube « sur » un sol = z du sol + demi-hauteur (§4.10).
+- **On ne peut choisir un niveau dans un champ que s'il existe** : créer `L_MenuPrincipal` avant de remplir *Niveau Menu* du Data Asset (ordre D avant E).
+- **Game Default Map ≠ Editor Startup Map** : la première décide où démarre le **jeu**, la seconde ce que l'**éditeur** ouvre. On ne change que la première ; le bouton Jouer de l'éditeur (PIE) lance toujours le niveau **ouvert**, pas le menu ([notion](#notion-maps-modes-world-settings)).
+- **(Script) Une référence de niveau (`TSoftObjectPtr<UWorld>`)** ne se règle pas en Python avec un simple chemin : il faut charger le niveau et passer l'objet. Dans l'éditeur, c'est un simple choix dans la liste.
+- **(Script) Les Project Settings modifiés par Python ne sont pas écrits dans le `.ini`** : la valeur change en mémoire seulement ; l'agent a aussi modifié la ligne du fichier. Par la fenêtre Paramètres du projet, l'écriture est automatique.
+
+<a id="notion-wbp-coquille"></a>
+> **Notion nouvelle — Widget Blueprint « coquille » : associations requises manquantes**
+> Quand on crée un Widget Blueprint dont la classe parente C++ déclare des éléments `BindWidget` ([notion](gameplay-cpp.md#notion-bindwidget)), son Concepteur est d'abord **vide**. Au bouton **Compiler**, le *Journal de compilation* liste « Une association de widget requise "TexteChrono" de type Text n'a pas été trouvée » pour chaque élément attendu : le nom **et** le type à créer. Tant que la liste n'est pas vide, le widget peut quand même être créé en jeu, mais les pointeurs C++ restent vides (`nullptr`) : notre code les teste avant de s'en servir (`if (TexteChrono)`), donc **rien ne s'affiche et rien ne plante**. On complète la coquille dans le Concepteur (Palette → Hiérarchie → renommer avec F2) jusqu'à ce que **Compiler** ne dise plus rien. (Ajoutée à `doc/notions.md`.)
+
+---
+
 ## T006 — Outils et ceinture : Data Assets, Blueprints, entrées, prompt, barre, niveau (éditeur) — 2026-12-09
 
 **Objectif :** donner au code de T006 son contenu : trois outils (éponge, serpillière, chiffon) en Data Assets et en Blueprints, le type de preuve « outil souillé », les compatibilités outil / preuve, les touches F, G et 1 à 4, les réglages du personnage, la ligne « F : Ramasser » du prompt, la barre `WBP_Ceinture` et les trois outils posés au départ du joueur (D024).

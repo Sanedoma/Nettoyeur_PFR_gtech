@@ -4,6 +4,73 @@
 
 ---
 
+## QA T007 — Mission MVP, menus et écran de résultat — 2026-12-10
+**Verdict :** ✅ **Validé QA** (avec 1 correction de doc demandée à l'orchestrateur et 4 contrôles laissés au développeur). Branche `tache/T007-mission-menus`, HEAD `0f2b7e3`, éditeur ouvert, MCP Unreal joignable.
+
+### Compilation
+- C++ : compilé par Build.bat (commit `f3c2ad3`, 0 erreur, 0 avertissement selon le journal) ; **pas recompilé** (éditeur ouvert, aucun doute : PIE démarre, aucune classe manquante).
+- Blueprints : `BP_FirstPersonCharacter` compilé et enregistré à 13:51 sans erreur ; `WBP_Interaction` à 13:45 sans erreur. Les erreurs « Une association de widget requise … n'a pas été trouvée » du log (13:20–13:29) datent du remplissage des Concepteurs par le développeur : en PIE, **toutes les liaisons `BindWidget` sont remplies** (lu sur les widgets : `TexteChrono`, `TexteNomMission`, `TexteBriefing`, `TexteObjectifs`, `TexteTitre`, `TexteDetails`, `BoutonRetourMenu`, `BoutonJouer`, `BoutonQuitter` non nuls).
+
+### Critères d'acceptation
+- [x] **Compilation** — voir ci-dessus.
+- [ ] **Standalone : menu au démarrage, Jouer, Quitter** — non testé par la QA (pas de Standalone pilotable). Équivalent PIE vérifié : `L_MenuPrincipal` → `BP_GameModeMenu_C`, `BP_ControleurMenu_C`, **aucun pion**, curseur visible, `WBP_MenuPrincipal_C` à l'écran ; Jouer → `Lvl_FirstPerson` ; Quitter → la session PIE s'arrête (monde de jeu = None). `DefaultEngine.ini` : `GameDefaultMap=/Game/Nettoyeur/Maps/L_MenuPrincipal.L_MenuPrincipal`, `EditorStartupMap` inchangée. → **M11 au développeur.**
+- [x] **Chrono et tableau** — HUD `WBP_HudMission` visible (`HitTestInvisible`), `TexteChrono` = `07:55` puis `07:51`… ; tableau : « Mission 1 — La maison », briefing complet, 4 lignes « - Nettoyer le sang / - Effacer les empreintes / - Ne rien laisser derrière soi / - Partir avant la police », « Temps restant : 07:55 » (capture d'écran : tableau lisible, droit devant au spawn).
+- [x] **Fin du chrono** — `Nettoyeur.Mission.Duree 3` → `Chrono regle a 3 s.` → `Fin du chrono : la police arrive.` → `Ronde simulee : 2 preuve(s) vue(s)` → `ECHEC | Raison = RondeTerminee | Score final = 36.4 % | Vues = 2 | Restantes = 1 | Traitees = 0 | Traces = 0 | Temps utilise = 3.8 s`. **Calcul :** total = 2 + 2 + 7 = 11 ; vues = 2 taches × gravité 2 × intensité 1 = 4 ; 100 × 4 / 11 = **36,4 %** > 25 → échec. ✔. Écran : « La police a terminé sa ronde. ». `FinChrono` une 2ᵉ fois → Warning attendu `pas de Nettoyage en cours`.
+- [x] **S'échapper** — `Nettoyeur.Mission.Echapper` à t ≈ 11 s : `ECHEC | Raison = Echappe | 36.4 % | Vues 2 | Restantes 1 | Traitees 0 | Traces 0 | 10.8 s`. Écran lu : « MISSION ÉCHOUÉE », « Tu t'es échappé avant la fin. », « Score final (vu par la police) : 36,4 % (seuil : 25,0 %) », … « Temps utilisé : 00:11 ». **E sur le bouton** : prouvé par la session du développeur (log 13:57:43 `Bouton S'echapper utilise par BP_FirstPersonCharacter_C_0`) ; le prompt « E : S'échapper » n'a pas pu être lu par la QA (visée non pilotable) → M2 au développeur.
+- [x] **Arrestation** — `Nettoyeur.Mission.Arreter` : `ECHEC | Raison = Arrete | Score final = 0.0 % | Vues = 0 | Restantes = 3` → échec bien que le score soit 0 %. ✔
+- [x] **Succès / échec / UV** —
+  - Succès : `Nettoyeur.TestReduire 1 1` et `2 1` (les 2 taches neutralisées) → Echapper → `SUCCES | 0.0 % | Vues 0 | Restantes 1 | Traitees 2` ; écran « MISSION RÉUSSIE ». Calcul : 0 / 11 = 0 % ≤ 25.
+  - Seuil exact : `Nettoyeur.TestIntensite 1 0.375` → FinChrono → vues = 2×0,375 + 2×1 = 2,75 ; 100 × 2,75 / 11 = **25,0 %** → `SUCCES` (≤ seuil, marge float OK).
+  - Échec sans rien faire : voir S'échapper (36,4 %).
+  - UV : après chaque ronde, `Nettoyeur.ListePreuves` → l'empreinte (`UVSeulement`) `VuePolice=non`, les taches `VuePolice=oui (1.00)` / `oui (0.38)` (intensité figée).
+  - **D026 (outil souillé emporté)** : session du développeur, log 13:57:43 : serpillière souillée à 1,00 en ceinture, taches et empreinte traitées → `Score de detection = 21.4 %` (3/14) mais `SUCCES | Raison = Echappe | Score final = 0.0 % | Vues = 0 | Restantes = 1 | Traitees = 3 | Traces du joueur = 1`. La serpillière n'est **pas vue** (sinon 21,4 %) : l'exclusion fonctionne. Code relu (voir plus bas).
+- [x] **Retour au menu / relance** — clic « Retour au menu » → un seul `Browse /Game/Nettoyeur/Maps/L_MenuPrincipal` (même avec deux clics rapides) ; pause levée dans le menu ; Jouer → `Lvl_FirstPerson`, `BP_FirstPersonCharacter_C`, curseur caché, pas de pause, HUD `07:58`, `Mission demarree` ; `Nettoyeur.Mission.Etat` → Nettoyage, risque 100 %, vu 0 %, total 11 ; `Nettoyeur.Inventaire` → `0/4`, mains vides. Tout repart à zéro.
+- [x] **Faux « Mission terminée »** — aucune occurrence de `MissionTerminee`, `AfficherMissionTerminee`, `TexteObjectifMission` dans `BP_FirstPersonCharacter.uasset` ni `WBP_Interaction.uasset` (le nettoyage facultatif de `WBP_Interaction` a été fait). Contrôle visuel de la barre (M12) au développeur.
+- [x] **Non-régression** — voir section suivante.
+- [x] **Doc** — voir « Relecture documentation » (une correction demandée à l'orchestrateur, non bloquante).
+
+### Écran de résultat (pause, curseur, entrées)
+- `IsGamePaused` = vrai ; `bShowMouseCursor` = vrai ; mode « UI seulement » (log `MouseCaptureMode … -> NoCapture`) ; HUD retiré (`WBP_HudMission` hors écran). `Echapper` et `Arreter` après la fin : sans effet (aucune ligne de log, pas de 2ᵉ bilan).
+- Remarque mineure : pendant la pause, l'image du tableau dans le monde n'est plus redessinée (la capture montre encore 08:00 alors que son texte vaut 07:59). Invisible pour le joueur (écran de résultat par-dessus) ; aucune action.
+
+### Non-régression
+- Session du développeur (13:55–13:57, même build) : ramassage serpillière / éponge / chiffon dans les emplacements 1–3, souillure 0,25 par essuyage (0,25 → 1,00), nettoyage des taches et de l'empreinte, E sur le bouton. Aucun Warning du jeu.
+- Mes sessions : aucun Warning / Error de `LogMission`, `LogPreuves`, `LogOutils`, `LogBlueprint` hors tests d'erreur volontaires (`FinChrono` en double, `Nettoyeur.Mission.Duree abc` → `Usage : …`). Pas de `ActionUtiliser n'est pas renseignee`, `ClasseWidgetResultat`, `NiveauMenu`, `BindWidget`.
+- Hors jeu : un *ensure* moteur `EditorHash` (`WorldPartition.cpp:2438`) à 13:55:47 pendant la session PIE du développeur, pile 100 % moteur/éditeur (`UnrealEd`), aucun module `Nettoyeur` : non attribuable à T007 ; à surveiller s'il se reproduit.
+- Grab / Pull / lancer : non rejoués par la QA (pas d'entrées simulables ; l'appel Python au personnage a été refusé par le système de permissions). Le code T007 ne modifie pas `InteractionComponent` ; seul ajout : `QuitterModeLancer()` + `ReleaseGrab()` à la fin de mission. → M8/M13 au développeur.
+
+### Cas limites testés
+- S'échapper à la 1ʳᵉ seconde (≈ 2 s) : bilan correct, `Temps utilisé : 00:02`.
+- Double fin : `FinChrono`, `Echapper`, `Arreter` en phase Résultat → ignorés (gardes de phase dans `TerminerNettoyage`, `Echapper`, `SignalerArrestation`, `Terminer`).
+- Double clic « Retour au menu » : un seul chargement.
+- `Nettoyeur.Mission.Duree abc` → Warning d'usage, chrono inchangé.
+- Menu : aucun pion, aucun HUD de jeu.
+- Non testés (développeur) : fin du chrono **en portant un objet** en mode lancer (M8), bouton dans un niveau sans `ConfigMission` (M14, facultatif).
+
+### Relecture code (piste code)
+- **Bon** : machine à états simple et gardée ; `Terminer` unique point de sortie, `OnMissionTerminee` diffusé une fois après le calcul ; minuteries (pas de Tick) nettoyées dans `ArreterChrono` et `Deinitialize` ; widgets abonnés/désabonnés dans `NativeConstruct`/`NativeDestruct` avec `AddUniqueDynamic` ; pointeurs vérifiés partout ; `bVueParPolice` distinct de `bDecouverte`, intensité figée ; règle unique `PeutEtreVueParPolice` ; commandes console sous `#if !UE_BUILD_SHIPPING` ; `UPROPERTY` réglables avec `Category` et `ClampMin/Max` ; aucun `DrawDebug`. `ReleaseGrab` après `QuitterModeLancer` : l'objet est lâché, pas lancé. `OpenLevel` après avoir levé la pause ; secours si `NiveauMenu` vide.
+- **D026 (ajout orchestrateur dans `SimulerRonde`)** : correct pour ce qui est **attaché** au pion (outils rangés ou en main : `GetAttachParentActor() == Pawn`) et seulement si `RaisonFin == Echappe` (posée avant `SimulerRonde` dans `Echapper`). Deux remarques, **non bloquantes**, pour T008/T010 :
+  1. Un objet tenu par le **PhysicsHandle** (Grab/Pull) n'est pas attaché : s'il était une preuve, il serait vu par la ronde au lieu d'être « emporté ». Aucun objet saisissable n'est une preuve aujourd'hui.
+  2. Les preuves emportées sont comptées dans « **Preuves restantes (non vues)** » (Active, non vue, pas `HorsZone`) — c'est conforme à la définition de la fiche, mais le joueur peut lire « restantes » comme « laissées dans la maison ». À trancher avec T008 (évacuation : `Emplacement = HorsZone` au départ ?).
+- Doublon : `GetTotalMaximal` refait la somme de `RecalculerScore` (justifié en commentaire : fonction `const`, pas de valeur en retard). Acceptable.
+
+### Relecture documentation
+- Journaux `gameplay-cpp` (T007) et `editeur-contenu` (T007) : toutes les sections de `CONVENTION.md` présentes ; étapes éditeur écrites en gestes ; correspondance MCP → geste (editeur-contenu §8) ; pièges listés. `notions.md` : 9 notions ajoutées, toutes les ancres pointent vers des titres existants.
+- Point mineur demandé : chaîne `/Game/FirstPerson/Lvl_FirstPerson` dans `L_MenuPrincipal.umap` — **sans effet** : c'est une entrée de la table de noms ; l'Asset Registry ne liste **aucune dépendance** de `L_MenuPrincipal` vers `Lvl_FirstPerson` (dépendances : `/Script/NavigationSystem`, `BP_GameModeMenu`). Le menu charge en 0,1 s sans charger la mission.
+- **À corriger (orchestrateur, fiche)** : la procédure de test **M6 et M7** donne des valeurs attendues d'avant D026. Avec la serpillière **en ceinture** et `S'échapper`, elle n'est plus vue : M6 donne `Vues = 0 | Restantes = 2 (empreinte + serpillière) | 0,0 %` et non `Vues = 1 | 21,4 %` ; M7 donne `Vues = 1 | 100 × 2 / 14 = 14,3 %` et non 25,0 %. Pour retrouver les valeurs écrites, il faut terminer par **`Nettoyeur.Mission.FinChrono`** (le joueur reste, la serpillière est vue) ou **poser l'outil au sol (G)** avant de s'échapper. Le *Fil pédagogique* reste à remplir à la validation (normal).
+- Écart signalé et justifié par `editeur-contenu` : ajout de `SM_SocleBouton` (cube moteur) sous le bouton, dans `Lvl_FirstPerson` (périmètre de la fiche).
+- Périmètre Git : 51 fichiers, tous autorisés par la fiche (`Source/Nettoyeur/Mission/*`, `Evidence/*`, `InteractionTypes.h`, `WidgetInteraction.*`, `PersonnageNettoyeur.*`, `Content/Nettoyeur/Mission/*`, `L_MenuPrincipal`, acteurs externes de `Lvl_FirstPerson`, `BP_FirstPersonCharacter`, `WBP_Interaction`, `DefaultEngine.ini`, doc). Rien dans `Saved/`, `Intermediate/`, `Binaries/`. Arbre de travail propre après la QA.
+
+### Procédure de validation pour le développeur
+1. **Standalone (M11)** : clic droit sur `Nettoyeur.uproject` → *Launch Game* (ou dans l'éditeur : flèche à côté de **Jouer** → *Standalone Game*, après avoir ouvert `L_MenuPrincipal`, ou directement *Launch Game* qui utilise la *Game Default Map*). Attendu : menu « NETTOYEUR » ; **Jouer** → mission, chrono `08:00` ; **Quitter** depuis le menu → la fenêtre se ferme.
+2. **Prompt (M2)** : en PIE sur `Lvl_FirstPerson`, viser le bouton sur le socle → une seule ligne `E : S'échapper`. Viser une tache avec l'éponge en main → `E : Nettoyer (Éponge)`. E sur la tache nettoie sans finir la mission.
+3. **Barre de nettoyage (M12)** : nettoyer entièrement une tache → la barre se remplit, **aucun** « MISSION TERMINÉE ! ».
+4. **Objet tenu à la fin (M8)** : console `Nettoyeur.Mission.Duree 8` → saisir une caisse (clic droit maintenu), armer le lancer (clic gauche) et attendre → la caisse **tombe** (pas lancée), l'arc disparaît, l'écran de résultat s'affiche, souris libre.
+5. **D026 en jeu** : ramasser la serpillière, essuyer une tache 2 fois (serpillière souillée), appuyer E sur le bouton → `Nettoyeur.ListePreuves` (ou le bilan) : serpillière `VuePolice=non`. Puis relancer, même chose mais terminer par `Nettoyeur.Mission.FinChrono` → serpillière `VuePolice=oui (0.50)`.
+6. Si tout est conforme : valider T007 ; demander à l'orchestrateur de corriger M6/M7 de la fiche (D026) et de remplir le Fil pédagogique.
+
+---
+
 ## QA T006 — Outils en main et ceinture — 2026-12-09
 
 ### 3e re-vérification (HEAD `b4981b6` + Live Coding) — 2026-12-09
