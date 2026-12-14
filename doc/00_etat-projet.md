@@ -72,7 +72,7 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11) ← `tache/T011-maison` (✅ 2026-12-14) ← `tache/T012-executable` (✅ 2026-12-14). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ 2026-12-14) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11) ← `tache/T011-maison` (✅ 2026-12-14) ← `tache/T012-executable` (✅ 2026-12-14). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
@@ -91,7 +91,7 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T001 | Unifier la visée, nettoyage par profil, prompt par interaction | ✅ Terminé, mergé (2026-11-16) |
 | T002 | Lancer un objet | ✅ Validé (2026-12-08), non mergé |
 | T002b | Lancer visé (trajectoire, molette), contrôles D019 | ✅ Validé (2026-12-09), non mergé (D011) |
-| J001 | Jalon tache de sang animée | ✅ QA, en attente du développeur |
+| J001 | Jalon tache de sang animée | ✅ Validé (confirmé le 2026-12-14) |
 | T003 | Preuves + registre + score | ✅ Validé (2026-12-08), non mergé (D011) |
 | T004 | Nettoyage → preuves | ✅ Validé (2026-12-08), non mergé (D011) |
 | T005 | Types de preuve en données | ✅ Validé (2026-12-09), non mergé (D011) |
