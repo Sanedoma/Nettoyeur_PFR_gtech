@@ -1,7 +1,7 @@
 # État réel du projet — NETTOYEUR
 
 > Tenu par l'orchestrateur. Seul ce fichier fait foi sur ce qui est **réellement** implémenté.
-> Dernière mise à jour : 2026-11-16 — fin de T001 (visée unique, nettoyage par le profil, prompt par interaction).
+> Dernière mise à jour : 2026-12-08 — feuille de route de la Version A (T003 à T009, D012), début de T003.
 
 ## Position dans le plan du GDD
 
@@ -11,6 +11,7 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 
 | Élément | Fichiers | État |
 |---|---|---|
+| Preuves + registre + score de détection | `Source/Nettoyeur/Evidence/` (`UEvidenceComponent`, `UEvidenceSubsystem`), commandes console `Nettoyeur.Score`, `Nettoyeur.AfficherScore`, `Nettoyeur.Test*` | ✅ Validé (2026-12-08), branche T003 ; pas encore branché sur le nettoyage (T004) |
 | Projet UE 5.7.4, module C++ `Nettoyeur` | `Nettoyeur.uproject`, `Source/Nettoyeur/Nettoyeur.Build.cs` | ✅ Compile (Build.bat, 0 erreur / 0 warning — QA 2026-11-12) |
 | Nettoyage progressif (4 essuyages → la preuve disparaît) | `ComposantNettoyage.h/.cpp`, `PreuveNettoyable.h/.cpp`, `BP_PreuveNettoyable` (profil [Wipe], 0.25 par essuyage) | ✅ Validé en jeu (2026-11-16) ; décidé par le profil (`CanFocusPerform(Wipe)`), utilise la visée de `UInteractionComponent` (plus de trace propre) |
 | Prompt d'interaction (une ligne par interaction autorisée) | `WidgetInteraction.h/.cpp` (parent C++ de `WBP_Interaction`, écoute `OnFocusChanged` / `OnHoldChanged`), textes dans les Class Defaults (*Interaction \| Prompt*) ; `WBP_Interaction` créé au BeginPlay de `BP_FirstPersonCharacter` | ✅ Validé en jeu (2026-11-16) : « E : Nettoyer » + barre sur la preuve, « R (maintenir) : Tirer » sur l'objet Pull, masqué pendant qu'on tient un objet |
@@ -23,13 +24,12 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 | Game Mode / maps | `BP_FirstPersonGameMode` ; Startup et Game Default = `Lvl_FirstPerson` | ✅ |
 | `L_Maison01` | Niveau de test « première maison » (1 preuve, pas d'objet Pull/Grab), référencé par rien | 🟡 Inutilisé pour l'instant |
 | `BP_ObjetGrab_Test1` | Profil [Pull] (pas Grab), racine Geometry Collection vide, placé dans aucun niveau | ❌ Mal configuré |
-| `BP_FirstPersonCharacter_Backup` | Sauvegarde d'avant le reparentage (parent `Character`), référencée par rien | ❓ À garder ou supprimer : **décision du développeur** |
 | Plugin EngineWire (pilotage de l'éditeur par MCP) | `Nettoyeur.uproject` (voir `decisions.md` D006) | ✅ Actif |
 
 Détail complet : `doc/agents/editeur-contenu.md` (T000 partie A) et `doc/agents/gameplay-cpp.md` (T000 partie B).
 
 ## Ce qui n'existe pas encore
-Lancer, accroupissement, Evidence Component, registre/Subsystem, score, contenant, lampe UV, mission, inspection, écran de résultat.
+Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, lampe UV, mission, inspection, écran de résultat.
 
 ## Dette technique connue (numérotation de `gameplay-cpp.md` §2.9)
 | # | Problème | Traité dans |
@@ -57,19 +57,26 @@ Lancer, accroupissement, Evidence Component, registre/Subsystem, score, contenan
 - Nouvelles remarques QA T001 pour T003/T004 : la barre n'est jamais remise à 0 (deuxième preuve) ; un acteur [Wipe] qui n'est pas une `APreuveNettoyable` affiche le prompt sans effet ; la progression 1.0 peut être diffusée deux fois.
 - ~~`Nettoyeur.uproject`~~ : commité séparément le 2026-11-12, voir `decisions.md` D006.
 - Fichier non suivi `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/0/I6/M8RK6YKWGV6E3Q8C5UHZX3.uasset` (un PointLight dans `Lvl_FirstPerson`) : garder ou supprimer ?
-- `BP_FirstPersonCharacter_Backup` : garder ou supprimer ?
+- ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
+
+## Branches (D011)
+`master` (T001) ← `tache/T002-lancer-objet` (⏸️ extension lancer visé à faire) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅ validée, non mergée).
+`organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-**T002** — Ajouter le lancer d'objet (voir la fiche).
+**T004** — Brancher le nettoyage sur les preuves (branche `tache/T004-nettoyage-preuves`, depuis T003).
 
-## Prochaine tâche
-T003 — Composant de preuve + registre + score en debug (après validation de T002).
+## Feuille de route
+Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020), vision validée dans `doc/design/deroulement-mission.md`.
 
 ## Backlog
-| Tâche | Titre | Agent | Statut |
-|---|---|---|---|
-| T000 | Vérifier la config éditeur + documenter l'existant | editeur-contenu, gameplay-cpp | ✅ Terminé (2026-11-12) |
-| T001 | Unifier la visée et faire passer le nettoyage par le profil | gameplay-cpp | ✅ Terminé (2026-11-16) |
-| T002 | Ajouter le lancer d'objet | gameplay-cpp + editeur-contenu | En cours |
-| T003 | Composant de preuve + registre + score en debug | gameplay-cpp | À faire |
-| T004 | Brancher le nettoyage sur l'intensité des preuves | gameplay-cpp + editeur-contenu | À faire |
+| Tâche | Titre | Statut |
+|---|---|---|
+| T000 | Vérifier la config éditeur + documenter l'existant | ✅ Terminé (2026-11-12) |
+| T001 | Unifier la visée, nettoyage par profil, prompt par interaction | ✅ Terminé, mergé (2026-11-16) |
+| T002 | Lancer un objet (+ suite : lancer visé) | ⏸️ Lancer fonctionnel ; suite « lancer visé » à faire |
+| J001 | Jalon tache de sang animée | ✅ QA, en attente du développeur |
+| T003 | Preuves + registre + score | ✅ Validé (2026-12-08), non mergé (D011) |
+| T004 | Nettoyage → preuves | En cours |
+| T005–T020 | Voir `doc/feuille-de-route.md` | À faire |
+| A001–A003 | Piste art | À faire |

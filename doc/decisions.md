@@ -46,3 +46,23 @@
 **Décision :** une tâche T (code) et une tâche A (art) peuvent avancer en même temps, au maximum une par piste. L'import et le travail dans `Content/` / l'éditeur Unreal restent faits par un seul agent à la fois. Branches `tache/T00X-nom` et `art/A00X-nom` ; un git worktree par piste active. Remplace la règle « un seul module à la fois » de la première version de `CLAUDE.md` pour ce qui concerne la piste art.
 **Raison :** les deux pistes ne touchent pas les mêmes fichiers ; le développeur a demandé d'accélérer (2026-11-16).
 **Correction de D005 :** la branche principale du dépôt s'appelle `master` (et non `main`).
+
+## D011 — Branches chaînées tant que T002 est en pause — 2026-12-08
+**Décision :** tant que T002 (lancer) n'est pas mergée, chaque nouvelle tâche code part de la branche de la tâche précédente (`T002` → `J001` → `T003` → `T004` → …) au lieu de `master`. Les merges dans `master` se font ensuite **dans cet ordre**, chacun après validation du développeur.
+**Raison :** J001 et les tâches suivantes s'appuient sur le code de T002 déjà compilé dans l'éditeur ; repartir de `master` ferait perdre Launch et la tache de sang. Exception temporaire à D005 (« depuis `master` à jour »).
+
+## D012 — Feuille de route de la Version A (première boucle) — 2026-12-08
+**Décision :** la Version A du GDD (§2.1) est atteinte par les tâches T003 (preuves + registre + score), T004 (nettoyage → intensité), T005 (inspection, résultat, recommencer), T006 (objet déplacé), T007 (corps proxy + contenant), T008 (accroupissement), T009 (niveau de la première mission). La boucle est fermée dès T005 ; T006–T007 ajoutent les décisions (nettoyer / remettre / cacher) ; T009 assemble. La lampe UV, les decals et l'inspection mise en scène restent en Version B.
+**Raison :** fermer la boucle le plus tôt possible (GDD §11 : « une boucle complète, même avec des graphismes temporaires ») puis l'enrichir sans casser le socle.
+
+## D013 — Règles de score des preuves Masquée et Invalide (v1) — 2026-12-08
+**Décision :** une preuve **Masquée** contribue 0 au score mais sa gravité reste dans le total (cacher fait baisser le score, comme nettoyer) ; une preuve **Invalide** sort complètement du calcul (numérateur et total). Règle provisoire, à revoir quand T007 (contenant) sera testé.
+**Raison :** GDD §5.5 (« une trace masquée utilise une règle explicitement définie ») ; Invalide est un état de debug (§5.2) qui ne doit pas fausser le score.
+
+## D014 — Une preuve détruite reste dans le total du score — 2026-12-08
+**Décision (validée par le développeur) :** quand l'acteur d'une preuve est détruit, sa gravité reste dans le total maximal ; elle compte 0 au numérateur (retirée de la scène). Seule une preuve **Invalide** sort du total (D013). Implémenté en T004.
+**Raison :** sinon détruire une preuve déjà nettoyée fait monter le score (QA T003 : 38,9 % → 50 %) ; GDD §5.5 « total calculé à partir des traces attendues dans la mission ».
+
+## D015 — Vision de mission validée et feuille de route « code complet » — 2026-12-08
+**Décision (développeur) :** le déroulement d'une mission est celui de `doc/design/deroulement-mission.md` (QG = menu et boutique ; outils dans le van, gérés en mission ; tableau du van avec preuves découvertes, sans score ; van conduisible pouvant contenir des preuves ; action proposée seulement avec l'outil adéquat ; corps caché / enterré / embarqué ; fin de chrono → rester caché ou fuir sans être vu ; police au retour avec jauge de méfiance ; options offensives non létales ; rapport au QG ; missions express plus tard). L'objectif est de terminer **tout le code de la boucle** avant l'art, les VFX, le son et l'optimisation. La feuille de route `doc/feuille-de-route.md` (T004–T020) **remplace D012** ; les fiches T005–T009 de D012 sont supprimées (jamais commencées). Le GDD reçoit un §4.6.
+**Raison :** demande du développeur du 2026-12-08.

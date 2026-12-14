@@ -4,6 +4,93 @@
 
 ---
 
+## QA T003 — Composant de preuve, registre global et score de détection — 2026-12-08
+**Verdict :** ✅ Validé QA — en attente du développeur. Tous les scénarios de la fiche (a à k) donnent exactement les valeurs attendues ; aucun avertissement ni erreur du jeu dans le log. Points non bloquants listés en fin d'entrée pour l'orchestrateur.
+
+### Périmètre
+- Diff de T003 seul (`git diff 128a24f..bb92b96`, car la branche part de J001, D011) : 5 fichiers créés dans `Source/Nettoyeur/Evidence/` + documentation (journal `gameplay-cpp`, `notions.md`, fiches, `decisions.md`, `00_etat-projet.md`, `doc/design/catalogue-preuves.md`) + la suppression de `BP_FirstPersonCharacter_Backup.uasset` (commit ORG 2bb7a5b, hors T003, décidée par l'orchestrateur).
+- **Aucun** fichier source existant modifié (`PreuveNettoyable.*`, `ComposantNettoyage.*`, `InteractionComponent.*`, `Nettoyeur.Build.cs` inchangés depuis 128a24f). Rien dans `Saved/`, `Intermediate/`, `Binaries/`, aucun `*.blend1`.
+- Après mes tests : `git status` **vide** (aucun `.uasset` / `.umap` modifié, rien sauvegardé).
+
+### Compilation
+- Pas de recompilation (consigne : l'éditeur est ouvert sur la DLL compilée par l'orchestrateur, Build.bat `Result: Succeeded`, 0 erreur, 0 avertissement).
+- Preuve indirecte que la DLL chargée est la bonne : les classes `unreal.EvidenceComponent` et `unreal.EvidenceSubsystem` existent dans le Python de l'éditeur, et les six commandes `Nettoyeur.*` répondent.
+
+### Méthode de test (retraduite en gestes)
+1. **Scénario a (zéro preuve)** : niveau `Lvl_FirstPerson` tel quel → **Play** → console : `Nettoyeur.Score`.
+2. **Pose des preuves de test** (Play arrêté) : deux **Cubes** (Ajout rapide → Formes → Cube) placés dans le niveau, renommés `Test_Sang` et `Test_Empreinte` dans l'Organiseur ; sur chacun, Détails → **+ Ajouter** → **Evidence**, catégorie **Preuve** : `Test_Sang` = Sang / « Tache de sang » / Gravité 2 / Intensité 1 / Active ; `Test_Empreinte` = Empreinte / « Empreinte » / Gravité 7 / Intensité 1 / Active. *(Fait par MCP : `EditorActorSubsystem.spawn_actor_from_object` du cube `/Engine/BasicShapes/Cube`, puis `SubobjectDataSubsystem.add_new_subobject` avec la classe `EvidenceComponent` — c'est exactement le bouton « + Ajouter » du panneau Détails. Ajouter le composant à un acteur du monde de l'éditeur a marché sans problème, l'alternative en PIE n'a pas été nécessaire.)* Valeurs relues sur le composant avant Play : 2,0 / 1,0 / Active et 7,0 / 1,0 / Active.
+3. **Play**, puis chaque commande envoyée au monde PIE (`SystemLibrary.execute_console_command(monde_PIE, ...)` = taper la commande dans la console `²` de la fenêtre de jeu). Une ligne `QA_CMD <commande>` est écrite avant chaque commande pour relire le log `Saved/Logs/Nettoyeur.log` dans l'ordre (filtre `LogPreuves`).
+4. Fin : Play arrêté, les deux cubes supprimés (Organiseur → `Suppr`) → 71 acteurs, comme au départ. Niveau **non sauvegardé**.
+
+### Critères d'acceptation (valeurs relevées dans `LogPreuves`)
+| # | Commande | Attendu | Obtenu |
+|---|---|---|---|
+| a | `Nettoyeur.Score` sans preuve | 0,0 %, 0 preuve | **0.0 % (0 preuve(s))**, aucun plantage — aussi depuis le monde de l'éditeur (la commande retrouve seule le monde PIE) |
+| b | `Nettoyeur.Score` | 100 %, intensités 1,00 | **100.0 %**, `[0] Test_Sang … Intensite=1.00 Contribution=2.00/2.00`, `[1] Test_Empreinte … 7.00/7.00` |
+| c | `Nettoyeur.AfficherScore 1` | texte jaune | `Affichage du score : oui` ; **texte à l'écran non capturé** (voir plus bas) |
+| d | `TestIntensite 0 0.5` | 88,9 % | **88.9 %** |
+| e | `TestReduire 0 0.5` | 77,8 %, Neutralisee | **77.8 %**, `Intensite=0.00 Etat=Neutralisee Contribution=0.00/2.00` |
+| f | `TestEtat 1 Masquee` | 0,0 % | **0.0 %** (`Contribution=0.00/7.00` : gravité gardée au total, conforme D013) |
+| g | `TestEtat 1 Active`, `TestIntensite 1 5` | 77,8 %, intensité 1,00 | **77.8 %**, `Intensite=1.00` (bornée) |
+| h | `TestEtat Test_Sang Invalide` (désignation par nom d'acteur) | 100,0 % | **100.0 %**, `Contribution=0.00/0.00` (hors total, conforme D013) |
+| i | `TestEtat 0 Active`, `TestIntensite 0 1`, `TestIntensite Empreinte 0.5` (par NomAffiche) puis `TestDetruire 0` | 61,1 % puis 50,0 % | **61.1 %** puis `Destruction de Test_Sang` → **50.0 % (1 preuve(s))** ; `Nettoyeur.Score` ne liste plus le sang |
+| j | Relance de Play, `TestReduire Test_Empreinte 1` | 22,2 % | **22.2 %**, empreinte Neutralisee |
+| k | Arrêt de Play (affichage à l'écran actif) puis relance | pas d'erreur, départ 100 % | **100.0 % (2 preuve(s))** au départ, aucune ligne Warning/Error du jeu entre l'arrêt et la relance |
+
+- [x] Une preuve neuve a une intensité entre 0 et 1 — b, g, et `TestIntensite 0 -1` → 0,00.
+- [x] Le score change dès qu'on modifie l'intensité — d (recalcul dans la même image que la commande).
+- [x] Une preuve neutralisée ne contribue plus — e, j.
+- [x] Score borné 0..100, 0 % sans preuve, pas de division par zéro — a, et destruction de la **dernière** preuve → 0.0 % (0 preuve(s)).
+- [x] Acteur détruit retiré du registre, score mis à jour — i.
+- [x] Tests zéro / complète / partielle / neutralisée / deux gravités — a, b, d, e, j.
+- [x] Compilation sans avertissement ; journal conforme — voir « Relecture documentation ».
+
+### Non-régression
+- Démarrage de Play (3 fois) : **aucune** ligne Warning / Error / Accessed None du jeu dans le log (la seule erreur de la session, `LogUtils: The Editor is currently in a play mode`, vient de mon propre appel Python à `get_editor_world()` pendant Play).
+- Nettoyage : en PIE, `Essuyer()` appelé 4 fois sur `BP_PreuveNettoyable`, `BP_TacheSang_1` et `BP_TacheSang_2` → `EstNettoyee` = vrai, `ProgressionNettoyage` = 1,0, puis après le fondu `bHidden` = vrai et collision de l'acteur coupée, pour les trois. Aucun composant Evidence sur ces acteurs (pas de doublon avant T004, conforme à la fiche).
+- Grab / Pull / Lancer : non retestés en jeu ; **code inchangé** par T003 (aucune modification de `InteractionComponent.*` depuis 128a24f) et aucune erreur au BeginPlay.
+
+### Cas limites testés
+| Commande | Résultat |
+|---|---|
+| `TestIntensite` (sans argument), `TestIntensite 0`, `TestIntensite 0 abc` | Warning « Usage : … », rien ne change |
+| `TestIntensite 9 0.5`, `TestIntensite Inconnu 0.5`, `TestDetruire 3` | Warning « Preuve introuvable », rien ne change |
+| `TestDetruire` (sans argument) | Warning « Usage » |
+| `TestEtat 0 Revelee` | Warning « Etat inconnu » ; `TestEtat 0 masquee` (minuscules) accepté |
+| `TestReduire 0 -0.3` | sans effet (quantité ≤ 0) |
+| `TestReduire` sur une preuve **Masquée** | sans effet (seule une preuve Active se nettoie) |
+| `TestReduire 0 5` puis `TestReduire 0 0.1` | intensité bornée à 0 → Neutralisee ; 2e appel sans effet (double appui) |
+| `AfficherScore` sans argument, deux fois | bascule non → oui |
+| Destruction de la dernière preuve | 0.0 %, 0 preuve, pas de division par zéro |
+| Commande envoyée au monde de l'éditeur pendant Play | retrouve le monde PIE |
+
+### Relecture code (piste code)
+- **Conforme** : pas de Tick (`bCanEverTick = false`, pas de Tick dans le Subsystem) ; registre en `TWeakObjectPtr` + `RemoveAll` des pointeurs morts ; `AddUnique` contre le double enregistrement ; enregistrement au `BeginPlay`, retrait à l'`EndPlay` avant `Super::EndPlay` ; pas de recalcul pendant le `bIsTearingDown` ; message à l'écran retiré au `Deinitialize` ; dénominateur testé contre `UE_KINDA_SMALL_NUMBER` + `Clamp(0,100)` ; formule commentée avec exemple chiffré ; `DoesSupportWorldType` = Game/PIE ; commandes console dans `#if !UE_BUILD_SHIPPING` et namespace anonyme ; toutes les entrées des commandes vérifiées (nombre, index, nom, état) ; règles Masquée/Invalide écrites à un seul endroit (`GetContributionScore` / `GetContributionMaximale`) et conformes à **D013** et au GDD §5.5 ; `NomAffiche` présent ; pas de Data Asset (conforme §10.2) ; identifiants sans accents.
+- **Remarques non bloquantes (pour l'orchestrateur / T004)** :
+  1. **Destruction et total maximal** : une preuve détruite sort aussi du dénominateur. Détruire une preuve **déjà neutralisée** fait donc **monter** le score (ex. sang neutralisé 0/2 + empreinte 3,5/7 = 38,9 % → on détruit le sang → 3,5/7 = 50 %). Le GDD §5.5 dit que le total maximal se calcule « à partir des traces attendues dans la mission ». Sans conséquence en T003 (rien ne détruit de preuve en jeu), mais à trancher avant que T004/T006/T007 puissent détruire ou retirer des preuves (ex. figer le total au début de mission, ou garder les preuves détruites dans le total).
+  2. `DefinirEtat(Active)` sur une preuve neutralisée la rend Active avec intensité 0 (contribution 0) : état incohérent possible, accessible seulement par les commandes de debug. À garder en tête pour T004.
+  3. `GetPreuves()` est un nœud **pur** en Blueprint (const + BlueprintCallable) : documenté, acceptable.
+
+### Relecture documentation
+- Entrée T003 de `doc/agents/gameplay-cpp.md` : toutes les sections du modèle présentes (« Aucun » pour l'export) ; explications fichier par fichier, tableau des règles par état, formule avec exemples, procédure de test dans la fiche.
+- Notions nouvelles expliquées **et** ajoutées à `doc/notions.md` avec ancres valides : World Subsystem, `TWeakObjectPtr`, `AddOnScreenDebugMessage`, catégorie de log, commande console, réflexion des enums / template, namespace anonyme / `UE_BUILD_SHIPPING`, compléments `TArray`. Notions déjà connues liées (BeginPlay, EndPlay, delegate dynamique multicast, déclaration anticipée, FText, lambda, source unique) : toutes les ancres existent.
+- ⚠️ À mettre à jour (orchestrateur, non bloquant) : §5 et §7 du journal `gameplay-cpp` disent encore « Compilation : non lancée » ; ajouter le résultat de Build.bat de l'orchestrateur.
+
+### Limites de mon test
+- **Capture du texte jaune** (`Nettoyeur.AfficherScore 1`) : `ue_screenshot` rend la scène sans les messages de debug ; non obtenue. L'appel `AddOnScreenDebugMessage` est relu dans le code et la commande répond « oui » → à voir par le développeur (étape 3 ci-dessous).
+- Le Subsystem n'est pas accessible depuis le Python de l'éditeur (`World.get_subsystem` n'existe pas) : `OnScoreChanged` n'a pas été écouté directement ; son appel est relu dans le code.
+
+### Procédure de validation pour le développeur
+1. Dans `Lvl_FirstPerson`, poser deux cubes `Test_Sang` (Evidence : Sang, « Tache de sang », Gravité 2) et `Test_Empreinte` (Empreinte, « Empreinte », Gravité 7) comme dans la fiche T003 §1. **Ne pas sauvegarder** le niveau.
+2. **Play** (Alt+P), console `²` : `Nettoyeur.Score` → 100,0 %, deux preuves.
+3. `Nettoyeur.AfficherScore 1` → **vérifier le texte jaune en haut à gauche** (score + 2 lignes).
+4. `Nettoyeur.TestIntensite 0 0.5` → le texte passe à **88,9 %** tout de suite ; `Nettoyeur.TestReduire 0 0.5` → **77,8 %** ; `Nettoyeur.TestDetruire 1` → le cube empreinte disparaît, **0,0 %** (seul reste le sang neutralisé).
+5. Échap pour arrêter : **le texte jaune doit disparaître** ; relancer Play : 100 % au départ, rien d'affiché tant qu'on ne retape pas la commande.
+6. Viser une tache de sang, appuyer 4 fois sur **E** → elle s'efface et disparaît comme avant ; Grab / lancer un objet comme avant.
+7. Arrêter Play, supprimer les deux cubes (Organiseur → `Suppr`), vérifier dans GitHub Desktop / `git status` qu'aucun `.umap` / `.uasset` n'est modifié.
+
+---
+
 ## QA J001 — Tache de sang animée nettoyable — 2026-11-16
 **Verdict :** ✅ Validé QA — en attente du développeur. Aucun problème bloquant dans le périmètre J001. Un point **bloquant pour le commit** (hors périmètre, pour l'orchestrateur) : voir « Périmètre ». Restent pour le développeur : la vraie touche E au clavier, l'aspect visuel, le compte rendu (en cours, orchestrateur).
 

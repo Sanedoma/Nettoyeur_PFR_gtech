@@ -199,6 +199,21 @@ Deux issues fondamentales sont définies dans la boucle fournie :
 
 Dans le prototype, la sortie peut être un déclencheur de fin et l’inspection une phase calculée. Les poursuites et contrôles routiers attendent une version ultérieure.
 
+## 4.6 Déroulement validé par le développeur (2026-12-08)
+
+Cette section **remplace** les points des §4.1, §4.3, §4.5, §8.1 et §9 qui la contredisent. Détail : `doc/design/deroulement-mission.md` ; catalogue des preuves : `doc/design/catalogue-preuves.md`.
+
+- **Le menu principal est le QG** : lancer une mission, lire le rapport, acheter les outils. Les outils achetés sont **dans le van** ; on les prend, sélectionne et lâche **pendant la mission**.
+- **Le van** se conduit jusqu'au lieu ; c'est la base mobile. Son **tableau** affiche briefing, objectifs, chrono et **preuves découvertes** — jamais le score ni les preuves créées par le joueur. **Le van peut contenir des preuves** (corps, sacs d'objets de la victime, outils souillés).
+- **Une action n'est proposée que si le joueur tient l'outil adéquat.**
+- **Le corps** peut être caché dans la maison, enterré ou embarqué dans le van.
+- **Fin du chrono** : si le joueur est encore dans la zone de la scène de crime, ses objectifs deviennent « rester caché jusqu'à la fin de l'inspection » ou « s'échapper sans être vu jusqu'au van puis à la zone d'évacuation ». Pas de bouton « Partir » obligatoire.
+- **Police au retour** : jauge de méfiance ; si elle monte, renforts pour boucler la zone ou tentative d'arrestation.
+- **Options offensives : toutes non létales** (pièges, gaz somnifère, distractions).
+- **Plus tard — missions express** : police déjà sur place, s'occuper discrètement de l'arme du crime portant les empreintes du tueur.
+- **Le rapport** s'affiche au QG.
+- **Priorité de développement** : toute la partie code / architecture / possibilités de la boucle d'abord, avec des visuels provisoires ; art, VFX, son, design de niveaux et optimisation ensuite.
+
 # 5. Système central : les traces et les preuves
 
 ## 5.1 Modèle de donnée
