@@ -4,6 +4,216 @@
 
 ---
 
+## J001 — Intégration de la tache de sang (MCP) — 2026-11-16
+
+**Objectif :** faire entrer dans Unreal la tache de sang modélisée dans Blender (mesh + 3 textures), en faire une preuve nettoyable `BP_TacheSang` et en poser deux au sol dans `Lvl_FirstPerson`, **tout en pilotant l'éditeur par le MCP Unreal**.
+**Étape du GDD :** §5.3 « Sang statique — flaque sur carrelage — nettoyage », §6 nettoyage partiel, étape 6 du plan.
+**Branche :** `tache/J001-tache-de-sang` (non changée, **aucun commit**, consigne de l'orchestrateur).
+
+> Toutes les actions ci-dessous ont été faites dans l'éditeur **ouvert**, par les outils du MCP Unreal (`ue_python` = exécution de Python dans l'éditeur, `ue_create_blueprint`, `ue_spawn_actor`, `ue_set_camera`, `ue_screenshot`). Chacune est **retraduite en clics** pour que tu puisses la refaire seul. Le tableau du §8 résume « ce que j'ai demandé au MCP → ce que ça a fait → équivalent manuel » pour le compte rendu.
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Props/SM_TacheSang.uasset` — **créé** — le Static Mesh de la flaque, importé depuis `Art/Export/Props/SM_TacheSang.fbx` ; collision simple = une boîte de 60 × 45 × **2 cm** (§4.2).
+- `Content/Nettoyeur/Materiaux/T_TacheSang_BC.uasset` — **créé** — couleur du sang (sRGB, compression Default).
+- `Content/Nettoyeur/Materiaux/T_TacheSang_ORM.uasset` — **créé** — occlusion / rugosité / métal (sRGB décoché, compression Masks).
+- `Content/Nettoyeur/Materiaux/T_TacheSang_Masque.uasset` — **créé** — masque d'effacement (sRGB décoché, compression Grayscale).
+- `Content/Nettoyeur/Preuves/BP_TacheSang.uasset` — **créé** — Blueprint enfant de `BP_PreuveNettoyable` : la preuve « tache de sang ».
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/2/O5/Q06XCKJ8NA3S08IO9BRZ87.uasset` — **créé** — l'acteur `BP_TacheSang_1` placé dans le niveau (voir [One File Per Actor](#notion-ofpa)).
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/B/NR/BA0071LCMCAM9FDEY149ZP.uasset` — **créé** — l'acteur `BP_TacheSang_2`.
+- `doc/jalons/J001/captures/unreal/01_… à 10_….png` — **créés** — captures du compte rendu (liste au §5).
+- `doc/agents/editeur-contenu.md` (cette entrée), `doc/notions.md` (5 notions), `doc/taches/J001-jalon-tache-de-sang.md` (critère coché + état).
+- **Non touchés :** `BP_PreuveNettoyable` (le cube) et sa preuve placée, tous les autres acteurs du niveau, le `.umap`, le C++, `Art/`, `PointLight_Orange` (fichier non suivi `.../0/I6/`, toujours là).
+
+### 2. Implémentation du code
+Aucune (pas de C++). Le code utilisé est l'animation de `APreuveNettoyable` écrite par `gameplay-cpp` (entrée J001, contrat matériau en §4).
+
+### 3. Configuration
+Aucune (pas de Project Settings ni de `.ini`). Les réglages d'import ont été passés **pour cet import seulement**, sans changer les préférences de l'éditeur.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- `ue_status` : un seul éditeur, projet *Nettoyeur*, 5.7.4. Je suis le seul agent dans l'éditeur.
+- Inventaire de `Content/Nettoyeur/` : aucun asset « TacheSang » existant ; `Props/` n'existait pas (créé par l'import). Pas de `MI_Gris` dans le projet (le pipeline §8 en parle comme matériau provisoire) : voir §4.3, matériau provisoire.
+- **`BP_PreuveNettoyable` est bien le Blueprint du cube de nettoyage** : classe parente `PreuveNettoyable` (C++), `MeshPreuve` = `SM_Cube` à l'échelle 0,8 × 0,8 × 0,02, matériau `M_Tache`, *Progression Par Essuyage* 0,25, profil **[Wipe]**. `BP_TacheSang` en est donc l'enfant, comme demandé.
+- L'éditeur tourne avec la DLL recompilée : *Nom Parametre Progression* (`Progression`) et *Duree Animation Essuyage* (0,4) existent dans les Class Defaults.
+
+#### 4.1 Importer `SM_TacheSang.fbx`
+Unreal 5.7 importe les FBX avec **Interchange** (voir la notion [Interchange](#notion-interchange)) : la fenêtre d'import ne ressemble plus tout à fait à celle des tutoriels UE4, mais les options du pipeline §8 s'y retrouvent.
+1. **Navigateur de contenu (Content Browser)** → `Contenu/Nettoyeur` → clic droit dans le vide → **Nouveau dossier (New Folder)** → `Props`. Double-clic pour y entrer.
+2. Bouton **Importer (Import)** → choisis `Art/Export/Props/SM_TacheSang.fbx` → **Ouvrir**.
+3. Fenêtre **Interchange / Options d'import FBX** :
+   - **Maillages statiques (Static Meshes)** → *Import Static Meshes* **coché** ; *Combine Static Meshes* **coché** (pipeline : Combine Meshes) ; *Import Skeletal Meshes* **décoché** ;
+   - **Build Nanite** : **décoché** (pipeline §8 : Nanite non ; un objet de 1 488 triangles n'en a pas besoin) ;
+   - **Collision** : **coché** (= *Generate Missing Collision*, puisque le FBX n'a pas de `UCX_`) ; *Type de collision de repli (Fallback Collision Type)* = **Box** — **écart noté** : la valeur par défaut est *Convex 18DOP* ; pour une flaque plate, une boîte est la forme la plus simple et la plus robuste, et c'est elle qu'on agrandit ensuite (§4.2) ;
+   - **Matériaux (Materials)** → *Import Materials* **décoché** ; **Textures** → *Import Textures* **décoché** (les matériaux sont faits par `rendu`, les textures importées à part) ;
+   - **Animations** → *Import Animations* **décoché**.
+4. **Importer (Import)**.
+
+Résultat : `SM_TacheSang` dans `Content/Nettoyeur/Props/`. Comme aucun matériau n'est importé, le slot 0 (nommé `MI_TacheSang`, le nom du matériau Blender) reçoit le matériau par défaut **WorldGridMaterial** (damier gris).
+
+**Contrôles faits après import** (ouvre l'asset par double-clic : l'éditeur de Static Mesh affiche ces chiffres en haut à gauche du viewport, et le panneau **Détails** les détaille) :
+| Contrôle | Où le lire | Valeur | Attendu |
+|---|---|---|---|
+| Dimensions | **Détails → Taille approximative (Approx Size)** | **60,0 × 45,0 × 0,28 cm** (X −30 → 30, Y −22,5 → 22,5, Z 0 → 0,28) | ≈ 60 × 45 × 0,28 ✔ |
+| Orientation | viewport : la flaque est **à plat**, Z = 0 sous la flaque | pivot au centre de la base, rien sous Z = 0 | ✔ |
+| Triangles / sommets | texte du viewport, et **Détails → LOD 0** | **1 488 triangles**, 823 sommets | 1 488 (journal Blender) ✔ |
+| Canaux UV | texte du viewport | 1 | ✔ |
+| Nanite | **Détails → Paramètres Nanite → Activer la prise en charge** | décoché | ✔ |
+| Collision | texte du viewport « Nombre primitives de collision » | 1 boîte | ✔ (puis agrandie, §4.2) |
+| Matériaux | **Détails → Emplacements de matériau** | 1 slot, WorldGridMaterial | ✔ (provisoire) |
+| Message Log | **Fenêtre → Journal des messages** | aucun avertissement d'import remonté par l'outil | — |
+
+#### 4.2 Collision simple : une boîte de 2 cm au lieu de 2,8 mm
+**Constat.** La boîte générée a la hauteur du mesh : **0,28 cm**. La visée du joueur est un **sweep de sphère de 10 cm** sur le canal *Visibility* (`InteractionComponent::UpdateFocus`, voir [Line Trace vs Sweep](gameplay-cpp.md#notion-line-trace-sweep)). Une sphère qui descend en biais vers le sol touche le **sol** avant la flaque quand on vise le **bord proche** de la tache : le point de contact de la sphère est décalé vers le joueur.
+
+**Mesure** (faite par MCP, en lançant le même sweep de sphère 10 cm, longueur 300 cm, depuis 3 points d'œil à 370 cm de haut, vers 31 points répartis sur la flaque, soit 93 visées) :
+| Collision | Visées qui touchent la tache | Ratées |
+|---|---|---|
+| boîte d'origine, 0,28 cm | 87 / 93 | 6, toutes sur le **bord proche** (x = −0,9) → le sweep touche le sol |
+| **boîte 60 × 45 × 2 cm** | **93 / 93** | 0 |
+
+**Décision : boîte de 2 cm de haut**, posée sur Z = 0 (de 0 à 2 cm). Pas plus haut, parce que la trace qui pose les objets au sol après un Grab (`InteractionComponent.cpp`, même canal *Visibility*) poserait un objet lâché sur la tache 2 cm au-dessus du sol ; avec 2 cm c'est invisible en pratique. La collision ne bloque **ni le joueur ni les objets physiques** (réglage du Blueprint, §4.3) : elle ne sert qu'à la visée.
+
+Étapes manuelles (éditeur de Static Mesh de `SM_TacheSang`) :
+1. Double-clic sur `SM_TacheSang` ; bouton **Collision** de la barre d'outils du viewport (icône œil → **Collision simple (Simple Collision)**) pour **afficher** la boîte verte.
+2. Clique sur la boîte verte dans le viewport pour la sélectionner. Panneau **Détails** → la boîte apparaît (*Box Elem*) avec **Centre (Center)** et **X / Y / Z** (tailles complètes, en cm).
+3. Laisse **X = 60** et **Y = 45** (déjà la taille de la flaque) ; mets **Z = 2** et **Centre Z = 1** (la boîte va alors de 0 à 2 cm ; X et Y du centre ≈ 0).
+   - Variante sans la sélectionner : menu **Collision → Supprimer la collision (Remove Collision)**, puis **Collision → Ajouter une collision simplifiée en boîte (Add Box Simplified Collision)**, puis touche **R** (échelle) et tirer la poignée bleue (Z) vers le haut, ou saisir les valeurs ci-dessus dans **Détails**.
+4. **Enregistrer (Save)** (`Ctrl+S`).
+
+Vérifié : un rayon vertical au centre de la tache placée touche maintenant à Z = 212,1 (210,1 + 2) au lieu de 210,38 ; capture 10 (boîte filaire autour de la flaque).
+
+> Détail technique, pour comprendre une bizarrerie : après avoir modifié la boîte par script, les taches **déjà placées** gardaient l'ancienne forme physique en mémoire. Il a fallu réaffecter le mesh à leur composant (vider puis remettre `SM_TacheSang`) pour qu'Unreal reconstruise leur collision. À la main, l'éditeur de Static Mesh le fait tout seul à l'enregistrement.
+
+#### 4.3 Importer les 3 textures
+1. **Content Browser** → `Content/Nettoyeur/Materiaux` → **Importer** → sélectionne les trois fichiers `Art/Textures/T_TacheSang_BC.png`, `T_TacheSang_ORM.png`, `T_TacheSang_Masque.png` → **Ouvrir**. (Pas de fenêtre d'options pour un PNG : Unreal crée trois *Texture* en sRGB / compression Default.)
+2. Double-clic sur chaque texture ; panneau **Détails** :
+| Texture | **Texture → sRGB** | **Compression → Paramètres de compression (Compression Settings)** | Format obtenu |
+|---|---|---|---|
+| `T_TacheSang_BC` | **coché** (laisser) | **Default (BC1 or BC3 with alpha)** (laisser) | DXT1 |
+| `T_TacheSang_ORM` | **décoché** | **Masks (no sRGB)** | DXT1 (BC1) |
+| `T_TacheSang_Masque` | **décoché** | **Grayscale (G8/16, R8/16)** | G8 |
+3. **Enregistrer** chaque texture (`Ctrl+S` dans son éditeur, ou disquette).
+
+Pourquoi : une couleur (BC) est stockée en sRGB ; une **donnée** (rugosité, masque) doit être lue telle quelle, sinon le seuil d'effacement `Masque > Progression` serait faussé (voir [sRGB / Non-couleur](blender-modelisation.md) côté Blender et la notion [Compression de texture](#notion-compression-texture)). Les trois textures font 1 024 × 1 024, 11 mips, groupe *World*.
+
+#### 4.4 Créer `BP_TacheSang`
+1. **Content Browser** → `Content/Nettoyeur/Preuves` → clic droit sur **`BP_PreuveNettoyable`** → **Créer une classe Blueprint enfant (Create Child Blueprint Class)**. Nomme-la **`BP_TacheSang`**. (Équivalent : clic droit dans le vide → **Classe Blueprint** → *Toutes les classes* → `BP_PreuveNettoyable`.) Voir [Blueprint enfant](#notion-blueprint-enfant).
+2. Double-clic pour l'ouvrir. Panneau **Composants** → clique **Mesh Preuve (MeshPreuve)** (hérité du C++). Panneau **Détails** :
+   - **Transformation → Échelle (Scale)** = **1 / 1 / 1** — *obligatoire* : le parent l'a réglée à 0,8 × 0,8 × 0,02 pour aplatir le cube ; sans ça, la flaque serait écrasée ;
+   - **Maillage statique (Static Mesh)** → *Static Mesh* = **`SM_TacheSang`** ;
+   - **Matériaux → Élément 0** : **laissé à `M_Tache`** (hérité du parent), **provisoire** : `rendu` le remplace par `MI_TacheSang`. Avec `M_Tache`, la tache est rouge-brun unie et **ne s'anime pas** (ce matériau n'a pas de paramètre `Progression`) : c'est normal tant que `MI_TacheSang` n'est pas posé ;
+   - **Rendu (Rendering) → Projeter une ombre (Cast Shadow)** = **décoché** — une flaque de 3 mm n'a pas d'ombre visible, et ça évite des artefacts d'ombre au ras du sol ;
+   - **Collision → Préréglages de collision (Collision Presets)** = **Custom…** puis :
+     - *Collision activée (Collision Enabled)* = **Query Only (No Physics Collision)** ;
+     - *Type d'objet (Object Type)* = **WorldDynamic** ;
+     - dans le tableau des réponses : clique **Ignorer (Ignore)** sur la ligne d'en-tête (tout ignorer), puis **Bloquer (Block)** sur la seule ligne **Visibility**.
+     Résultat : la visée (sweep *Visibility*) touche la tache ; le joueur et les objets physiques passent dessus sans la sentir. Voir la notion [Collision personnalisée](#notion-collision-custom).
+3. **Valeurs par défaut de classe (Class Defaults)** → **Détails** — rien à changer, vérifié :
+   - **Actor → Tick → Start with Tick Enabled** : **décoché** (hérité du C++, contrat `gameplay-cpp` §4.5) ;
+   - **Nettoyage → Progression Par Essuyage** = 0,25 ; **Nettoyage | Apparence → Nom Parametre Progression** = `Progression`, **Duree Animation Essuyage** = 0,4.
+4. Composant **Profil Interactions (ProfilInteractions)** → *Allowed Interactions* = **[Essuyer (Wipe)]**, hérité, non modifié.
+5. **Compiler (Compile)** → coche verte. **Enregistrer (Save)**.
+
+> Remarque à la création : un Blueprint enfant d'un **autre Blueprint** reçoit des nœuds *Event BeginPlay*, *Event ActorBeginOverlap*, *Event Tick* « fantômes » (grisés) dans son Event Graph. Le premier passage du compilateur a affiché dans *Résultats du compilateur* trois messages « *Parent: BeginPlay … avait une signature de fonction non valide - cela a désormais été corrigé* » : Unreal a réparé tout seul les nœuds d'appel au parent ; à la recompilation, plus aucun message. Ces nœuds fantômes ne s'exécutent pas et ne changent rien : **ne les relie pas** (le C++ fait déjà tout).
+
+#### 4.5 Placer deux taches dans `Lvl_FirstPerson`
+Le joueur apparaît en (0, 0, 302) sur la plateforme circulaire dont le sol est à **Z = 210** (mesuré par un rayon vertical). Les taches sont posées à **Z = 210,1** : **1 mm au-dessus du sol**, pour éviter le **z-fighting** du bord de la flaque (voir la notion [Z-fighting](#notion-z-fighting)).
+1. Niveau `Lvl_FirstPerson` ouvert. Fais glisser **`BP_TacheSang`** du Content Browser dans le viewport, sur la plateforme.
+2. **Détails → Transformation** : **Translation** = **150 / 0 / 210,1**, **Rotation** = 0 / 0 / 0. Dans l'**Organiseur (Outliner)**, clic droit → **Renommer** → `BP_TacheSang_1`.
+3. Recommence : `BP_TacheSang_2`, **Translation** = **−60 / −150 / 210,1**, **Rotation Z (lacet)** = **35°** (pour que les deux taches ne soient pas identiques à l'œil).
+4. **Fichier → Enregistrer le niveau actuel** (`Ctrl+S`) : seuls les 2 petits fichiers des acteurs sont écrits (One File Per Actor).
+
+Les deux taches sont à 1,5 m et 1,6 m du point d'apparition, à portée immédiate. La preuve cube `BP_PreuveNettoyable` (−40, 220, 210) est gardée telle quelle.
+
+#### 4.6 Enregistrement
+Pas de **Tout enregistrer** à l'aveugle : j'ai listé les paquets modifiés (exactement les 7 attendus : `SM_TacheSang`, 3 textures, `BP_TacheSang`, les 2 acteurs) puis enregistré **ceux-là seulement**. À la main : **Fichier → Enregistrer tout** ouvre une fenêtre qui liste les fichiers modifiés ; vérifie qu'il n'y a que ceux-là avant de valider. Après coup, plus aucun asset « sale » (le compteur « non enregistrés » en bas à droite revient à 0).
+
+#### 4.7 Les captures (comment elles ont été faites)
+- **`ue_screenshot`** (capture 09) déclenche un *HighResShot* du viewport de niveau. Il a d'abord **échoué** (« Screenshot did not appear … within 20s ») : quand l'éditeur est en arrière-plan, Unreal ralentit et ne redessine plus le viewport. Il a fonctionné après avoir mis la fenêtre d'Unreal au premier plan.
+- Les **éditeurs d'assets** (Static Mesh, textures, Blueprint) et le Content Browser flottant ne sont pas accessibles à `ue_screenshot` (il ne capture que le viewport). Je les ai ouverts **par MCP** (`ue_python` : *Asset Editor Subsystem → open editor for assets*, *sync browser to objects* pour placer le Content Browser sur le bon dossier) puis capturés avec une capture de **fenêtre Windows** (PowerShell, `PrintWindow`) — l'équivalent de **Win+Maj+S → Fenêtre**. Les fenêtres ont été agrandies à 1 400–1 600 px pour que le panneau Détails montre sRGB et la compression.
+- L'affichage des collisions dans le viewport (captures 03 et 10) a été activé par la commande console **`ShowFlag.Collision 1`** (à la main : viewport → menu **Afficher (Show)** → **Collision**, ou dans l'éditeur de mesh : **Collision → Collision simple**), puis remis par défaut (`ShowFlag.Collision 2`).
+- Le message rouge « Video memory has been exhausted … » visible sur certaines captures est un avertissement de la carte graphique (mémoire vidéo saturée par l'éditeur), sans rapport avec la tache. La lumière très orange vient de `PointLight_Orange` (non suivi, non touché) posé à 90 cm au-dessus de la plateforme.
+
+### 5. Compilation et tests
+- C++ : rien à compiler (hors périmètre ; DLL déjà recompilée par l'orchestrateur).
+- `BP_TacheSang` : compilé sans erreur ni avertissement (2ᵉ compilation).
+- **Vérifié dans l'éditeur (lecture par MCP)** : dimensions, triangles, UV, Nanite, collision de `SM_TacheSang` ; sRGB / compression / format des 3 textures ; composants et Class Defaults de `BP_TacheSang` (mesh, échelle 1, *Custom* Query Only, Visibility = Block, Pawn = Ignore, Camera = Ignore, profil [Wipe], Start with Tick Enabled = faux, `Progression`, 0,4 s) ; position des 2 acteurs ; visée par sweep simulé 93/93.
+- **Test en jeu : non réalisé** (hors consigne ; le matériau animé n'existe pas encore). Procédure pour `qa` / le développeur, **après** le passage de `rendu` :
+  1. **Jouer (Play)** dans `Lvl_FirstPerson`. Devant toi (vers +X) la tache 1, à droite la tache 2.
+  2. Viser la tache 1 → *attendu* « E : Nettoyer » + barre ; viser son **bord proche** aussi.
+  3. **E** quatre fois → la tache s'efface en ~0,4 s par quart, des bords vers le centre ; au 4ᵉ, elle disparaît à la fin de l'animation et la visée passe au sol.
+  4. Marcher sur une tache : aucun obstacle, aucune marche.
+  5. La preuve cube (`BP_PreuveNettoyable`) se nettoie comme avant.
+
+Captures produites (`doc/jalons/J001/captures/unreal/`, toutes relues à l'œil) :
+| Fichier | Contenu | Outil |
+|---|---|---|
+| `01_content_browser_import_SM_TacheSang.png` | Content Browser, `Nettoyeur/Props` : `SM_TacheSang` importé | `ue_python` (sync browser) + capture de fenêtre |
+| `02_content_browser_import_textures.png` | `Nettoyeur/Materiaux` : les 3 textures sélectionnées (vignettes BC, Masque, ORM) | idem |
+| `03_static_mesh_editor_SM_TacheSang_stats_collision.png` | Éditeur de Static Mesh : 1 488 triangles, 823 sommets, 1 UV, taille 60 × 45, 1 collision, Nanite décoché, boîte de collision filaire | `ue_python` (open editor) + `ShowFlag.Collision` + capture de fenêtre |
+| `04_texture_T_TacheSang_BC_sRGB_Default.png` | Éditeur de texture BC : sRGB coché, Default, DXT1 | idem |
+| `05_texture_T_TacheSang_ORM_Masks_sans_sRGB.png` | ORM : sRGB décoché, Masks (no sRGB) | idem |
+| `06_texture_T_TacheSang_Masque_Grayscale_sans_sRGB.png` | Masque : sRGB décoché, Grayscale, format G8 | idem |
+| `07_BP_TacheSang_composants_details.png` | `BP_TacheSang` : parent *BP Preuve Nettoyable*, composants hérités, échelle 1, `SM_TacheSang`, `M_Tache` provisoire, Start with Tick Enabled décoché | idem |
+| `08_niveau_taches_placees_organiseur_details.png` | Éditeur de niveau : `BP_TacheSang_1` sélectionné (150 / 0 / 210,1), les 2 taches dans l'Organiseur | `ue_set_camera` + capture de fenêtre |
+| `09_niveau_ue_screenshot_deux_taches.png` | Viewport seul, les 2 taches sur la plateforme | **`ue_screenshot`** |
+| `10_niveau_collision_simple_boite_2cm.png` | Gros plan sur la tache 1 avec la boîte de collision 60 × 45 × 2 cm | `ue_set_camera` + `ShowFlag.Collision` + capture de fenêtre |
+
+**Captures que l'étudiant peut refaire à la main s'il veut mieux cadrer** : l'éditeur de Static Mesh vu de dessus (le viewport de cet éditeur ne se pilote pas par MCP : la flaque y est vue presque de profil) — ouvre `SM_TacheSang`, menu **Collision → Collision simple**, oriente la vue au-dessus (clic droit maintenu + souris), `Win+Maj+S`.
+
+### 6. Git
+- Branche : `tache/J001-tache-de-sang` (active, non changée). **Aucun commit** (consigne).
+- Fichiers à committer par l'orchestrateur : les 5 `.uasset` de `Content/Nettoyeur/`, les 2 fichiers `__ExternalActors__/.../2/O5/` et `.../B/NR/`, les 10 PNG, ce journal, `doc/notions.md`, la fiche J001. **Ne pas** committer `.../0/I6/` (PointLight non suivi, décision du développeur). `git check-attr filter` → **lfs** pour les `.uasset` et les `.png`.
+
+### 7. Résultat et points ouverts
+- **Pour `rendu`** : créer `M_TacheSang` (Masked, paramètre scalaire **`Progression`**, défaut 0) + `MI_TacheSang` dans `Content/Nettoyeur/Materiaux/`, puis l'assigner à **`BP_TacheSang` → MeshPreuve → Matériaux → Élément 0** (c'est là que `M_Tache` est surchargé : poser le matériau sur le seul slot du mesh `SM_TacheSang` **ne suffirait pas**, la surcharge du Blueprint passerait devant). Assigner aussi au slot de `SM_TacheSang` (aperçu propre dans le Content Browser) est un plus. Les 2 acteurs placés n'ont pas de surcharge de matériau : ils suivront le Blueprint.
+- **Héritage du cube** : `BP_TacheSang` hérite de `BP_PreuveNettoyable` ; si quelqu'un change un réglage du cube que la tache ne surcharge pas (collision, profil, progression par essuyage), la tache change aussi. L'échelle, le mesh, le matériau, l'ombre et la collision sont surchargés dans `BP_TacheSang`, donc protégés.
+- **Collision de 2 cm** : un objet lâché par Grab au-dessus d'une tache se pose 2 cm au-dessus du sol (trace *Visibility* de pose). À surveiller par `qa` ; si gênant, passer à 1 cm (critère : rester ≥ 93/93 au test de visée).
+- **Pipeline (proposition à l'orchestrateur)** : §8 mentionne un matériau provisoire `MI_Gris` qui n'existe pas dans le projet ; préciser l'option Interchange *Fallback Collision Type* (Box pour les objets plats) et les réglages de texture (Masks / Grayscale) ; ajouter la consigne « 1 mm au-dessus du sol » pour les traces au sol.
+- **Captures** : un cadrage de l'éditeur de Static Mesh vu de dessus reste à faire à la main si l'étudiant le souhaite (§5).
+- `PointLight_Orange` éclaire très fortement la plateforme en orange : il fausse l'aspect du sang sur les captures ; décision au développeur (déjà signalé en T000/T002).
+
+### 8. Ce que j'ai demandé au MCP Unreal → ce que ça a fait → équivalent manuel
+| # | Demande au MCP (outil + paramètres essentiels) | Ce que ça a fait | Équivalent manuel |
+|---|---|---|---|
+| 1 | `ue_status` ; `ue_python` : lister `/Game/Nettoyeur` | Éditeur 5.7.4 trouvé ; inventaire : pas de TacheSang existant, `BP_PreuveNettoyable` présent | Regarder le Content Browser |
+| 2 | `ue_python` : *Interchange Manager → import asset* de `SM_TacheSang.fbx` vers `/Game/Nettoyeur/Props/`, pipeline générique avec `build_nanite=False`, `collision=True`, `fallback_collision_type=BOX`, `combine_static_meshes=True`, `import_materials=False`, `import_textures=False`, `import_animations=False` | `SM_TacheSang` créé, 60 × 45 × 0,28 cm, 1 488 tri, 1 boîte de collision, WorldGridMaterial | Content Browser → Importer → fenêtre d'options Interchange (§4.1) |
+| 3 | `ue_python` : lire `get_bounds`, `get_static_mesh_description().get_triangle_count`, `agg_geom.box_elems`, `nanite_settings` | Mesures du §4.1 | Ouvrir le mesh, lire le viewport et Détails |
+| 4 | `ue_python` : *Asset Tools → import asset tasks* des 3 PNG vers `/Game/Nettoyeur/Materiaux`, puis `srgb` / `compression_settings` (Masks, Grayscale) | 3 textures créées et réglées | Importer, puis Détails de chaque texture (§4.3) |
+| 5 | `ue_create_blueprint` : `BP_TacheSang`, dossier `/Game/Nettoyeur/Preuves`, parent `/Game/Nettoyeur/Preuves/BP_PreuveNettoyable` | Blueprint enfant créé | Clic droit sur le parent → Créer une classe Blueprint enfant |
+| 6 | `ue_python` : sur le composant `MeshPreuve` du CDO de `BP_TacheSang` : `static_mesh`, `relative_scale3d=(1,1,1)`, `set_collision_enabled(QUERY_ONLY)`, `set_collision_object_type(WORLD_DYNAMIC)`, réponses Ignore sauf Visibility = Block, `cast_shadow=False` ; *compile blueprint* | Composant réglé, compilé, profil devenu *Custom* | Panneau Composants → MeshPreuve → Détails (§4.4), Compiler |
+| 7 | `ue_python` : rayons verticaux `line_trace_single` autour de (0, 0) | Sol de la plateforme à Z = 210 | Regarder la position Z du sol / poser l'acteur avec la touche Fin (End) |
+| 8 | `ue_spawn_actor` ×2 : `/Game/Nettoyeur/Preuves/BP_TacheSang`, labels `BP_TacheSang_1` (150, 0, 210,1) et `_2` (−60, −150, 210,1, lacet 35°) | 2 acteurs dans le niveau | Glisser le Blueprint dans le viewport, saisir la Translation (§4.5) |
+| 9 | `ue_python` : 93 `sphere_trace_single` (rayon 10, canal Visibility, 300 cm) avant/après ; modification de `body_setup.agg_geom.box_elems[0]` (Z = 2, centre Z = 1) | 87/93 → **93/93** visées | Éditeur de Static Mesh → sélectionner la boîte → Détails (§4.2) ; test réel = Play et viser |
+| 10 | `ue_python` : `sync_browser_to_objects`, `open_editor_for_assets`, `close_all_editors_for_asset` ; `ue_set_camera` ; console `ShowFlag.Collision 1/2` ; `ue_screenshot` | Bons écrans ouverts pour les 10 captures | Double-clics, déplacer la vue, menu Afficher → Collision, Win+Maj+S |
+| 11 | `ue_python` : `get_dirty_content_packages` / `get_dirty_map_packages`, puis `save_packages` sur ces 7 paquets | 7 fichiers écrits, plus rien de « sale » | Fichier → Enregistrer tout, en vérifiant la liste |
+
+### 9. Notions nouvelles (ajoutées à `doc/notions.md`)
+
+<a id="notion-interchange"></a>
+> **Notion nouvelle — Interchange (le système d'import d'Unreal 5)**
+> Depuis UE 5.5, les FBX, OBJ, glTF et les images sont importés par **Interchange** au lieu de l'ancien importeur FBX. Interchange lit le fichier, puis applique un **pipeline** (une liste de réglages : faut-il créer des Static Meshes, des matériaux, des textures, de la collision, Nanite…) et crée les assets. La fenêtre d'options d'import montre ce pipeline ; les cases du pipeline §8 (*Generate Missing Collision*, *Import Materials*…) y portent parfois un nom un peu différent (*Collision*, *Fallback Collision Type*). Un **Reimport** réutilise les réglages enregistrés dans l'asset (Détails → *Asset Import Data*), d'où la règle « Reimport, jamais supprimer puis réimporter ».
+
+<a id="notion-compression-texture"></a>
+> **Notion nouvelle — Compression d'une texture (Compression Settings) et sRGB dans Unreal**
+> Unreal ne garde pas le PNG tel quel : il le **compresse** pour la carte graphique. Le réglage **Compression Settings** dit ce que contient l'image : **Default** pour une couleur (BC1/DXT1, ou BC3 s'il y a de l'alpha) ; **Masks (no sRGB)** pour des données rangées dans R, G, B (ORM) — chaque canal est lu tel quel ; **Grayscale** pour une seule valeur par pixel (masque) — format G8, sans perte de précision sur ce canal. La case **sRGB** dit si les valeurs sont des couleurs à convertir (coché) ou des nombres à lire directement (décoché). Erreur classique : un masque laissé en sRGB → la valeur 0,5 du fichier est lue ≈ 0,21 et l'effacement part beaucoup trop vite. Côté Blender : [sRGB / Non-couleur](blender-modelisation.md).
+
+<a id="notion-collision-custom"></a>
+> **Notion nouvelle — Collision personnalisée (Custom) : Query Only, Object Type, réponses par canal**
+> Au lieu d'un préréglage (*BlockAllDynamic*, *PhysicsActor*…), on peut choisir **Custom** et régler trois choses : **Collision Enabled** — *Query Only* = l'objet répond aux traces/sweeps mais pas à la physique (on le traverse) ; *Physics Only* = l'inverse ; *Query and Physics* = les deux. **Object Type** — ce que l'objet « est » pour les autres (WorldDynamic = objet du décor qui peut bouger). **Réponses** — pour chaque canal de trace (*Visibility*, *Camera*) et chaque type d'objet (*Pawn*, *PhysicsBody*…) : Ignore / Overlap / Block. Pour une tache au sol : Query Only + Block sur *Visibility* seulement → visable, mais ni le joueur ni les objets ne butent dessus. Voir aussi [Canaux de collision](gameplay-cpp.md#notion-canaux-collision) et [Simulate Physics et Collision Presets](#notion-collision-physique).
+
+<a id="notion-collision-simple-mesh"></a>
+> **Notion nouvelle — Collision simple d'un Static Mesh (boîte, sphère, capsule, convexe)**
+> Un Static Mesh a deux collisions possibles : la **complexe** (ses vrais triangles, chère) et la **simple** (quelques formes : boîtes, sphères, capsules, enveloppes convexes), utilisée par défaut pour la physique et les traces. Elle se voit dans l'éditeur de Static Mesh (**Collision → Collision simple**, filaire vert), s'ajoute par le menu **Collision** (*Add Box Simplified Collision*…), se modifie en sélectionnant la forme (Détails : centre, X/Y/Z) ou avec les gizmos (W/E/R). Elle **n'a pas à coller au mesh** : on la fait plus grande quand ça sert le gameplay (ici, une boîte de 2 cm pour une flaque de 3 mm, pour que la visée l'attrape).
+
+<a id="notion-z-fighting"></a>
+> **Notion nouvelle — Z-fighting**
+> Quand deux surfaces sont exactement au même endroit (la flaque à Z = 0 sur le sol à Z = 0), la carte graphique ne sait pas laquelle est devant : elles « se battent » et l'image scintille en rayures quand la caméra bouge. Remède le plus simple : décaler l'une des deux d'une petite distance — ici l'acteur est posé **1 mm** au-dessus du sol (Z = 210,1 au lieu de 210). Un decal (projection sur le sol) évite le problème autrement ; ce sera le travail de `rendu` plus tard (GDD : decals de sang).
+
+---
+
 ## T002 — Lancer un objet tenu (éditeur) — 2026-11-16
 
 **Objectif :** donner au joueur une touche « Lancer » et un objet de test qu'on peut vraiment saisir (Grab) puis lancer, placé près d'un mur pour le test « ne traverse pas ».

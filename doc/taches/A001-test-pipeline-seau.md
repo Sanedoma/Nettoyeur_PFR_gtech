@@ -1,0 +1,42 @@
+# A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
+
+**Statut :** À faire
+**Piste :** Art
+**Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
+**Branche :** `art/A001-test-pipeline`
+**Dépendances :** aucune côté code (utilise le profil [Pull] existant). L'import attend que la piste code n'occupe pas l'éditeur (CLAUDE.md §4).
+**Étape du GDD :** préparation de l'étape 9 (appartement et objets de mission), §6.2 (objets physiques)
+
+## Objectif
+Faire passer **un seul objet** par tout le circuit : modélisation Blender → export FBX → import Unreal → objet physique tirable en jeu. Les réglages qui marchent deviennent la version 1 de `doc/art/pipeline.md`.
+
+## Travail attendu
+### `blender-modelisation`
+1. Mettre en place l'arborescence `Art/` décrite dans `doc/art/pipeline.md` §2 (dossiers vides avec un `.gitkeep`).
+2. Créer `Art/Sources/Props/SM_Seau.blend` : seau d'environ **0,30 m de haut, 0,30 m de diamètre**, anse simple, pivot au centre de la base, budget « objet moyen » de la charte.
+3. Deux collisions `UCX_SM_Seau_00` (corps) et éventuellement `_01` (anse) — ou une seule si suffisant.
+4. UV propres ; **pas de texture finale** dans cette tâche : un matériau Blender nommé `MI_Seau` de couleur unie suffit.
+5. Créer les préréglages d'export `Nettoyeur_SM` (pipeline §7) et exporter `Art/Export/Props/SM_Seau.fbx`.
+6. Documenter chaque étape Blender comme un humain la ferait (CONVENTION §2, exemple Blender).
+
+### `editeur-contenu`
+1. Importer `SM_Seau.fbx` dans `Content/Nettoyeur/Props/` avec les réglages du pipeline §8.
+2. Vérifier : dimensions (~30 × 30 × 30 cm), orientation (anse dans le bon sens, objet debout), collision simple visible, aucun avertissement d'import.
+3. Créer `BP_Seau` (Blueprint enfant d'`Actor` avec `StaticMeshComponent` racine qui simule la physique + `InteractionProfileComponent` avec [Pull]) en suivant le modèle de `BP_ObjetPull_Test`, et le placer dans `Lvl_FirstPerson`.
+4. Décider avec l'orchestrateur : **Nanite activé ou non** pour ce type d'objet (noter le choix et la raison).
+
+### Corrections du pipeline
+Si l'objet arrive mal orienté, à la mauvaise taille ou avec des normales fausses, l'agent concerné **corrige le réglage**, documente l'essai et le résultat, et propose la modification de `doc/art/pipeline.md` à l'orchestrateur (qui l'applique et retire les mentions **[À valider A001]** confirmées).
+
+## Fichiers / assets autorisés
+`Art/` (arborescence + `SM_Seau.blend`, `SM_Seau.fbx`), `Content/Nettoyeur/Props/SM_Seau`, `Content/Nettoyeur/Props/BP_Seau`, `Lvl_FirstPerson` (placement uniquement), `.gitattributes` / `.gitignore` seulement si un format manque.
+
+## Critères d'acceptation
+- [ ] `SM_Seau.blend` respecte la checklist du pipeline §10 (valeurs mesurées notées dans le journal).
+- [ ] Le `.blend` et le `.fbx` sont suivis par Git LFS (`git lfs ls-files` les liste).
+- [ ] Dans Unreal, `SM_Seau` mesure environ 30 cm, est debout, l'avant dans la direction attendue.
+- [ ] La collision simple est présente et correspond à la forme ; le seau tombe et roule de façon crédible.
+- [ ] En jeu : viser le seau affiche « R (maintenir) : Tirer » ; R maintenu le fait glisser au sol ; relâcher le lâche.
+- [ ] Non-régression : nettoyage, Pull de `BP_ObjetPull_Test`, prompt inchangés.
+- [ ] `doc/art/pipeline.md` passe en version 1 (réglages confirmés ou corrigés).
+- [ ] Journaux conformes à `doc/CONVENTION.md` (sections Blender et export/import complètes).

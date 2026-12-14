@@ -40,6 +40,10 @@
 - **`constexpr`** — constante connue à la compilation, remplace un « nombre magique » → [explication](agents/gameplay-cpp.md#notion-constexpr)
 - **`IsValid(Objet)`** — non nul **et** pas en cours de destruction ; pour un pointeur gardé d'une image à l'autre → [explication](agents/gameplay-cpp.md#notion-isvalid)
 - **`Bounds` (`FBoxSphereBounds`)** — boîte englobante alignée monde : `Origin` (centre), `BoxExtent` (demi-taille) ; centre ≠ pivot → [explication](agents/gameplay-cpp.md#notion-bounds)
+- **Tick allumé à la demande (`bStartWithTickEnabled`, `SetActorTickEnabled`)** — Tick possible mais éteint ; allumé seulement le temps d'une animation → [explication](agents/gameplay-cpp.md#notion-tick-a-la-demande)
+- **`FMath::FInterpConstantTo`** — interpolation à vitesse constante, arrive exactement en un temps connu (≠ `FInterpTo`) ; vitesse ≤ 0 = immobile → [explication](agents/gameplay-cpp.md#notion-finterpconstantto)
+- **Lambda et `ContainsByPredicate`** — petite fonction sans nom `[capture](params){ corps }` passée à un `TArray` → [explication](agents/gameplay-cpp.md#notion-lambda)
+- **`VisibleInstanceOnly`, `UIMax`, `Units`** — visible seulement sur l'instance placée ; borne du curseur seulement ; unité affichée → [explication](agents/gameplay-cpp.md#notion-visibleinstanceonly-units)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Source unique de vérité ; piloté par événement vs sondage** — calculer une donnée à un seul endroit, ne prévenir qu'au changement → [explication](agents/gameplay-cpp.md#notion-source-unique-evenement)
@@ -59,6 +63,8 @@
 - **Event Graph, broches d'exécution et de données** — ordre d'exécution, nœud non relié = jamais exécuté, nœuds purs → [explication](agents/editeur-contenu.md#notion-event-graph)
 - **Maps & Modes et World Settings (GameMode Override)** — carte/Game Mode globaux vs par niveau → [explication](agents/editeur-contenu.md#notion-maps-modes-world-settings)
 - **Changer le composant racine d'un Blueprint (Make New Root)** — la racine porte la position de l'acteur ; un mesh qui simule doit être racine → [explication](agents/editeur-contenu.md#notion-changer-racine)
+- **Collision simple d'un Static Mesh (boîte, sphère, capsule, convexe)** — formes simples utilisées par les traces et la physique ; menu Collision de l'éditeur de mesh ; peut être plus grande que le mesh → [explication](agents/editeur-contenu.md#notion-collision-simple-mesh)
+- **Collision personnalisée (Custom : Query Only, Object Type, réponses par canal)** — visable sans bloquer le joueur ni la physique → [explication](agents/editeur-contenu.md#notion-collision-custom)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)
@@ -71,8 +77,30 @@
 - **`NativeConstruct` / `NativeDestruct`, `GetOwningPlayerPawn`, `AddUniqueDynamic`** — cycle de vie d'un widget en C++ (équivalent de BeginPlay / EndPlay) → [explication](agents/gameplay-cpp.md#notion-nativeconstruct)
 
 ## Rendu (matériaux, decals, Niagara…)
-_(vide)_
+- **Material Instance Dynamic (MID) : `CreateDynamicMaterialInstance`, `SetScalarParameterValue`, slot de matériau** — copie d'un matériau propre à un mesh, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-mid)
+- **Paramètre scalaire de matériau (`GetAllScalarParameterInfo`)** — nombre nommé dans le graphe du matériau, piloté par le C++ ou une instance → [explication](agents/gameplay-cpp.md#notion-parametre-scalaire)
+- **Compression d'une texture (Default, Masks, Grayscale) et sRGB dans Unreal** — couleur vs données ; un masque en sRGB fausse le seuil → [explication](agents/editeur-contenu.md#notion-compression-texture)
+- **Z-fighting** — deux surfaces au même endroit scintillent ; décaler d'1 mm → [explication](agents/editeur-contenu.md#notion-z-fighting)
+- **Blend Mode Masked et Opacity Mask (Clip Value)** — chaque pixel est gardé ou jeté selon un seuil ; effacement d'une tache → [explication](agents/rendu.md#notion-masked-opacity-mask)
+- **Material vs Material Instance (paramètres, surcharge)** — le parent porte le graphe compilé, l'instance ne change que des valeurs → [explication](agents/rendu.md#notion-material-instance)
+- **Smoothstep et bande de bord** — transition douce 0 → 1 ; `1 − smoothstep` pour isoler le front d'effacement → [explication](agents/rendu.md#notion-smoothstep-bande)
+- **Sampler Type d'un Texture Sample** — doit correspondre à sRGB/compression de la texture, sinon le matériau ne compile pas → [explication](agents/rendu.md#notion-sampler-type)
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)
 - **One File Per Actor (`__ExternalActors__`)** — un fichier par acteur placé dans le niveau → [explication](agents/editeur-contenu.md#notion-ofpa)
+- **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
+
+## Blender et 3D
+- **Mode Objet / Mode Édition** — manipuler l'objet entier ou ses sommets, arêtes, faces (Tab) → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Origine (pivot)** — point de référence de l'objet, devient le pivot dans Unreal → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Appliquer les transformations (Ctrl+A)** — graver échelle et rotation dans le mesh avant export → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Normales et orientation des faces** — côté visible d'une face ; overlay pour repérer les faces inversées → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Triangles vs quads, éventail** — un quad = 2 triangles ; le budget se compte en triangles → [explication](agents/blender-modelisation.md) (J001 §9)
+- **UV / projection depuis la vue** — dépliage de la texture sur le mesh ; projection de dessus pour un objet plat → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Texture ORM** — occlusion, rugosité, métal rangés dans R, G, B d'une seule image → [explication](agents/blender-modelisation.md) (J001 §9)
+- **sRGB / Non-couleur** — couleur convertie vs donnée lue telle quelle (Unreal : sRGB décoché) → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Masque d'effacement par seuil** — pixel visible si Masque > Progression : ordre de disparition d'une tache → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Images clés et interpolation** — touche I ; Bézier vs Linéaire entre deux clés → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Préréglage d'opérateur** — bouton + de la fenêtre d'export : réglages mémorisés (Nettoyeur_SM) → [explication](agents/blender-modelisation.md) (J001 §9)
+- **Échelle d'unité FBX** — options d'export pour que 1 m Blender = 100 unités Unreal → [explication](agents/blender-modelisation.md) (J001 §9)

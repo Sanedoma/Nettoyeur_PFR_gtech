@@ -32,3 +32,17 @@
 **Décision :** `WBP_Interaction` a pour parent la classe C++ `UWidgetInteraction`. Le widget s'abonne lui-même à `UInteractionComponent::OnFocusChanged` et `OnHoldChanged` et affiche une ligne par interaction autorisée par le profil de la cible (textes dans la table `TextesInteractions`, réglable dans les Class Defaults). Aucun composant de gameplay ne pilote le prompt ; `UInteractionComponent` est la seule source de la visée.
 **Raison :** supprime l'appel par nom (`FindFunction` + `ProcessEvent`, dette n° 5) ; un nouveau type d'interaction n'exige qu'une ligne dans la table, pas de code dans chaque composant.
 **Conséquence :** les widgets liés (`BindWidget`) `TexteInteraction` et `BarProgression` ne doivent pas être renommés dans le Designer.
+
+## D008 — Piste art Blender et pipeline Blender → Unreal — 2026-11-16
+**Décision :** les visuels (objets, décors, rigs, animations) sont produits dans **Blender 5.3** par deux nouveaux agents, `blender-modelisation` et `blender-animation`, et exportés en FBX vers Unreal. `editeur-contenu` importe les FBX ; `rendu` construit les matériaux Unreal à partir des textures livrées ; `qa` vérifie aussi les assets. Complète D004.
+**Règles :** sources `.blend` dans `Art/Sources/`, exports `.fbx` dans `Art/Export/`, textures dans `Art/Textures/` ; `.blend`, `.fbx` et textures en Git LFS ; `*.blend1` ignorés. Échelle, nommage, export et import : `doc/art/pipeline.md`. Style et budgets : `doc/art/charte.md`.
+**Raison :** le GDD prévoit un appartement, des objets physiques, un proxy du corps et des bras FPS (étapes 9 à 11) ; un pipeline figé tôt évite de reprendre les assets plus tard.
+
+## D009 — Squelette de référence : Mannequin UE5 — 2026-11-16
+**Décision :** les bras FPS et le proxy du corps sont rigués sur le squelette du Mannequin UE5 (`SK_Mannequin`, déjà dans le projet). Les objets articulés simples (portes, tiroirs) n'ont pas d'os : leur mouvement est fait dans Unreal.
+**Raison :** réutiliser l'Anim Blueprint et les animations du template, éviter le retargeting.
+
+## D010 — Deux pistes en parallèle (code T, art A), intégration Unreal en série — 2026-11-16
+**Décision :** une tâche T (code) et une tâche A (art) peuvent avancer en même temps, au maximum une par piste. L'import et le travail dans `Content/` / l'éditeur Unreal restent faits par un seul agent à la fois. Branches `tache/T00X-nom` et `art/A00X-nom` ; un git worktree par piste active. Remplace la règle « un seul module à la fois » de la première version de `CLAUDE.md` pour ce qui concerne la piste art.
+**Raison :** les deux pistes ne touchent pas les mêmes fichiers ; le développeur a demandé d'accélérer (2026-11-16).
+**Correction de D005 :** la branche principale du dépôt s'appelle `master` (et non `main`).

@@ -4,6 +4,78 @@
 
 ---
 
+## QA J001 — Tache de sang animée nettoyable — 2026-11-16
+**Verdict :** ✅ Validé QA — en attente du développeur. Aucun problème bloquant dans le périmètre J001. Un point **bloquant pour le commit** (hors périmètre, pour l'orchestrateur) : voir « Périmètre ». Restent pour le développeur : la vraie touche E au clavier, l'aspect visuel, le compte rendu (en cours, orchestrateur).
+
+### Périmètre
+- Fichiers J001 conformes à la fiche : `Art/**` (TacheSang + `.gitkeep`), `PreuveNettoyable.h/.cpp`, `SM_TacheSang`, 3 textures, `M_TacheSang`, `MI_TacheSang`, `BP_TacheSang`, 2 acteurs (`2/O5` = `BP_TacheSang_1`, `B/NR` = `BP_TacheSang_2`, vérifié par MCP), 43 captures + `prompts.md`, journaux. Rien dans `Saved/`, `Intermediate/`, `Binaries/` ; aucun asset « sale » dans l'éditeur avant et après mes tests.
+- `Art/Sources/Props/SM_TacheSang.blend1` existe sur le disque mais est ignoré par Git… **grâce au `.gitignore` non commité** (hors J001).
+- ⚠️ **Bloquant pour le commit (orchestrateur)** : les règles LFS de `*.blend`, `*.fbx`, `*.png` ne sont que dans le `.gitattributes` **de travail** (HEAD ne gère en LFS que `uasset`/`umap`). Si J001 est commité sans `.gitattributes` (et `.gitignore`), le `.blend`, le `.fbx`, les 3 PNG de `Art/Textures/` et les 43 captures partent en Git normal. Committer `.gitattributes` + `.gitignore` **avant ou avec** J001.
+- Hors J001, laissés tels quels : `.claude/agents/*`, `CLAUDE.md`, `doc/CONVENTION.md`, `doc/decisions.md`, `doc/art/`, fiches A001–A003, `PointLight_Orange` (`0/I6`).
+- `Art/Sources/Props/SM_TacheSang_textures.py` : script lisible, non prévu explicitement par la fiche ; contient un chemin **absolu** (`DOSSIER = C:\Users\...`) — à rendre relatif un jour (remarque, non bloquant).
+
+### Compilation
+- Éditeur ouvert : pas de recompilation (consigne). Relu le log UBT (`%LOCALAPPDATA%\UnrealBuildTool\Log.txt`, 20:17) de la compilation de l'orchestrateur : UHT relancé pour `PreuveNettoyable.h` avec `-WarningsAsErrors`, `[1/6] Compile PreuveNettoyable.cpp`, **`Result: Succeeded`**, 0 ligne `warning`/`error`.
+- Output Log pendant mon PIE : aucun avertissement ni erreur du jeu (seulement mes propres erreurs de script Python).
+- Avertissement ancien à 19:33 : « Failed to compile Material M_TacheSang » = 1re compilation (Sampler Type), corrigée par `rendu` (documentée) ; plus aucun échec ensuite, la tache s'affiche en PIE.
+
+### Critères d'acceptation
+- [x] Blender conforme, budgets — journal + vérifié côté Unreal : 1 488 triangles (823 sommets), 3 textures 1024², 1 slot. Pas de vérification directe dans Blender (pas nécessaire : FBX et import concordent).
+- [x] Taille / orientation — MCP : bornes X −30 → 30, Y −22,5 → 22,5, Z 0 → 0,28 cm ; Nanite non ; collision = **1 boîte 60 × 45 × 2 cm, centre Z = 1** (de 0 à 2 cm), pas de convexe.
+- [x] Prompt + barre — focus réel (`GetCurrentFocus`) obtenu sur les deux taches, `CanFocusPerform(Wipe)` = vrai. Prompt vu par `rendu` (capture 23) ; je n'ai pas fait de capture de fenêtre PIE (`ue_screenshot` ne montre pas le widget).
+- [x] Fondu ~0,4 s, disparition à la fin — PIE, relevé par image (l'éditeur en arrière-plan tourne à ~3 i/s, d'où un pas de 0,333 s) :
+  - 1er appui : `ProgressionNettoyage` = 0,25 tout de suite ; affiché 0,2083 à +0,333 s (= 0,25 × 0,333/0,4, vitesse constante exacte), 0,25 à l'image suivante, **Tick éteint** ensuite ;
+  - 2 appuis rapides (2e et 3e, à une image d'écart) : 0,4583 → recalcul de la vitesse → 0,7014 → 0,75, **pas de saut**, fin ≤ 0,4 s après le dernier appui ;
+  - 4e appui + **5e appui pendant le fondu** (via `TenterNettoyage`) : état reste 1,0, animation non relancée ; à la fin : `hidden` = vrai, collision coupée, Tick éteint, focus → sol (`StaticMeshActor_59`) ;
+  - l'autre tache garde 0 et son propre MID (indépendance vérifiée).
+  - **Pas testé avec la vraie touche E** → développeur.
+- [x] Cube comme avant — PIE, focus réel sur le cube : 0,25 / 0,5 / 0,75 sans changement, au 4e caché + collision coupée **dans le même appel** ; matériau resté `M_Tache` (aucun MID), Tick jamais allumé ; 5e appui sans effet.
+- [x] Compilation sans avertissement — voir ci-dessus.
+- [ ] Captures + compte rendu — 16 captures Blender + 27 Unreal présentes et légendées dans les journaux ; `compte-rendu` en cours de rédaction par l'orchestrateur (non relu par moi, consigne).
+
+### Non-régression
+- Nettoyage du cube : OK (ci-dessus). Prompt / focus : OK. `UComposantNettoyage` inchangé ; le delegate diffuse toujours `ProgressionNettoyage` (l'état, immédiat).
+- Grab/Pull/lancer : non retestés en jeu (code non modifié par J001). Test de chute : `BP_ObjetGrab_Test1` placé (en PIE, non enregistré) 50 cm au-dessus de `BP_TacheSang_2` → se pose **sur le sol à Z = 210,0**, pas sur la tache (la tache ignore PhysicsBody/WorldDynamic).
+- ⚠️ À observer : la trace de suivi du sol du **Pull** (`InteractionComponent.cpp` l. 299, canal Visibility) touche la boîte de 2 cm : un objet tiré au-dessus d'une tache montera de ~2 cm pendant le passage. Petit, à juger par le développeur.
+
+### Cas limites testés
+- Pas de paramètre dans le matériau (cube) → chemin immédiat, aucun message ✔.
+- Double appui pendant une animation ✔ ; appui après nettoyage complet ✔ ; appui pendant le dernier fondu ✔.
+- Lecture du code : `MeshPreuve` nul ou matériau nul → `return` avant tout accès ✔ ; `NomParametreProgression` = None → pas de MID ✔ ; `DureeAnimationEssuyage` = 0 → chemin immédiat (pas de division par zéro) ✔ (non testé en jeu).
+- Non testés : tache détruite pendant le fondu (aucun code ne détruit une preuve aujourd'hui), durée 0 en jeu.
+
+### Relecture code
+- `PreuveNettoyable.h/.cpp` lisibles, commentés en français, sans accent dans les identifiants. MID créé **seulement** si le paramètre existe (`GetAllScalarParameterInfo` + `ContainsByPredicate`) ✔ ; `bCanEverTick = true`, `bStartWithTickEnabled = false`, Tick allumé dans `Essuyer()` et éteint à l'arrivée ✔ ; `FInterpConstantTo` + recopie exacte de la cible ✔ ; masquage + collision à la fin du fondu ✔ ; état / apparence séparés (GDD §5.2) ✔.
+- `UPROPERTY` : `NomParametreProgression` / `DureeAnimationEssuyage` EditAnywhere + Category « Nettoyage|Apparence », `ClampMin 0` ✔ ; `ProgressionAffichee` VisibleInstanceOnly Transient ✔ ; `MateriauDynamique` `UPROPERTY(Transient)` (protégé du GC) ✔. Pas de DrawDebug, pas de doublon (seule classe qui anime un paramètre).
+- Remarques non bloquantes : (1) `BeginPlay` crée le MID **après** `Super::BeginPlay()`, donc après l'*Event BeginPlay* d'un Blueprint enfant (sans effet aujourd'hui, aucun graphe) ; (2) la collision reste active pendant le dernier fondu (choix documenté : prompt visible 0,4 s de plus).
+
+### Checklist d'asset (piste art)
+- [x] Source et export : `Art/Sources/Props/SM_TacheSang.blend`, `Art/Export/Props/SM_TacheSang.fbx`, `Art/Textures/T_TacheSang_{BC,ORM,Masque}.png` aux bons emplacements ; `git check-attr` → lfs (avec le `.gitattributes` de travail, voir Périmètre). `git lfs ls-files` ne les liste pas encore (non ajoutés).
+- [x] Dans Blender : pas d'inspection MCP Blender par moi ; valeurs du journal concordantes avec l'import (dimensions, triangles, 1 UV, 1 matériau). Pas d'`UCX_` : justifié (preuve non physique), collision boîte faite dans Unreal.
+- [x] Dans Unreal : textures BC sRGB/Default, ORM sans sRGB/Masks, Masque sans sRGB/Grayscale ; Sampler Types Color / Masks / Linear Grayscale ✔. `M_TacheSang` Masked, Clip 0,5, paramètres `Progression` (défaut 0) + 5 scalaires + `TeinteSang` ; `MI_TacheSang` parent `M_TacheSang`, 0 surcharge. `BP_TacheSang` : enfant de `BP_PreuveNettoyable`, `SM_TacheSang`, échelle 1, Élément 0 = `MI_TacheSang`, Custom Query Only / WorldDynamic, **Block sur Visibility seulement** (Camera, Pawn, WorldStatic, WorldDynamic, PhysicsBody = Ignore), Cast Shadow non, Start with Tick Enabled = faux, profil [Wipe].
+- [x] Acteurs : `BP_TacheSang_1` (150, 0, 210,1) et `_2` (−60, −150, 210,1, lacet 35°), échelle 1, sol mesuré à 210,0 sous chacune (1 mm d'écart anti z-fighting).
+- [ ] Remarque : le slot du mesh `SM_TacheSang` garde `WorldGridMaterial` (seule la surcharge du Blueprint pose `MI_TacheSang`) ; une tache posée hors `BP_TacheSang` serait en damier. Facultatif.
+- Lisibilité (charte §1) : capture PIE à 50 % : flaque rouge très sombre bien lisible sur le sol, mais `PointLight_Orange` écrase les couleurs ; bande de bord peu perceptible. À juger par le développeur.
+
+### Relecture documentation
+- Les 4 entrées J001 suivent le modèle (HEAD) : objectif, GDD, branche, fichiers, implémentation, configuration, étapes, tests, Git, résultat. Les actions MCP sont retraduites en clics/raccourcis et résumées dans un tableau « demande → résultat → équivalent manuel » (`editeur-contenu` §8, `rendu` §8, `blender-modelisation` §8). Étapes Blender écrites en gestes (menus FR + raccourcis) ✔.
+- `doc/notions.md` : 21 notions ajoutées ; toutes les ancres `#notion-…` des journaux `gameplay-cpp`, `editeur-contenu`, `rendu` existent ✔. Les 12 notions Blender pointent vers `blender-modelisation.md` **sans ancre** (« J001 §9 ») : fonctionnel mais moins précis — ajouter des `<a id>` serait mieux (remarque).
+- Écarts mineurs : `blender-modelisation` nomme ses sections « 2. Construction », « 8. MCP », « 9. Notions » (ordre/intitulés différents du modèle, contenu complet) ; `editeur-contenu` n'a pas de section « 4 bis Export / import » exigée par la **version de travail** de `CONVENTION.md` (non commitée) — l'import est bien détaillé en §4.1 ; `gameplay-cpp` §5 renvoie à « `CLAUDE.md` §6 » pour Build.bat (c'est le §7 dans la version actuelle) et dit encore « compilation en attente » (faite depuis par l'orchestrateur).
+- Liens d'ancres T000 (anciens, hors J001) de `gameplay-cpp` vers `editeur-contenu` reposent sur des titres auto-générés, pas sur des `<a id>` (non J001).
+
+### Procédure de validation pour le développeur
+1. Unreal ouvert sur `Lvl_FirstPerson` → **Jouer** (`Alt+P`). Les taches : devant toi (+X, 1,5 m) et à droite-arrière (−60, −150).
+2. Vise la tache 1 → « E : Nettoyer » + barre. Vise aussi son **bord proche**.
+3. Appuie **E** 4 fois, lentement : à chaque appui la barre saute d'un quart et la tache s'efface en ~0,4 s des bords vers le centre (les gouttes partent au 1er) ; au 4e, elle finit de s'effacer puis disparaît, le prompt part ~0,4 s après, la visée passe au sol.
+4. Tache 2 : **E E** très vite → pas de saut visuel ; puis E jusqu'au bout et un 5e E pendant le dernier fondu → rien ne change.
+5. Cube `BP_PreuveNettoyable` (il est en partie caché sous la caisse `BP_ObjetPull_Test`) : 4 × E → disparition **immédiate** au 4e, comme avant.
+6. Prends la caisse Grab, lâche-la au-dessus d'une tache non nettoyée → elle doit tomber **sur le sol**, pas 2 cm au-dessus. Tire (Pull) un objet par-dessus une tache → regarde s'il « saute » de ~2 cm ; dis-moi si c'est gênant.
+7. Marche sur une tache : aucun obstacle.
+8. Aspect : la tache est-elle lisible, crédible ? La bande sombre au bord de l'effacement se voit-elle ? (la lumière orange fausse les couleurs).
+9. Avant le commit : faire committer `.gitattributes` (+ `.gitignore`) avec ou avant J001 (LFS des `.blend` / `.fbx` / `.png`).
+
+---
+
 ## QA T002 — Lancer un objet tenu — 2026-11-16
 **Verdict :** ✅ Validé QA pour tout ce qui est vérifiable sans lancer le jeu (compilation, code, assets lus hors éditeur, périmètre, doc). Le graphe de `BP_FirstPersonCharacter` **n'est pas monté** (laissé au développeur, normal) et **aucun test en jeu n'a été fait** (éditeur fermé, pas d'EngineWire) : 5 critères sur 6 restent à valider par le développeur (procédure en bas).
 

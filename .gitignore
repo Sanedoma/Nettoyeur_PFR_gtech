@@ -18,3 +18,7 @@ Saved/
 # Fichiers système
 .DS_Store
 Thumbs.db
+
+# Blender : sauvegardes automatiques
+*.blend1
+*.blend2

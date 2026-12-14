@@ -4,6 +4,186 @@
 
 ---
 
+## J001 — Animation de la progression du nettoyage — 2026-11-16
+
+**Objectif :** à chaque essuyage (E), la preuve s'efface **visiblement et progressivement** (fondu animé ~0,4 s) au lieu de rester identique puis de disparaître d'un coup. La logique est en C++, l'effet visuel (des bords vers le centre) est fait par le matériau `M_TacheSang` (agent `rendu`).
+**Étape du GDD :** §5.2 (séparer état et apparence), §5.3 « Sang statique », §6 (nettoyage partiel), plan étape 6 (diminuer l'intensité progressivement, neutraliser à zéro).
+**Branche :** `tache/J001-tache-de-sang` (créée depuis `tache/T002-lancer-objet`).
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/PreuveNettoyable.h` — modifié :
+  - 3 propriétés nouvelles, catégorie **Nettoyage | Apparence** : `NomParametreProgression` (FName, `Progression`), `DureeAnimationEssuyage` (0,4 s, min 0), `ProgressionAffichee` (lecture seule, non sauvegardée) ;
+  - `BeginPlay()` et `Tick()` redéfinis ;
+  - membres privés : `MateriauDynamique` (le MID), `VitesseAnimation`, fonction `AppliquerApparence()` ;
+  - dette n° 15 (dernier reste dans ce fichier) : `ClampMin/ClampMax` retirés de `ProgressionNettoyage` (§2.6) ;
+  - commentaire de classe : quel champ est l'état, lequel est l'apparence.
+- `Source/Nettoyeur/PreuveNettoyable.cpp` — modifié : Tick possible mais éteint au départ ; `BeginPlay` crée le MID si le matériau a le paramètre ; `Essuyer()` lance l'animation ; `Tick` la fait avancer et masque la preuve à la fin.
+- `ComposantNettoyage`, `WidgetInteraction`, `InteractionComponent` — **non modifiés** (lus : ils n'utilisent que `Essuyer()`, `ProgressionNettoyage` et le profil, qui gardent le même sens).
+- `doc/agents/gameplay-cpp.md` (cette entrée), `doc/notions.md` (6 notions ajoutées).
+
+### 2. Implémentation du code
+
+#### 2.1 Principe : l'état change tout de suite, l'apparence suit
+La preuve a maintenant **deux nombres** entre 0 (sale) et 1 (propre) :
+
+| Champ | Rôle | Qui le lit | Quand il change |
+|---|---|---|---|
+| `ProgressionNettoyage` | **État** (la vérité du gameplay) | `EstNettoyee()`, `UComposantNettoyage` (delegate → barre), plus tard le score | **Immédiatement** à l'appui sur E (+0,25, plafonné à 1) — comme avant |
+| `ProgressionAffichee` | **Apparence** (ce qu'on voit) | uniquement le matériau | Glisse vers `ProgressionNettoyage` en `DureeAnimationEssuyage` secondes |
+
+C'est la séparation état / apparence du GDD §5.2 (dette n° 3 de T000) : le gameplay ne dépend jamais de l'animation. La barre de progression du prompt, alimentée par `OnProgressionNettoyageChanged` (qui diffuse `ProgressionNettoyage`), saute donc tout de suite à 25 %, 50 %… pendant que la tache s'efface en 0,4 s. On aurait pu faire l'inverse (n'augmenter l'état qu'à la fin de l'animation) : ce serait mélanger l'apparence et la règle, et un score calculé pendant ces 0,4 s serait faux.
+
+#### 2.2 `BeginPlay` — un MID seulement si le matériau a le paramètre
+```cpp
+UMaterialInterface* MateriauSource = MeshPreuve ? MeshPreuve->GetMaterial(0) : nullptr;
+if (!MateriauSource || NomParametreProgression.IsNone()) return;
+
+TArray<FMaterialParameterInfo> InfosParametres;
+TArray<FGuid> IdsParametres;
+MateriauSource->GetAllScalarParameterInfo(InfosParametres, IdsParametres);
+
+const bool bParametreTrouve = InfosParametres.ContainsByPredicate(
+    [this](const FMaterialParameterInfo& Info) { return Info.Name == NomParametreProgression; });
+if (!bParametreTrouve) return;
+
+MateriauDynamique = MeshPreuve->CreateDynamicMaterialInstance(0, MateriauSource);
+AppliquerApparence();
+```
+1. `GetMaterial(0)` = le matériau du **slot 0** du mesh, en tenant compte d'un matériau remplacé dans le Blueprint ou sur l'instance du niveau (*Détails → Matériaux → Élément 0*).
+2. On **liste** les paramètres scalaires du matériau et on cherche celui qui s'appelle `NomParametreProgression` (lambda, notion ci-dessous). Pourquoi vérifier : le cube de test `BP_PreuveNettoyable` a un matériau sans `Progression`. Si on créait quand même un MID, il ne servirait à rien ; si on envoyait la valeur à un paramètre absent, rien ne se passerait, mais on animerait pour rien et on retarderait la disparition de 0,4 s sans rien montrer. Sans paramètre : **pas de MID, pas de message**, et `Essuyer()` prend le chemin « immédiat » (§2.3) — exactement le comportement d'avant.
+3. `CreateDynamicMaterialInstance(0, MateriauSource)` crée la copie modifiable **et la pose sur le slot 0** à la place du matériau d'origine (un seul appel). Elle est gardée dans une `UPROPERTY(Transient)` ([Transient](#notion-transient)) pour que le ramasse-miettes ne la détruise pas.
+4. `AppliquerApparence()` pousse la valeur de départ (0 en jeu normal) pour que l'aspect initial ne dépende pas de la valeur par défaut choisie dans le matériau.
+
+<a id="notion-mid"></a>
+> **Notion nouvelle — Material Instance Dynamic (MID) : `CreateDynamicMaterialInstance`, `SetScalarParameterValue`**
+> Un matériau (`M_...`) est compilé dans l'éditeur ; une **instance de matériau** (`MI_...`, *Material Instance Constant*) en est une variante dont on change des **paramètres** dans l'éditeur, sans recompiler. Mais ces deux-là sont des **assets** partagés : on ne les modifie pas en jeu (toutes les taches changeraient en même temps). Pour changer un paramètre **pendant la partie**, sur **un seul objet**, on crée une **Material Instance Dynamic** : une copie légère, propre à ce mesh, qui n'existe qu'en mémoire.
+> - `Mesh->CreateDynamicMaterialInstance(Slot, MateriauSource)` : crée le MID à partir de `MateriauSource` et le met sur le slot donné ; renvoie un `UMaterialInstanceDynamic*` (nul si le slot n'existe pas).
+> - `MID->SetScalarParameterValue(TEXT("Progression"), 0.5f)` : change un **paramètre scalaire** (un seul nombre) ; il y a aussi `SetVectorParameterValue` (couleur) et `SetTextureParameterValue`.
+> - Le nom doit être **exactement** celui du nœud paramètre du matériau (majuscules comprises). Un nom inexistant ne provoque **aucune erreur** : il ne se passe rien. D'où la vérification au `BeginPlay`.
+> - Le **slot** (élément de matériau) : un mesh peut avoir plusieurs matériaux (ex. le bois et le métal d'une caisse), numérotés 0, 1, 2… dans *Détails → Matériaux*. Un mesh simple comme la tache n'en a qu'un : le slot 0.
+> Équivalent Blueprint : nœuds *Create Dynamic Material Instance* et *Set Scalar Parameter Value*. (Ajoutée à `doc/notions.md`.)
+> Doc : [Instanced Materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-materials-in-unreal-engine), [UMaterialInstanceDynamic (API)](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/Materials/UMaterialInstanceDynamic).
+
+<a id="notion-parametre-scalaire"></a>
+> **Notion nouvelle — Paramètre scalaire de matériau (`GetAllScalarParameterInfo`)**
+> Dans le graphe d'un matériau, un nœud **Scalar Parameter** (touche `S` + clic) est un nombre auquel on donne un **nom** et une valeur par défaut ; c'est la « poignée » que le C++ ou une instance peut tourner. Ici le matériau compare son masque d'effacement à `Progression` : un pixel reste visible tant que `Masque > Progression`. À 0 tout est visible, à 1 plus rien.
+> `Materiau->GetAllScalarParameterInfo(Infos, Ids)` remplit deux tableaux avec tous les paramètres scalaires du matériau (`Infos[i].Name` = le nom). On s'en sert pour savoir **si** le paramètre existe avant de créer un MID. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-lambda"></a>
+> **Notion nouvelle — Lambda et `ContainsByPredicate`**
+> Une **lambda** est une petite fonction sans nom écrite directement là où on en a besoin : `[this](const FMaterialParameterInfo& Info) { return Info.Name == NomParametreProgression; }`.
+> - `[this]` (la **capture**) : ce que la lambda a le droit d'utiliser de l'extérieur ; ici `this`, pour lire `NomParametreProgression` de l'acteur.
+> - `(const FMaterialParameterInfo& Info)` : ses paramètres, comme une fonction normale.
+> - `{ return ...; }` : son corps.
+> `TArray::ContainsByPredicate(Lambda)` appelle la lambda sur chaque élément et renvoie `true` dès qu'elle répond `true` (« le tableau contient-il un élément qui vérifie ceci ? »). C'est l'équivalent d'une boucle `for` avec `if` et `return true`, en une ligne. Même famille : `FindByPredicate` (renvoie un pointeur vers l'élément), `RemoveAll`. (Ajoutée à `doc/notions.md`.)
+
+#### 2.3 `Essuyer()` — l'état d'abord, puis animation ou immédiat
+```cpp
+if (EstNettoyee()) return;                                    // inchangé
+ProgressionNettoyage = FMath::Clamp(ProgressionNettoyage + ProgressionParEssuyage, 0.f, 1.f); // inchangé
+
+if (!MateriauDynamique || DureeAnimationEssuyage <= 0.f)      // rien à animer
+{
+    ProgressionAffichee = ProgressionNettoyage;
+    AppliquerApparence();
+    MettreAJourEtatNettoyage();                               // masque tout de suite à 1.0, comme avant
+    return;
+}
+VitesseAnimation = (ProgressionNettoyage - ProgressionAffichee) / DureeAnimationEssuyage;
+SetActorTickEnabled(true);
+```
+- Les deux premières lignes sont **identiques** à avant : +0,25 par appui, plafonné à 1, et un appui sur une preuve déjà nettoyée ne fait rien.
+- **Chemin immédiat** (cube de test, ou `DureeAnimationEssuyage = 0`) : on fait exactement ce que faisait l'ancien code.
+- **Chemin animé** : on calcule une vitesse (en « progression par seconde ») qui comble l'**écart restant** en `DureeAnimationEssuyage`. Exemple : affiché 0, cible 0,25, durée 0,4 s → 0,625 par seconde. Si on rappuie **pendant** une animation (affiché 0,15, nouvelle cible 0,5), la vitesse est recalculée sur l'écart 0,35 : l'animation repart et se termine 0,4 s après le **dernier** appui, sans saut.
+- On allume le Tick (notion ci-dessous) ; c'est lui qui fera avancer l'affichage.
+
+#### 2.4 `Tick` — vitesse constante, puis extinction
+```cpp
+ProgressionAffichee = FMath::FInterpConstantTo(ProgressionAffichee, ProgressionNettoyage, DeltaSeconds, VitesseAnimation);
+if (!FMath::IsNearlyEqual(ProgressionAffichee, ProgressionNettoyage))
+{
+    AppliquerApparence();                         // animation en cours
+    return;
+}
+ProgressionAffichee = ProgressionNettoyage;       // valeur exacte (pas 0,99999)
+AppliquerApparence();
+SetActorTickEnabled(false);
+MettreAJourEtatNettoyage();                       // masque + coupe la collision si 1.0
+```
+`IsNearlyEqual` + recopie de la cible : `Actuel + (Cible − Actuel)` en nombres à virgule peut différer de `Cible` d'un chouïa ; on recopie la valeur exacte pour que le matériau reçoive bien 1,0 et non 0,9999999.
+
+**Pourquoi une vitesse constante et pas un « ease out » (`FInterpTo`) ?** [`FInterpTo`](#notion-vinterpto) parcourt une fraction de l'écart **restant** : il ralentit sans fin et n'atteint jamais vraiment la cible. Il faudrait un seuil arbitraire pour décider « c'est fini », et la durée réelle dépendrait de ce seuil et de la vitesse, pas de `DureeAnimationEssuyage`. Avec `FInterpConstantTo`, l'animation dure **exactement** la durée réglée et se termine **exactement** sur la cible : on sait donc précisément quand masquer la preuve et éteindre le Tick. La douceur visuelle vient du matériau (bande assombrie au bord de l'effacement, bord bruité), pas de la courbe de vitesse. Si un ease est voulu plus tard, il suffira de mémoriser la valeur de départ et le temps écoulé et d'utiliser `FMath::InterpEaseOut` : la structure (Tick allumé à la demande, fin exacte) reste la même.
+
+<a id="notion-finterpconstantto"></a>
+> **Notion nouvelle — `FMath::FInterpConstantTo` (interpolation à vitesse constante)**
+> `FInterpConstantTo(Actuel, Cible, DeltaTime, Vitesse)` avance `Actuel` vers `Cible` d'au plus `Vitesse × DeltaTime` par image, **sans dépasser** la cible, et renvoie exactement `Cible` quand on y est. Différence avec [`FInterpTo`](#notion-vinterpto) : `FInterpTo` fait un pas **proportionnel à l'écart restant** (rapide puis de plus en plus lent, n'arrive jamais tout à fait) ; `FInterpConstantTo` fait des pas **égaux** (mouvement régulier, arrive en un temps connu = écart ÷ vitesse). Exemple : de 0 vers 0,25 à 0,625/s, à 60 FPS : 0,0104 par image, 0,25 atteint en 24 images = 0,4 s. ⚠️ Avec `Vitesse <= 0` la valeur **ne bouge plus** (contrairement à `FInterpTo` qui saute à la cible) : c'est pourquoi `Essuyer()` prend le chemin immédiat quand la durée vaut 0, au lieu de diviser par zéro. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-tick-a-la-demande"></a>
+> **Notion nouvelle — Tick allumé à la demande (`bStartWithTickEnabled`, `SetActorTickEnabled`)**
+> La règle du projet est « pas de Tick si un événement suffit » ([Tick](#notion-tick)). Une animation de 0,4 s a pourtant besoin d'une mise à jour à chaque image. La solution : un Tick qui **existe** mais qui est **éteint** la plupart du temps.
+> - Dans le constructeur : `PrimaryActorTick.bCanEverTick = true` (« cet acteur *peut* tiquer » : le moteur l'inscrit dans la liste des Ticks ; à `false`, on ne pourra jamais l'allumer) et `PrimaryActorTick.bStartWithTickEnabled = false` (« mais il démarre éteint »).
+> - En jeu : `SetActorTickEnabled(true)` quand l'animation commence, `SetActorTickEnabled(false)` dès qu'elle est finie. Éteint, un Tick ne coûte rien.
+> Résultat : une preuve au repos ne tique **jamais** ; elle tique au plus 0,4 s après chaque essuyage. Dans un Blueprint enfant, *Class Defaults → Acteur (Actor) → Tick → Start with Tick Enabled* montre ce réglage (décoché ici, à ne pas cocher). Équivalent Blueprint : nœud *Set Actor Tick Enabled*. (Ajoutée à `doc/notions.md`.)
+
+#### 2.5 Fin du dernier essuyage : masquage à la fin de l'animation
+`MettreAJourEtatNettoyage()` est inchangée (`SetActorHiddenInGame(true)` + `SetActorEnableCollision(false)` si `EstNettoyee()`), mais elle est maintenant appelée :
+- tout de suite dans le chemin immédiat (cube, durée 0) → **comme avant** ;
+- **à la fin de l'animation** dans le chemin animé → la tache finit de s'effacer avant de disparaître (sinon le 4e essuyage couperait le fondu au milieu).
+
+**Choix : la collision reste active pendant les 0,4 s du dernier fondu** (la fiche demande « masquage + collision coupée à la fin »). Conséquences, vérifiées en lisant les autres fichiers :
+- la visée (sweep de `UInteractionComponent`) touche encore la preuve pendant 0,4 s : le prompt « E : Nettoyer » + barre (à 100 %) reste affiché, puis disparaît quand la collision est coupée ;
+- un **5e appui** pendant ces 0,4 s : `UComposantNettoyage::TenterNettoyage()` → `Essuyer()` sort tout de suite, car `EstNettoyee()` est **déjà vrai** (l'état est passé à 1 au 4e appui) ; l'état ne change pas, l'animation n'est pas relancée. Le composant rediffuse simplement `OnProgressionNettoyageChanged(1.0)`, la même valeur qu'au 4e appui : la barre ne bouge pas. Sans conséquence, et `ComposantNettoyage` est hors périmètre ;
+- l'alternative (couper la collision au 4e appui, masquer à la fin) ferait disparaître le prompt tout de suite ; elle est possible en déplaçant `SetActorEnableCollision(false)` dans `Essuyer()`, si l'orchestrateur la préfère après le test.
+
+#### 2.6 Dette n° 15 — `ClampMin/ClampMax` sur `ProgressionNettoyage`
+`ProgressionNettoyage` est `VisibleAnywhere` (affiché, **non modifiable** dans les Détails) : un `ClampMin/ClampMax` n'y servait à rien (il ne borne que la saisie dans les Détails). Le vrai garde-fou est le `FMath::Clamp` de `Essuyer()`, inchangé. Retirer une `meta` ne change ni la valeur, ni la sauvegarde des Blueprints : **sans risque**. La dette n° 15 de `PreuveNettoyable.h` est soldée (reste ailleurs : les includes du `.h` du personnage).
+
+#### 2.7 Petits spécificateurs nouveaux
+<a id="notion-visibleinstanceonly-units"></a>
+> **Notion nouvelle — `VisibleInstanceOnly`, `UIMax`, `Units`**
+> - `VisibleInstanceOnly` : la propriété est affichée (lecture seule) dans les Détails d'une **instance** placée dans le niveau, mais pas dans les *Class Defaults* du Blueprint. Logique pour `ProgressionAffichee` : c'est une valeur de partie, qui n'a pas de sens comme « valeur de départ ». En jeu (**Play**, puis sélection de la preuve dans l'Organiseur), tu la vois évoluer. (`EditAnywhere` = modifiable partout, `VisibleAnywhere` = visible partout.)
+> - `UIMax = "2.0"` : borne seulement le **curseur** quand on glisse la valeur à la souris ; on peut taper plus. `ClampMax` bloquerait vraiment.
+> - `Units = "s"` : affiche l'unité (« 0.4 s ») dans les Détails. Purement visuel.
+> (Ajoutée à `doc/notions.md`.)
+
+### 3. Configuration
+Aucune (`Nettoyeur.Build.cs` non modifié : les matériaux dynamiques sont dans le module `Engine`, déjà en dépendance).
+
+### 4. Étapes dans l'éditeur — contrat pour `rendu` et `editeur-contenu`
+Je n'ai touché à aucun asset. Pour que l'animation fonctionne, le matériau et le Blueprint doivent respecter :
+
+1. **Nom du paramètre** : un nœud **Scalar Parameter** nommé exactement **`Progression`** (P majuscule, sans accent, sans espace) dans `M_TacheSang`. Autre nom possible, mais alors il faut le recopier dans `BP_TacheSang` → **Class Defaults** → **Détails** → **Nettoyage | Apparence** → `Nom Parametre Progression`.
+2. **Plage** : **0 = sale** (tache entière visible), **1 = propre** (plus aucun pixel visible). Valeur par défaut du paramètre : **0** (le C++ la remplace au `BeginPlay`, mais c'est ce que tu verras dans l'éditeur hors jeu). À 1, le matériau doit vraiment tout masquer (prévoir que `Masque > 1` n'est jamais vrai, ou une petite marge), sinon on verrait un « pop » au masquage final.
+3. **Slot 0** : le matériau (ou `MI_TacheSang`, instance de `M_TacheSang`) doit être sur l'**Élément 0** du mesh `MeshPreuve` (*Détails → Matériaux → Élément 0*). Le paramètre doit être déclaré dans le matériau parent : une instance hérite de ses paramètres, c'est bien `MI_TacheSang` qu'on pose. Les autres slots ne sont pas animés.
+4. **Durée** : `Duree Animation Essuyage` (0,4 s par défaut) se règle dans la même catégorie ; **0** = pas d'animation (disparition immédiate comme le cube).
+5. **Ne pas cocher** *Start with Tick Enabled* dans *Class Defaults → Actor → Tick* de `BP_TacheSang` (inutile : le C++ l'allume quand il faut ; coché, la preuve tiquerait dès le départ pour rien jusqu'au premier essuyage).
+6. **Collision** : inchangée par le code ; le mesh doit bloquer le canal *Visibility* pour être visé (cf. fiche). Comme la tache est très plate (≤ 3 mm), une collision simple un peu plus épaisse que le mesh facilite la visée (à voir avec `editeur-contenu`).
+7. `BP_PreuveNettoyable` (cube) : **rien à faire** ; son matériau n'a pas `Progression`, il se comporte comme avant.
+
+### 5. Compilation et tests
+- **Compilation : faite par l'orchestrateur le 2026-11-16** (éditeur fermé, Build.bat depuis PowerShell, commande de `CLAUDE.md` §7) : `Result: Succeeded`, 0 erreur ; confirmée par `qa` (UHT en `-WarningsAsErrors`, 0 avertissement). Pendant ma tâche l'éditeur était ouvert ; je n'ai fermé ni tué aucun processus.
+- Vérifications faites sans compiler, dans les en-têtes du moteur 5.7 : `UMaterialInterface::GetAllScalarParameterInfo(TArray<FMaterialParameterInfo>&, TArray<FGuid>&) const` (`Engine/Source/Runtime/Engine/Public/Materials/MaterialInterface.h`) ; `UPrimitiveComponent::CreateDynamicMaterialInstance(int32, UMaterialInterface*, FName)` (`Classes/Components/PrimitiveComponent.h`) ; `FMath::FInterpConstantTo` (`Core/Public/Math/UnrealMathUtility.h`, qui ne bouge pas si la vitesse est ≤ 0 — d'où le chemin immédiat). Fichiers en UTF-8 sans BOM, fins de ligne CRLF.
+- **Tests en jeu : non réalisés.** À faire par `qa` après compilation :
+  1. **Cube** `BP_PreuveNettoyable` : 4 × E → disparition **immédiate** au 4e, plus de prompt ; un 5e E ne fait rien. Aucun nouveau message dans l'Output Log.
+  2. **Tache** `BP_TacheSang` (matériau avec `Progression`) : chaque E → la barre saute tout de suite à 25/50/75 % et la tache s'efface en ~0,4 s ; au 4e, la barre est à 100 %, la tache finit de s'effacer puis disparaît, le prompt disparaît ~0,4 s après l'appui, la visée passe à travers.
+  3. Appuis rapides (E, E en 0,2 s) : pas de saut visuel, l'effacement va jusqu'à 50 % en ~0,4 s après le 2e appui.
+  4. 5e E pendant le dernier fondu : rien ne change (état reste 1, pas de relance).
+  5. `Duree Animation Essuyage = 0` sur une tache : comportement immédiat, la tache s'efface par paliers sans fondu.
+  6. En jeu, sélectionner la tache dans l'Organiseur : `Progression Affichee` suit l'animation ; le Tick n'est actif que pendant les fondus (console `stat game` ou point d'arrêt, facultatif).
+
+### 6. Git
+- Branche `tache/J001-tache-de-sang`. **Aucun commit** de ma part (consigne de l'orchestrateur). Message proposé : `J001: animer la progression du nettoyage par un parametre de materiau (MID)`.
+
+### 7. Résultat et points ouverts
+- Code écrit, **non compilé**, **non testé**.
+- Comportement sans paramètre dans le matériau : **identique** à avant (même code exécuté).
+- Choix à valider : collision gardée pendant le dernier fondu (prompt visible 0,4 s de plus, 5e appui sans effet) ; vitesse constante plutôt qu'un ease (fin exacte).
+- Dette n° 15 : reste dans `PreuveNettoyable.h` **soldé** (proposition pour `00_etat-projet.md` : ne laisser que « includes du `.h` du personnage »).
+- Hors périmètre, remarqué : `UComposantNettoyage` rediffuse la progression même quand `Essuyer()` n'a rien changé (5e appui). Inoffensif aujourd'hui ; à revoir quand le composant de preuve (T003/T004) émettra lui-même ses événements (dette n° 14).
+- Si un même `MI_TacheSang` est posé sur plusieurs taches, chacune crée **son** MID : elles s'effacent indépendamment (c'est voulu).
+
+---
+
 ## T002 — Lancer un objet tenu (code) — 2026-11-16
 
 **Objectif :** pouvoir lancer un objet saisi avec Grab, vers l'avant de la caméra, avec une force limitée et prévisible ; rendre Grab / Pull réellement testables (dette n° 8, 9) et solder la dette triviale du même fichier (n° 10, 11, 12).
