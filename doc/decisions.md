@@ -153,3 +153,24 @@
 - « Porté par le joueur » inclut ce qui est **attaché à l'objet tenu** (contenu de la housse traînée = emporté si on s'échappe).
 - **Housse vide fermée dans la zone Dehors : refusée** (« La housse est vide ») — elle est unique.
 - **Limite connue (MVP) :** « R : Tirer » reste affiché sur un corps cloué.
+
+## D031 — Ronde de police : règles du MVP — 2026-12-10
+**Décision (orchestrateur, dans le cadre de D024) :** à la fin du chrono, les policiers du niveau partent de l'entrée et suivent chacun un **chemin de points** placé à la main (déplacement en ligne droite, sans IA ni NavMesh), s'arrêtent aux points marqués et balaient la pièce du regard. Leur **regard** est un cône (45°, 15 m) testé toutes les 0,2 s par des **rayons** vers chaque preuve visible (Active, Directe, non évacuée, non emportée ; la housse pour son contenu) et vers le joueur. Preuve touchée = **vue** ; joueur vu ≥ 0,5 s d'affilée = **arrestation** (échec immédiat). Fin de tous les chemins = fin de mission. S'échapper pendant la ronde → reste simulé. Niveau sans policier → ronde simulée (T007). Pas de lumière, bruit ni poursuite au MVP.
+**Raison :** règles du développeur (D024) ; une vraie ronde donne un sens à cacher et masquer les preuves ; rester simple et déterministe pour le MVP.
+
+## D032 — T010 : choix d'implémentation de la ronde — 2026-12-11
+**Décision (orchestrateur, sur proposition de gameplay-cpp) :**
+- Chemin = **liste de points** (`ACheminRonde`, `FPointRonde` : position déplaçable dans le viewport + case *Arrêt*), pas de spline (le policier marche en ligne droite).
+- Policiers **posés dans le niveau** à l'entrée, cachés jusqu'à la ronde (`DemarrerRonde`) ; aucun policier prêt → ronde simulée T007.
+- Déplacement par **Tick** (éteint hors marche) : capsule soulevée de `HauteurMarche` (20 cm), balayée, reposée au sol (suit rampes et marches, enjambe les petits objets) ; bloqué → attente 1 s, abandon du point après `DureeMaxBloque` (8 s) pour que la ronde finisse toujours.
+- Regard incliné de `InclinaisonRegard` (15°) vers le bas, pour voir les taches proches ; deux points visés par preuve ; contenu caché → on vise le premier parent visible (`GetActeurVisible`, la housse).
+- Arrestation après ≈ 0,6 s de vue (tolérance 0,5 s mesurée à chaque regard de 0,2 s).
+
+## D033 — T010 : obstacles de la ronde et objet tenu — 2026-12-11
+**Décision (développeur, sur la remarque QA R1/R3) :**
+- **Le policier traverse les objets déplaçables** (objets physiques simulés : caisses, corps, housse, outils, preuves portables) : seuls les murs et le décor fixe l'arrêtent. Une caisse posée sur son chemin ne peut plus saboter la ronde.
+- **Se cacher derrière l'objet qu'on tient est voulu** : les rayons vers le joueur restent bloqués par un objet porté (Grab / Pull). Pas de correction.
+
+## D034 — Verdict explicite et réticule — 2026-12-11
+**Décision (développeur, pendant la validation de T010) :** l'écran de résultat affiche une ligne de **verdict** qui donne la cause (arrêté / trop de preuves vues avec score et seuil / réussite) ; « Score final (vu par la police) » devient « Score des preuves vues par la police ». Un **réticule** (petit carré blanc au centre, `UWidgetReticule`, créé par le personnage) indique où l'on vise ; caché sur l'écran de résultat.
+**Raison :** le développeur, resté caché, a cru avoir été vu (texte ambigu) ; la visée manquait de repère.

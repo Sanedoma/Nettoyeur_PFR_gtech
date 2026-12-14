@@ -1,6 +1,7 @@
 #include "EvidenceComponent.h"
 
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "EvidenceSubsystem.h"
 #include "EvidenceTypeDataAsset.h"
 
@@ -225,6 +226,19 @@ bool UEvidenceComponent::MarquerVueParPolice()
 
 	NotifierChangement();
 	return true;
+}
+
+AActor* UEvidenceComponent::GetActeurVisible() const
+{
+	// Cache et attache : on regarde son contenant (GetAttachParentActor = parent direct,
+	// puis le parent du parent...). Ex. corps -> housse.
+	AActor* Acteur = GetOwner();
+	while (Acteur && Acteur->IsHidden() && Acteur->GetAttachParentActor())
+	{
+		Acteur = Acteur->GetAttachParentActor();
+	}
+
+	return (Acteur && !Acteur->IsHidden()) ? Acteur : nullptr;
 }
 
 float UEvidenceComponent::GetContributionVueParPolice() const

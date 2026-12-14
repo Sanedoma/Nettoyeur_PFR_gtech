@@ -4,6 +4,185 @@
 
 ---
 
+## T010 — Ronde de police : matériaux, `BP_Policier`, chemin, policier et mur-cachette dans le niveau (éditeur) — 2026-12-11
+
+**Objectif :** donner au code de T010 son contenu : un policier bleu dont on voit la direction du regard, un chemin de ronde autour de la plate-forme, et un mur qui cache une preuve (le bras) et sert de cachette au joueur.
+**Étape du GDD :** §9 (inspection) ; décisions D031, D032.
+**Branche :** `tache/T010-ronde-police` (non changée, **aucun commit**, consigne de l'orchestrateur). C++ compilé au commit `327e3e1`, éditeur ouvert.
+
+> Comme pour T009, tout a été fait dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`). Chaque action est retraduite en clics ci-dessous, dans l'ordre P1 à P5 de la fiche (qui fait foi). Le §8 donne la correspondance « appel MCP → geste manuel ». Aucun graphe, aucun Concepteur : **rien à monter par le développeur**. Seul un contrôle visuel reste à faire (le viewport ne se capture pas quand l'éditeur est en arrière-plan, voir §5).
+>
+> **Les positions de la fiche ont été contrôlées avant d'être gardées** (consigne de l'orchestrateur) : trois écarts, justifiés en 4.3 et résumés en §7.
+
+### 1. Fichiers créés / modifiés
+**Créés**
+- `Content/Nettoyeur/Police/` (dossier nouveau) :
+  - `MI_Policier_Bleu.uasset` — instance de `BasicShapeMaterial`, bleu (corps, tête) ;
+  - `MI_Policier_BleuFonce.uasset` — instance de `BasicShapeMaterial`, bleu nuit (casquette) ;
+  - `BP_Policier.uasset` — Blueprint enfant de la classe C++ `Policier`.
+- Trois acteurs posés dans `Lvl_FirstPerson` ([One File Per Actor](#notion-ofpa)), dans `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/` :
+  - `D/45/BFTKIJZIYU9APD6TULUMHS.uasset` — `Chemin_Ronde1` ;
+  - `7/36/H3NOCFZGEJ216X3OT371XV.uasset` — `Policier_1` ;
+  - `C/X7/PP5OWI6Q6YSZJGD66ZEEYQ.uasset` — `Mur_Cachette`.
+
+**Non modifiés** : `DA_Mission_Maison` (chrono 480 s, seuil 25 %), `WBP_HudMission`, le `.umap`, tous les acteurs existants (rien déplacé).
+
+Les six `.uasset` passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune (code de `gameplay-cpp`, voir son journal, entrée T010).
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- Niveau ouvert : `Lvl_FirstPerson`, aucun PIE, `git status` propre.
+- Les classes C++ `Policier` et `CheminRonde` existent (C++ compilé pris en compte).
+- Inventaire : aucun dossier `Content/Nettoyeur/Police/`, aucun policier ni chemin dans le niveau. On crée.
+- **Relevé complet des obstacles** autour de la plate-forme (liste des acteurs et de leur boîte englobante, voir §8). Deux obstacles **absents des repères de la fiche** :
+  - `BP_ObjetPull_Test` (T001) : un cube de **1 m** en (−20 ; 270), x −70 → 30, y 220 → 320, z 210 → 310 ;
+  - `BP_ObjetGrab_Test1` et `BP_ObjetGrab_SansLancer` : cubes de 40 cm en x 200 → 240, y −150 → −110 et y 150 → 190.
+
+#### 4.1 Matériaux bleus (P1)
+1. **Navigateur de contenu** → `Content/Nettoyeur/` → clic droit dans le vide → **Nouveau dossier** → `Police`.
+2. Dans `Police/` : clic droit → **Matériau (Material)** → **Instance de matériau (Material Instance)** → nommer `MI_Policier_Bleu` → double-clic.
+3. **Détails** → *Général* → *Parent* = `BasicShapeMaterial` (`/Engine/BasicShapes/` ; dans le sélecteur, roue dentée → cocher **Afficher le contenu du moteur** s'il n'apparaît pas) → *Parameter Values* → *Vector Parameter Values* → cocher **Color** → **R 0,05 ; G 0,15 ; B 0,6 ; A 1** → **Enregistrer** (Ctrl+S).
+4. Même chose : `MI_Policier_BleuFonce`, *Color* = **R 0,02 ; G 0,04 ; B 0,15**. **Enregistrer**.
+
+Voir [instance de matériau](rendu.md#notion-material-instance).
+
+#### 4.2 `BP_Policier` (P2)
+1. `Content/Nettoyeur/Police/` → clic droit → **Classe Blueprint** → **Toutes les classes (All Classes)** → taper `Policier` → **Policier** → **Sélectionner** → nommer `BP_Policier` → double-clic.
+2. Panneau **Composants** : constaté `Capsule` (racine, rayon 35, demi-hauteur 90), `MeshCorps` (cylindre, échelle 0,6 ; 0,6 ; 1,45, à z −17,5), `PivotRegard` (z +70 = 160 cm du sol) → `MeshTete` (sphère, échelle 0,3) et `MeshCasquette` (cube, échelle 0,4 ; 0,32 ; 0,08, à x +8, z +13). Tous hérités du C++ ; rien déplacé.
+3. Cliquer **MeshCorps** → **Détails** → *Matériaux* → *Élément 0* = `MI_Policier_Bleu`. Même chose pour **MeshTete**. **MeshCasquette** → `MI_Policier_BleuFonce`.
+4. Viewport du Blueprint : la casquette dépasse de 8 cm vers la **flèche X** (rouge) : c'est l'avant, la direction du regard.
+   > Écart de lecture avec la fiche (P2.4) : la tête n'est **pas** penchée dans le viewport du Blueprint. L'inclinaison de 15° (*Inclinaison Regard*) est appliquée par le C++ **au lancement du jeu** (`BeginPlay` → `OrienterRegard`) ; dans l'éditeur, *PivotRegard* a une rotation (0 ; 0 ; 0). Rien à corriger.
+5. **Class Defaults** : valeurs du C++ vérifiées, **non modifiées** — *Vitesse Marche* 150, *Duree Arret* 3, *Angle Balayage* 60, *Hauteur Marche* 20, *Demi Angle Vision* 45, *Portee Vision* 1500, *Inclinaison Regard* 15, *Temps Avant Arrestation* 0,5.
+6. **Compiler** (aucun message) → **Enregistrer**.
+
+#### 4.3 Chemin et policier dans `Lvl_FirstPerson` (P3)
+
+**Contrôle des positions de la fiche avant de les garder.** Trois vérifications, faites par traces dans le niveau (§8), chacune refaisable à la main :
+1. **Le sol sous chaque point et le long de chaque segment** (trace verticale tous les 1/20 du segment) : tous les points sont sur la plate-forme ou l'arène, pas dans le vide.
+2. **Rien ne bloque la capsule** (capsule de 35 × 90 cm soulevée de 20 cm, glissée d'un échantillon au suivant avec le profil *Pawn*, comme le fait `Avancer` en C++).
+3. **Ce que le policier voit** : la ronde a été **simulée pas à pas** (toutes les 0,2 s, 150 cm/s, balayage ±60° aux arrêts, regard penché de 15°, cône de 45°, portée 15 m) avec, à chaque pas, les mêmes deux rayons que le C++ vers chaque preuve ([notion](#notion-simulation-ronde)).
+
+Résultat sur le chemin **de la fiche** :
+- segment 4 → 5 (de (−280 ; 250) à (150 ; 220)) : **traverse `BP_ObjetPull_Test`** (cube de 1 m). Il ne peut pas passer entre ce cube et la housse (55 cm d'écart pour une capsule de 70 cm), ni entre le cube et le mur (30 cm). Le policier serait resté bloqué 8 s puis aurait renoncé au point 5 ;
+- au départ (1400 ; 0) et en marchant vers le pied de la rampe, **`Tete_Corps` est vue** : elle est dans l'arène, à découvert, à 41° de l'axe du regard (cône : 45°). La fiche l'attend non vue ;
+- le joueur caché derrière le mur à x ≥ −50 (bout du mur côté +X) **est visible depuis l'arène** : le rayon passe à côté du mur de 3 m.
+
+**Écarts retenus** (corrections minimales) :
+
+| | Fiche | Retenu | Pourquoi |
+|---|---|---|---|
+| Départ de `Policier_1` | (1400 ; 0 ; 92) | **(1000 ; 0 ; 92)** | à 10 m du pied de rampe, la tête est encore à 48° de l'axe du regard (hors cône) ; tout le reste de la ronde la voit derrière le bord de la plate-forme |
+| Point 4 → point 5 | (−280 ; 250) → (150 ; 220) | (−280 ; 250) → **(−230 ; 30)** → **(100 ; 30)** | contourne la housse et le cube Pull par le bas (y = 30) |
+| Points | 6, arrêts 1, 3, 4, 5 | **7**, arrêts **1, 3, 4, 5, 6** | le point ajouté (−230 ; 30) est un arrêt : sans lui, la ronde ne durait que ≈ 28 s (cible 30–60 s) |
+| `Mur_Cachette` | (−100 ; 360 ; 300), échelle (3 ; 0,2 ; 2) | **(−50 ; 360 ; 300)**, échelle **(4 ; 0,2 ; 2)** | mur de 4 m (x −250 → 150) au lieu de 3 m : la cachette entière est hors de vue (voir 4.4) |
+
+Gestes :
+1. **Placer des acteurs (Place Actors)** (bouton **+** de la barre d'outils, ou **Fenêtre → Placer des acteurs**) → chercher « Chemin Ronde » → glisser dans le viewport.
+2. **Détails** → *Transformation* → *Emplacement* = **(0 ; 0 ; 210)**, *Rotation* (0 ; 0 ; 0), *Échelle* 1 → **Organiseur (Outliner)** → **F2** → `Chemin_Ronde1`.
+3. **Détails** → *Ronde* → *Points* → **+** sept fois, puis déplier chaque élément et remplir (positions **relatives** au chemin, Z sans importance) :
+
+| Index | Position (X ; Y ; Z) relative | Monde (x ; y), sol | Arrêt | Rôle |
+|---|---|---|---|---|
+| 0 | (950 ; 0 ; −210) | (950 ; 0), arène z 0 | ☐ | pied de la rampe |
+| 1 | (430 ; −120 ; −10) | (430 ; −120), z 200 | **☑** | haut de la rampe : tache 2, couteau, corps cloué |
+| 2 | (330 ; −280 ; −10) | (330 ; −280), z 200 | ☐ | contourne le socle du bouton (80 cm de marge) |
+| 3 | (−150 ; −280 ; 0) | (−150 ; −280), z 210 | **☑** | côté gauche : corps cloué |
+| 4 | (−280 ; 250 ; −10) | (−280 ; 250), z 200 | **☑** | côté droit, devant le bout du mur |
+| 5 | **(−230 ; 30 ; 0)** | (−230 ; 30), z 210 | **☑** | *ajouté* : retour par le bas de la housse |
+| 6 | **(100 ; 30 ; 0)** | (100 ; 30), z 210 | **☑** | fin : tache 1, corps décapité (ancien point 5) |
+
+   Les losanges des points apparaissent dans le viewport quand `Chemin_Ronde1` est sélectionné ([MakeEditWidget](gameplay-cpp.md#notion-make-edit-widget)) ; on peut les déplacer à la souris (W).
+4. Navigateur → glisser `BP_Policier` dans le viewport → *Emplacement* = **(1000 ; 0 ; 92)**, *Rotation* Z = **180** (face à la rampe) → Organiseur → **F2** → `Policier_1`.
+5. **Détails** → *Policier | Chemin* → *Chemin* = `Chemin_Ronde1` (liste déroulante, ou pipette puis clic sur l'icône du chemin dans le viewport).
+
+Distances entre le centre du policier et l’obstacle le plus proche (il faut plus de 35 cm, rayon de la capsule) : socle du bouton 80 cm (segment 2 → 3 à y = −280, socle y −200 → −160) ; tableau 99 cm (segment 1 → 2) ; housse ≥ 95 cm (segment 3 → 4) et 65 cm (segment 5 → 6 à y = 30, housse y 95 → 165) ; corps cloué ≥ 110 cm ; `BP_ObjetGrab_*` ≥ 1 m. Aucun blocage détecté par la capsule glissée.
+
+#### 4.4 Mur-cachette (P4)
+1. **Placer des acteurs** → *Formes de base (Shapes)* → **Cube** → glisser dans le viewport → Organiseur → **F2** → `Mur_Cachette`.
+2. **Détails** → *Emplacement* = **(−50 ; 360 ; 300)** ; *Rotation* 0 ; *Échelle* = **(4 ; 0,2 ; 2)** → mur de 400 × 20 × 200 cm, de x −250 à 150, y 350 → 370, posé sur les blocs (z 200 → 400). Matériau `BasicShapeMaterial` (défaut). *Collision Presets* = **BlockAll** (défaut du cube : bloque le canal Visibility et le policier).
+3. Il cache `Bras_Corps` (−100 ; 420 ; 205,5), **non déplacé**.
+4. **Cachette du joueur** (vérifiée par rayons depuis tous les points du chemin tous les 20 cm, **sans** tenir compte du cône, donc avec marge) : zone **x −250 → −50, y 400 → 470** (derrière la moitié gauche du mur). Point conseillé : **(−150 ; 440)**. À x ≥ 0 et y ≥ 440, on redevient visible depuis l'arène en début de ronde.
+5. **Fichier → Enregistrer tout (Ctrl+Maj+S)**.
+
+#### 4.5 Contrôle des lignes de vue (simulation dans l'éditeur, avant PIE)
+Simulation de la ronde retenue (voir [notion](#notion-simulation-ronde)) : durée ≈ **31 s** ; vues : `Corps_Decapite`, `BP_TacheSang_1`, `BP_TacheSang_2`, `Couteau_Test`, `Corps_Cloue` (et la housse, vide, qui n'est pas une preuve) ; **non vues** : `Tete_Corps` (dans le cône à la fin, mais derrière le bord de la plate-forme), `Bras_Corps` (**82 rayons dans le cône, 82 bloqués** par le mur, 0 libre). Le PIE (§5) a donné exactement la même liste.
+
+### 5. Compilation et tests
+- **Compilation C++** : aucune (faite par gameplay-cpp, commit `327e3e1`).
+- **Compilation du Blueprint** `BP_Policier` : sans erreur ni avertissement.
+- **Capture du viewport : échec**, comme en T009 (éditeur en arrière-plan, ≈ 3 images/s : le viewport ne se dessine pas). Contrôle visuel laissé au développeur (§7).
+- **PIE, une session**, vitesse 1 (`editor_request_begin_play`, commandes envoyées au monde PIE, lecture de `Saved/Logs/Nettoyeur.log`) :
+  1. `Nettoyeur.ListePreuves` → **8 preuves, total 45,00**.
+  2. `Nettoyeur.Ronde.Etat` → `phase = Nettoyage | 1 policier(s)` ; `Policier_1 | Etat = Cache | Point 1/7 | Position = (1000 ; 0 ; 92)`.
+  3. `Nettoyeur.Ronde.Debug 1` → `debug de la vision affiche`.
+  4. Joueur téléporté dans la cachette : `BugItGo -150 440 300 0 -90 0` ([notion](#notion-bugitgo)).
+  5. `Nettoyeur.Mission.FinChrono` → `Fin du chrono : la police arrive.`, `debut de la ronde (7 point(s), chemin Chemin_Ronde1)`, `1 policier(s) en route`.
+  6. Vu en **marchant vers la rampe** (dans les 3 premières secondes) : `Corps_Decapite`, `BP_TacheSang_1`, `Corps_Cloue`, `Couteau_Test`, `BP_TacheSang_2`. `Ronde.Etat` à 3 s : `Etat = Marche | Point 2/7 (arret)`, **5 preuves vues, 66,7 %**.
+  7. Arrêts aux points 1, 3, 4, 5, 6 (`arret au point N (3.0 s)`), **aucun `passage bloque`**, **jamais** `voit le joueur`.
+  8. `fin du chemin (5 preuve(s) vue(s))` → `Tous les policiers ont fini leur chemin.` → **`ECHEC | Raison = RondeTerminee | Score final = 66.7 % | Vues = 5 | Restantes = 3 | Emportees = 0 | Evacuees = 0 | Traitees = 0`**. **Conforme à Q4.**
+  9. **Durée de la ronde à vitesse 1 : 33,7 s** (02:12:22,9 → 02:12:56,6). Dans la cible 30–60 s.
+  10. Policier à la fin : (100 ; 30 ; 300) = sol 210 + 90, état `Fini`.
+  11. Log : aucun Warning ni Error du jeu pendant la session.
+- **Non testés ici** (gestes de la QA) : arrestation (Q6), traversée rapide (Q7), S'échapper (Q8–Q9), niveau sans policier (Q10), caisse sur le chemin (Q11), HUD « La police inspecte… » à l'écran, aspect visuel du policier et du balayage.
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur). Fichiers en attente : 3 assets (`Content/Nettoyeur/Police/`) et 3 fichiers d'acteurs (§1), tous en LFS.
+
+### 7. Résultat et points ouverts
+- **Fait :** P1 à P5 ; résultat Q4 obtenu en PIE (5 vues, 66,7 %, `RondeTerminee`), ronde de 33,7 s.
+- **Écarts à la fiche** (4.3) : départ (1000 ; 0) au lieu de (1400 ; 0) ; 7 points au lieu de 6 (point (−230 ; 30) ajouté, arrêt), dernier point (100 ; 30) au lieu de (150 ; 220) ; mur de 4 m centré en x −50 au lieu de 3 m en x −100 ; tête du Blueprint non penchée dans l'éditeur (normal).
+- **Conséquences pour la procédure QA** (fiche mise à jour) : Q1 `Point 1/7`, Q2 le policier apparaît en (1000 ; 0) et s'arrête aux points 1, 3, 4, 5, **6** ; cachette **x −250 → −50, y 400 → 470** (`BugItGo -150 440 300 0 -90 0`).
+- **Geste du développeur** : regarder le policier en jeu (bleu, casquette bleu nuit vers l'avant, tête qui balaie aux arrêts) et le mur (aucun geste de montage).
+- **Point pour l'orchestrateur** : la marge de la tête au départ est faible (48° contre 45°). Si le départ est reculé, ou si *Demi Angle Vision* est augmenté, `Tete_Corps` sera vue (6 vues, 75,6 %). C'est voulu par la fiche qu'elle ne le soit pas ; une vraie maison (T011) réglera la question avec des murs.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `EditorAssetLibrary.make_directory("/Game/Nettoyeur/Police")` | Navigateur → clic droit → Nouveau dossier |
+| `AssetTools.create_asset(nom, dossier, MaterialInstanceConstant, MaterialInstanceConstantFactoryNew)` + `MaterialEditingLibrary.set_material_instance_parent` + `set_material_instance_vector_parameter_value("Color", …)` | Clic droit → Matériau → Instance de matériau ; Détails → Parent ; Vector Parameter Values → Color |
+| `AssetTools.create_asset("BP_Policier", …, Blueprint, BlueprintFactory(parent_class=Policier))` | Clic droit → Classe Blueprint → Toutes les classes → `Policier` |
+| `SubobjectDataSubsystem.k2_gather_subobject_data_for_blueprint` + `composant.set_material(0, MI)` | Panneau Composants → cliquer le composant → Matériaux → Élément 0 |
+| lecture `get_default_object(...).get_editor_property("vitesse_marche" …)` | Class Defaults → lire les valeurs |
+| `BlueprintEditorLibrary.compile_blueprint` + `save_loaded_asset` | **Compiler** puis **Enregistrer** |
+| `get_all_level_actors()` + `get_actor_bounds()` | Cliquer chaque objet du décor et lire *Emplacement* / *Échelle* dans Détails (ou la boîte en mode **Afficher → Limites**) |
+| `SystemLibrary.line_trace_single(monde, (x, y, 1500), (x, y, −500))` | glisser un objet au point et appuyer sur **End** (le poser au sol) pour lire la hauteur |
+| `SystemLibrary.capsule_trace_single_by_profile(…, 35, 90, "Pawn")` | poser temporairement un `BP_Policier` sur le trajet, regarder s'il touche un objet (ou lancer la ronde avec `Ronde.Debug 1` et chercher `passage bloque` dans le log) |
+| simulation de la ronde (rayons `line_trace_single` canal Visibility, cône calculé) | PIE + `Nettoyeur.Ronde.Debug 1` : regarder les rayons verts / rouges vers chaque preuve, puis `Nettoyeur.Ronde.Etat` |
+| `EditorActorSubsystem.spawn_actor_from_class(CheminRonde)` / `spawn_actor_from_object(BP_Policier / Cube)` + `set_actor_label` | Placer des acteurs → glisser ; Organiseur → F2 |
+| `chemin.set_editor_property("points", [PointRonde(position, arret)…])` | Détails → Ronde → Points → **+** → Position, case Arrêt |
+| `policier.set_editor_property("chemin", Chemin_Ronde1)` | Détails → Policier \| Chemin → Chemin (liste ou pipette) |
+| `set_actor_location`, `set_actor_scale3d` | Détails → Transformation |
+| `EditorLoadingAndSavingUtils.save_dirty_packages(True, True)` | Fichier → Enregistrer tout |
+| `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()` | bouton **Jouer** / **Échap** |
+| `SystemLibrary.execute_console_command(monde_PIE, "…")` | en PIE, touche **`** (²) → taper la commande → Entrée |
+| `execute_console_command(monde_PIE, "BugItGo -150 440 300 0 -90 0")` | idem : console → `BugItGo …` (ou marcher jusque derrière le mur) |
+
+### 9. Pièges pour le fil pédagogique
+- **Une position calculée sur le papier ne suffit pas** : la fiche ignorait le cube Pull de 1 m posé en T001. Avant de tracer un chemin, on **liste tout ce qui est posé** dans la zone (Organiseur, ou cliquer chaque objet), pas seulement les objets de la tâche précédente.
+- **Le cône de vision est large** : 45° de chaque côté + 15° vers le bas. Une preuve « sur le côté » est souvent dedans. Une preuve en contrebas n'est cachée que si **un objet** (ici le bord de la plate-forme) coupe le rayon. Sans obstacle, seule la portée (15 m) et l'angle la protègent.
+- **Une cachette se vérifie depuis tout le chemin, pas depuis un point** : le mur de 3 m cachait le joueur des points d'arrêt, mais pas de l'arène où le policier arrive. Il faut penser au chemin complet, y compris le départ.
+- **Un point ajouté change la durée** : chaque arrêt ajoute `DureeArret` (3 s). Pour régler la durée d'une ronde, on joue sur les arrêts plutôt que sur la vitesse (réglée pour tous les policiers).
+- **La tête n'est pas penchée dans l'éditeur** : ce que fait le C++ au `BeginPlay` (orientation du regard, masquage) ne se voit qu'en jeu ; le viewport du Blueprint montre l'état « construit ».
+- **Policier caché ≠ policier absent** : avant la ronde, il est invisible et sans collision, mais il **existe** (`Ronde.Etat` le liste). Ne pas le supprimer pour « nettoyer » le niveau : la ronde redeviendrait simulée (T007).
+- **Tester la ronde en restant caché** : sinon le test finit en arrestation après 0,6 s. `BugItGo` évite de marcher jusqu'à la cachette.
+
+<a id="notion-simulation-ronde"></a>
+> **Notion nouvelle — Vérifier des lignes de vue avant de jouer (simuler un regard)**
+> Une **ligne de vue** existe entre deux points si un rayon ([Line Trace](gameplay-cpp.md#notion-line-trace-sweep)) tiré de l'un à l'autre sur le canal *Visibility* ([canaux](gameplay-cpp.md#notion-canaux-collision)) ne touche rien d'autre que la cible. Pour savoir **à l'avance** ce qu'un garde verra, on refait son trajet en pensée : on découpe le chemin en petits pas (ici 30 cm, soit 0,2 s à 150 cm/s), on calcule à chaque pas la position des yeux (sol + 160 cm), la direction du regard (direction de marche, penchée de 15°, plus le balayage aux arrêts), puis pour chaque cible : est-elle dans le cône (produit scalaire, [notion](gameplay-cpp.md#notion-produit-scalaire)) et à portée ? si oui, le rayon est-il libre ? À la main, on obtient la même chose en jouant avec le **debug** (`Nettoyeur.Ronde.Debug 1` : rayons verts = libres, rouges = bloqués) et en regardant le log. La simulation a l'avantage de tester **sans attendre** la ronde et de compter les rayons (ici 82 rayons vers le bras, tous bloqués). (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-bugitgo"></a>
+> **Notion nouvelle — `BugItGo x y z pitch yaw roll` : se téléporter en PIE**
+> Commande console du moteur (hors Shipping) qui place le personnage du joueur à la position (x ; y ; z) en cm, regard (pitch ; yaw ; roll) en degrés. Utile pour refaire un test au même endroit sans marcher. Son pendant `BugIt` écrit dans le log la commande `BugItGo` de la position actuelle (pour la noter et la rejouer). Le z est celui du **centre** de la capsule du joueur : sol + ≈ 96 cm ; un z un peu trop haut fait tomber le joueur, trop bas le coince dans le sol. (Ajoutée à `doc/notions.md`.)
+
+---
+
 ## T009 — Corps et housse : Data Assets, Blueprints, matériaux de couleur, niveau (éditeur) — 2026-12-10
 
 **Objectif :** donner au code de T009 son contenu : les types de preuve du corps et des parties, les quatre états du corps, le pied-de-biche, les Blueprints du corps, des parties et de la housse, puis poser dans `Lvl_FirstPerson` un corps décapité, sa tête, un bras, un corps cloué, la housse et le pied-de-biche.

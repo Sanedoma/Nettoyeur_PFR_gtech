@@ -203,6 +203,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Preuve|Police")
 	bool MarquerVueParPolice();
 
+	/**
+	 * T010 : l'acteur qu'il faut REGARDER pour voir cette preuve. En general son
+	 * proprietaire ; s'il est cache et attache a un autre acteur (corps range dans la
+	 * housse), on remonte jusqu'au premier parent visible : la housse (D029 : la housse
+	 * pleine dans la maison est vue). nullptr si rien de visible (pas de proprietaire,
+	 * ou cache sans parent visible).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
+	AActor* GetActeurVisible() const;
+
 	/** Gravite x IntensiteVueParPolice si la police l'a vue, sinon 0 (numerateur du score final). */
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
 	float GetContributionVueParPolice() const;

@@ -4,6 +4,273 @@
 
 ---
 
+## QA T010 (re-vérification n° 3, D034 : verdict et réticule) — Ronde de police — 2026-12-11
+**Verdict final :** ✅ **Validé QA — en attente du développeur.** Q17 et Q18 sont conformes, Q4 aussi. Je n'ai aucune réserve. Branche `tache/T010-ronde-police`, HEAD `028e236`.
+
+**Méthode.** 4 sessions de PIE (`editor_request_begin_play` / `editor_request_end_play`).
+- Commandes : `Nettoyeur.*`, `BugItGo`, `open L_Maison01` (chargement **dans le PIE**) et `shot showui`.
+  - `shot showui` est une capture de l'éditeur **avec l'interface**. Elle est écrite par le moteur dans `Saved/Screenshots`, qui n'est pas versionné.
+- Lectures : textes `TexteTitre` et `TexteDetails` de `WBP_Resultat`, liste et visibilité des widgets.
+- Un seul appel direct : `GererClicRetourMenu`, la fonction branchée sur le clic du bouton.
+- Ni delegate Python ni `set_editor_property`. État final : aucun paquet modifié. Le log de 14:12 à 14:17 ne contient aucun Warning ni Error.
+
+### Compilation
+- La DLL date de 14:12:49, après `028e236`. Build.bat a été annoncé Succeeded, 0 warning ; je ne l'ai pas relancé (éditeur ouvert).
+- Relecture de `fbe4bb7..028e236 -- Source` :
+  - **verdict** (`WidgetResultat`) : arrêté → « vu » ; sinon `bSucces` → réussite ou échec dû au score, comme dans `CalculerResultat` ;
+  - **réticule** (`UWidgetReticule`) : dessiné dans `NativePaint` (contour, puis carré) et `HitTestInvisible` ;
+  - **personnage** : crée le réticule une seule fois, pour un joueur local, et pas si la mission est déjà finie ; le cache à l'écran de résultat ; le retire à `EndPlay`.
+  
+  Code simple, pointeurs vérifiés, pas de Tick.
+
+### Tests
+- [x] **Q17 (a) — caché, fin du chemin** (c'est aussi le **Q4** de non-régression) : 5 preuves vues (les mêmes que Q4), `RondeTerminee`, 66,7 %. Le widget affiche :
+  - titre « MISSION ÉCHOUÉE » ;
+  - « La police a terminé sa ronde. » / « Échec : la police a trouvé trop de preuves (66,7 % > seuil 25,0 %). » / « Toi, elle ne t'a pas vu. » / « Score des preuves vues par la police : 66,7 % (seuil : 25,0 %) ».
+  
+  La capture `shot showui` montre toutes les lignes, aucune coupée, et le bouton « Retour au menu » visible et actif.
+- [x] **Q17 (b) — arrestation** (joueur au point d'apparition, collisions actives) : arrêté après 0,67 s. Le widget affiche « MISSION ÉCHOUÉE » / « Tu as été arrêté par la police. » / « **Échec : la police t'a vu.** » / « Score des preuves vues par la police : 22,2 % ».
+- [x] **Q17 (c) — réussite** : les deux corps et le couteau sont neutralisés (`TestEtat`), joueur caché, `Ronde.Vitesse 3`, `Mission.Duree 5`. Résultat `SUCCES`, 8,9 % = 4/45. Le widget affiche « MISSION RÉUSSIE » / « **Réussite : la police n'a pas trouvé assez de preuves (8,9 % ≤ seuil 25,0 %).** » ; le signe « ≤ » s'affiche bien sur la capture.
+- [x] **`WBP_Resultat` ne surcharge rien** : son `FormatDetails` lu en PIE est bien celui du C++ (`{Raison}\n{Verdict}\nScore des preuves vues par la police…`).
+- [x] **Q18 — réticule** :
+  - **Pendant le Nettoyage et la Ronde** : `WidgetReticule` est dans le viewport, `HitTestInvisible`. Sur la capture avec interface, zoom au centre du viewport : **carré clair à contour sombre**, au-dessus du texte « La police inspecte… ».
+  - **À l'écran de résultat**, dans les 3 cas : `Collapsed`, absent de la capture.
+  - **Retour au menu** (`GererClicRetourMenu`) → `L_MenuPrincipal` : seul `WBP_MenuPrincipal` est à l'écran, **pas de réticule**.
+  - **Niveau sans mission** (`L_Maison01`, aucun `Mission demarree` dans le log) : réticule présent et visible, HUD de mission caché.
+  - Pour « la cible du prompt est sous le réticule » : le réticule est au centre du viewport et la visée trace depuis le centre de la caméra (contrôlé dans les sessions précédentes : trace caméra = focus). Le contrôle à l'œil reste au développeur.
+- **Note de méthode** : le log indique « max tick rate 3 » quand l'éditeur n'a pas le focus. Cela explique la cadence de 3 images/s relevée dans les rapports précédents.
+
+### Procédure de validation pour le développeur (à l'œil, en plus des étapes précédentes)
+1. **Play** dans `Lvl_FirstPerson`. Vérifie :
+   - le petit carré blanc à contour sombre au centre ;
+   - en visant la tache, le couteau ou un outil, le prompt correspond à l'objet sous le carré ;
+   - le carré est encore là pendant la ronde.
+2. Cache-toi derrière le mur, puis `Nettoyeur.Mission.FinChrono` et attends la fin. À l'écran de résultat, lis le verdict « Échec : la police a trouvé trop de preuves… Toi, elle ne t'a pas vu. » et vérifie que le carré a disparu. Clique **Retour au menu** : il doit être cliquable, et le menu n'a pas de carré.
+3. Rejoue en restant au centre : « Échec : la police t'a vu. »
+4. Facultatif, la réussite : neutralise les deux corps et le couteau (`Nettoyeur.TestEtat Corps_Decapite Neutralisee`, puis la même chose pour `Corps_Cloue` et `Couteau_Test`), cache-toi, puis FinChrono → « MISSION RÉUSSIE », 8,9 %.
+
+---
+
+## QA T010 (re-vérification n° 2, R5) — Ronde de police — 2026-12-11
+**Verdict final :** ✅ **Validé QA — en attente du développeur.** R5 est corrigée : le policier traverse les objets déplaçables sans les déplacer. Aucune réserve ouverte. Branche `tache/T010-ronde-police`, HEAD `fbe4bb7`.
+
+**Méthode.** 4 sessions de PIE, avec les mêmes moyens qu'avant : commandes `Nettoyeur.*` et `BugItGo`, `set_actor_location` sur des objets du PIE, une trace de capsule faite en Python (lecture seule) et des lectures. Je n'ai branché aucun delegate et n'ai fait aucun `set_editor_property`. État final : aucun paquet modifié (`get_dirty_*` = []). Le log (02:41 → 02:46) ne contient aucun Warning ni Error du jeu.
+
+### Compilation
+Le log contient « Live coding succeeded » à 02:41:36. Seul `Policier.cpp` change dans `2102d85..HEAD -- Source` :
+- la capsule passe en `QueryOnly`, dans le constructeur **et** au `BeginPlay` (ce qui couvre les instances déjà posées et un éventuel réglage du Blueprint) ;
+- les réponses par canal (profil Pawn) ne changent pas.
+
+Le code est correct. `SetActorEnableCollision` (cacher et montrer) ne touche pas ce réglage du composant. En PIE, la capsule du policier vaut `QUERY_ONLY` pendant la ronde.
+
+### Tests
+- [x] **Q11 (fiche à jour)** — avant la ronde, j'ai posé sur le chemin :
+  - la caisse en (100 ; −290) ;
+  - la housse en (−218 ; −17) ;
+  - `Corps_Decapite` en (−60 ; 30) ;
+  - `Corps_Cloue` en (−255 ; 140), sur le segment 4 → 5.
+
+  J'ai relevé positions et rotations avant FinChrono et après la ronde :
+
+  | Objet | Écart de position | Écart de rotation |
+  |---|---|---|
+  | caisse | **0,00 cm** | 0° (non basculée) |
+  | housse | **0,01 cm** | ≤ 0,01° |
+  | corps décapité | 0,00 cm | 0° |
+  | corps cloué | 0,00 cm | 0° |
+
+  - Aucun `passage bloque` ni `renonce` ; arrêts aux points 1, 3, 4, 5, 6 ; `RondeTerminee`. Le corps cloué est enjambé.
+  - Preuves vues : les 5 de Q4, plus `BP_TacheSang0`. Cette tache sort de ma méthode : 3 taches créées par mes téléportations des corps **avant** FinChrono (`Saignement … (1 / 20)` à 02:42:10 et 02:42:17). Résultat : 62,7 % = (30 + 2) / 51.
+- [x] **Q4 sans objet déplacé** : 5 preuves vues (`Corps_Decapite`, `BP_TacheSang_1`, `Corps_Cloue`, `Couteau_Test`, `BP_TacheSang_2`), `RondeTerminee`, **66,7 %**, Restantes 3.
+- [x] **Q6** : joueur à son point d'apparition, **sans BugItGo**, donc avec ses collisions → `voit le joueur`, puis `joueur vu depuis 0.67 s, arrestation` → `Arrete`. Les rayons vers le joueur fonctionnent toujours.
+- [~] **Contre-test « le joueur bloque le policier »** — pas joué en marche réelle : placé devant le policier, le joueur est vu et arrêté avant d'être atteint. Vérifié autrement, pendant une ronde :
+  - j'ai fait un balayage de capsule de même taille (35 × 90) avec le **profil Pawn** (les réponses du policier), vers le joueur caché ;
+  - il est **bloqué** par `CollisionCylinder` du joueur, qui ne simule pas la physique ;
+  - donc `BalayerSansObjetsDeplacables` renvoie « bloqué ».
+
+  Le geste réel reste au développeur (étape 2).
+- **À savoir (méthode, pas un défaut)** : `BugItGo` met le joueur en mode **Ghost** (moteur, `UCheatManager::BugItWorker` : collisions coupées, pas de gravité, « Ghost mode is ON »). Cela ne change rien au regard : les rayons visent des points et le profil Pawn ignore déjà Visibility, donc les résultats Q4 à Q7 restent valables. En revanche, un joueur placé par `BugItGo` ne bloque pas le policier. La commande `Walk` rend les collisions.
+
+### Procédure de validation pour le développeur
+Étapes 1 à 6 et 8 de l'entrée « QA T010 » plus bas, puis :
+1. **Q11** : pose la caisse (F) et la housse sur le passage du policier, côté −Y de la plate-forme. Cache-toi derrière le mur **en marchant** et fais `Nettoyeur.Mission.FinChrono`. Attendu : il passe au travers sans s'arrêter, et les objets n'ont pas bougé après la ronde.
+2. **Contre-test** : `Nettoyeur.Ronde.Vitesse 1`, FinChrono, puis colle-toi au policier quand il est arrêté à un point. Il doit buter sur toi (`passage bloque`) quand il repart, s'il ne t'a pas vu d'abord. Si tu utilises `BugItGo` pour te placer, tape ensuite `Walk`.
+
+---
+
+## QA T010 (re-vérification D033, R2, R4) — Ronde de police — 2026-12-11
+**Verdict final :** ✅ **Validé QA — en attente du développeur**, avec **une réserve (R5)** à trancher par le développeur et l'orchestrateur : le policier **pousse** les objets déplaçables au lieu de les traverser. Les critères de la fiche, Q11 révisé (aucun blocage) et Q16 sont conformes. Branche `tache/T010-ronde-police`, HEAD `6b4206c`, éditeur rouvert.
+
+**Méthode.** 6 sessions de PIE (`editor_request_begin_play` / `editor_request_end_play`), avec les mêmes moyens qu'avant : commandes `Nettoyeur.*` et `BugItGo`, `set_actor_location` sur des objets du PIE, `destroy_actor` sur le policier **dans le monde du PIE**, et des lectures. Je n'ai branché aucun delegate et n'ai fait aucun `set_editor_property`. État final : `get_dirty_map_packages` = [] et `get_dirty_content_packages` = []. Le log (02:31 → 02:38) ne contient **aucun Warning ni Error du jeu**.
+
+### Compilation
+- Annoncée par Build.bat : Succeeded, 0 warning.
+- `UnrealEditor-Nettoyeur.dll` date de 03:32:04, après `6b4206c`. Seul `Policier.cpp` change dans `6e33c0b..6b4206c -- Source`.
+
+### Relecture du correctif (`Policier.cpp`)
+- **D033** : `BalayerSansObjetsDeplacables` refait le balayage en ignorant chaque composant touché qui simule la physique. Elle s'arrête au premier mur, élément de décor ou au joueur, avec 16 essais au plus. Elle est utilisée pour la marche, la descente au sol et `PoserAuSol`. Le code est lisible et le cas sans composant est géré.
+- **R2** : `EndPlay` mémorise « en route » **avant** `ArreterRonde`, puis appelle `SignalerFinChemin` seulement pour la raison `Destroyed`. Rien ne se passe à la fin du PIE ni au changement de niveau.
+- **R4** : `ArreterRonde` remet `HeureDebutJoueurVu` à −1.
+- **R3** : pas de changement, c'est voulu (D033).
+
+### Tests
+- [x] **Q11 révisé**, avec caisse en (100 ; −290), housse en (−215 ; −15) et `Corps_Decapite` en (−60 ; 30), tous sur le chemin et posés avant FinChrono :
+  - **aucun** `passage bloque` ni `renonce` ;
+  - arrêts aux points 1, 3, 4, 5, 6 ; ronde de 34,4 s ; **5 preuves vues** (les mêmes que Q4) ; `RondeTerminee`.
+  - Le score est de 63,8 % = 30/47 et non 66,7 % : en téléportant le corps, j'ai créé une tache de sang (`Saignement … (1 / 20)` **avant** FinChrono, donc `Traces du joueur = 1`, total 47). C'est un artefact de ma méthode, pas du correctif. Je l'ai joué deux fois, avec le même résultat.
+- [x] **Q4 sans objet déplacé** : `RondeTerminee`, **66,7 %**, **Vues = 5**, Restantes 3, aucun blocage.
+- [x] **Q6** : `joueur vu depuis 0.67 s, arrestation` → `Arrete`. Ensuite `Ronde.Etat` donne **`Etat = Fini … Joueur vu = non`** (R4 corrigé).
+- [x] **Q16** : `Policier_1` détruit à l'arrêt du point 1 → `detruit pendant la ronde : il ne compte plus`, puis `Tous les policiers ont fini leur chemin.`, et résultat `RondeTerminee` dans la même image. Le score est de 66,7 %, car les 5 preuves avaient déjà été vues.
+- **Corps cloué sur le chemin**, en (100 ; −280) : **pas** d'obstacle. Le policier l'enjambe : il fait 21,5 cm de haut et le pas est de 20 cm, avec le bas arrondi de la capsule. Pas de blocage, et le corps n'a pas bougé. La doc (`gameplay-cpp` §correctif et fiche) dit « il reste un obstacle » : c'est vrai pour un objet fixe plus haut, mais pas pour ce corps couché. Sans conséquence.
+- **Contre-test « joueur debout sur le chemin »** : pas joué. Un joueur placé devant le policier est vu, puis arrêté avant d'être atteint. Dans le code, la capsule du joueur ne simule pas la physique, donc `return true` : elle bloque. → **Développeur**, étape 2 ci-dessous.
+
+### R5 — le policier pousse les objets (réserve, à trancher)
+Positions relevées pendant la ronde :
+- **caisse** : poussée de 30 cm dans le sens de la marche, et basculée ;
+- **housse** : de (−216 ; −17) à (−303 ; 181) au point 4, soit **≈ 2,2 m** le long du segment 3 → 4, puis finie en (−289 ; 67) ;
+- **corps décapité** : de (−60 ; 30) à **(92 ; 39)**, c'est-à-dire **traîné ≈ 1,5 m jusqu'au point final** (100 ; 30), sous le policier.
+
+Cause : la capsule (profil *Pawn*) bloque toujours le canal *PhysicsBody*. `SetActorLocation` la place dans l'objet, puis le moteur physique repousse cet objet à chaque image. Le journal dit « peut être légèrement repoussé » : en réalité, c'est un **déplacement de plusieurs mètres**.
+
+Conséquence : la police **déplace des preuves** pendant l'inspection. Un corps caché peut être poussé à découvert, ou une housse emmenée ailleurs. Le score n'a pas changé dans mes essais.
+
+Piste pour `gameplay-cpp`, si le développeur veut une vraie traversée : la capsule du policier passe en *Overlap* (ou *Ignore*) sur le canal *PhysicsBody*. La boucle de balayage reste utile pour les objets simulés d'un autre canal. Sinon, accepter et corriger « légèrement » dans le journal et dans D033.
+
+### Procédure de validation pour le développeur (en plus des étapes 1 à 6 et 8 de l'entrée précédente)
+1. **R5** : Play, pose la caisse (F) puis la housse sur le passage du policier, côté −Y de la plate-forme. Cache-toi derrière le mur et fais `Nettoyeur.Mission.FinChrono`. Regarde les objets après la ronde : s'ils ont été poussés de plus d'1 m, décide avec l'orchestrateur si c'est acceptable.
+2. **Contre-test** : Play, puis `Nettoyeur.Ronde.Vitesse 1` et FinChrono. Place-toi devant le policier dans un passage étroit, ou colle-toi à lui par derrière quand il repart d'un arrêt. Attendu : `passage bloque` dans le log, puis il réessaie chaque seconde (ou il t'arrête s'il te voit).
+3. Quitte le PIE sans enregistrer et vérifie que `git status` est inchangé.
+
+---
+
+## QA T010 — Ronde de police — 2026-12-11
+**Verdict :** ✅ **Validé QA**, avec **une remarque de gameplay (R1) à trancher par l'orchestrateur** avant le merge. Le contrôle visuel du policier (aspect, balayage à l'œil) et les essais au clavier et à la souris restent au développeur. Branche `tache/T010-ronde-police`, HEAD `9ec5b4c`, éditeur ouvert, MCP Unreal joignable.
+
+**Méthode.** 10 sessions de PIE (`editor_request_begin_play()` / `editor_request_end_play()`). Pendant le PIE, je n'ai utilisé que :
+- les commandes console `Nettoyeur.*` et `BugItGo` ;
+- la téléportation de la caisse de test (`set_actor_location`) et la visée (`set_control_rotation`) ;
+- des appels directs aux fonctions de jeu : `InteractionComponent.Grab / ReleaseGrab / Pull / RelacherPull`, `InventaireComponent.Ramasser`, `ComposantNettoyage.TenterNettoyage` ;
+- pour Q10 seulement : `destroy_actor()` sur `Policier_1` **dans le monde du PIE** (`UEDPIE_0_…`). Rien n'est touché dans le niveau de l'éditeur ni sur disque ;
+- des lectures : log, `hidden`, collision, rotation de `PivotRegard`, texte de `WBP_HudMission.TexteChrono`, widgets à l'écran.
+
+Je n'ai branché aucun delegate Python et n'ai fait aucun `set_editor_property`. État final : `get_dirty_map_packages` = [] et `get_dirty_content_packages` = [] ; `git status` ne montre que ce rapport et la fiche.
+
+**Limite de méthode.** Quand la fenêtre du PIE n'a pas le focus, l'éditeur tourne à environ **3 images/s** (compteur d'images du log : 659 → 760 en 34 s). Le Tick a donc des pas de 0,33 s, et la minuterie du regard rattrape ses appels. Les résultats sont restés identiques à ceux de `editeur-contenu`, et la ronde dure 33,7 s comme chez lui. En revanche, la tolérance « traversée rapide » n'a été jouée qu'à cette cadence : voir la procédure du développeur, étape 4.
+
+### Compilation
+- Je n'ai pas recompilé, puisque l'éditeur est ouvert.
+- Journal UBT (`%LOCALAPPDATA%/UnrealBuildTool/Log.txt`, 03:06:45) : `Result: Succeeded`, **0 ligne warning ou error**.
+- `UnrealEditor-Nettoyeur.dll` date de 03:06:44, après les sources de `327e3e1`. `Source/` n'a pas changé depuis.
+- Les classes `Policier` et `CheminRonde` se chargent ; `BP_Policier` tourne sans message.
+
+### Critères d'acceptation
+- [x] **Compilation** — voir ci-dessus.
+- [x] **Apparition, chemin, arrêts, HUD** :
+  - **Q1** : avant la ronde, `Ronde.Etat` donne `phase = Nettoyage | 1 policier(s)` et `Policier_1 | Etat = Cache | Point 1/7 | Position = (1000 ; 0 ; 92)`. Le policier a `hidden` = vrai et sa collision coupée.
+  - **Q2** : `FinChrono` → `debut de la ronde (7 point(s), chemin Chemin_Ronde1)`, puis `Ronde de police : 1 policier(s) en route.` Le HUD `WBP_HudMission` est **HitTestInvisible** et `TexteChrono` = « **La police inspecte…** ».
+  - Arrêts aux points **1, 3, 4, 5, 6** (log `arret au point N (3.0 s)`), puis fin du chemin, **33,7 s** après le départ (02:17:21,6 → 02:17:55,2).
+  - Balayage mesuré au point 3 : lacet de `PivotRegard` à −20,9° puis −27,0°, tangage −15°.
+- [x] **Preuves vues ou masquées** — **Q4** (joueur dans la cachette, vitesse 1, debug) :
+  - preuves vues : `Corps_Decapite`, `BP_TacheSang_1`, `Corps_Cloue`, `Couteau_Test`, `BP_TacheSang_2` ;
+  - **jamais vues** : `Bras_Corps` (masqué par le mur), `BP_PreuveNettoyable` (UV seulement), `Tete_Corps` (sous la plate-forme).
+  - Même liste dans les 4 rondes complètes.
+  - **Q5, la housse pleine est vue** : taches neutralisées (`TestEtat … Neutralisee`), `Tete_Corps` rangée, housse fermée → `voit la preuve Tete_Corps (Partie de corps) : gravite 4.00, intensite 1.00, dans Housse`. Résultat : `Vues = 4 | Restantes = 2 | Traitees = 2 | 66.7 %`. Calcul : (10 + 10 + 6 + 4) / 45 = **66,7 %**.
+- [x] **Arrestation et cachette** :
+  - **Q6** : joueur à découvert en (0 ; 0 ; 302), à 30 ou 50 images/s selon la session → `voit le joueur`, puis `joueur vu depuis 0.67 s` (et 0,58 s dans une autre session) `, arrestation`. Résultat **ECHEC, `Arrete`**, dans la même image. Ensuite `Ronde.Etat` donne `Etat = Fini` et le policier s'immobilise. `WBP_Resultat` est à l'écran.
+  - **Cachette** : dans les 5 rondes où le joueur est en (−150 ; 440 ; 300), le joueur n'est **jamais** vu.
+  - **Q7, traversée rapide** : vu pendant 0,33 s (`voit le joueur` puis `le joueur est sorti de sa vue`), **pas d'arrestation**. La ronde va au bout (`RondeTerminee`, 66,7 %).
+- [x] **Fin du chemin** : `Tous les policiers ont fini leur chemin.` → `ECHEC | Raison = RondeTerminee | Score final = 66.7 % | Vues = 5 | Restantes = 3 | Emportees = 0 | Evacuees = 0`.
+  - Calcul : 10 + 2 + 10 + 6 + 2 = 30 ; 100 × 30 / 45 = **66,7 %**.
+  - Restantes : le bras, la tête et l'empreinte.
+- [x] **S'échapper, niveau sans policier** :
+  - **Q8, s'échapper pendant la ronde** : `Nettoyeur.Mission.Echapper` au point 3, avec vitesse ×3 (arrêts de 1,0 s) → `le reste de la ronde est simule`, `Ronde simulee : 2 preuve(s) vue(s)` (le bras et la tête). Résultat `Echappe | 84.4 % | Vues = 7 | Restantes = 1`, soit 38/45. Le policier passe à `Fini`, figé en (−257 ; 157).
+  - **Q9, s'échapper avant la ronde** : `Ronde simulee : 7`, `Echappe`, **84,4 %**. Le policier reste `Cache`, invisible.
+  - **Q10, aucun policier** (détruit dans le PIE) : `0 policier(s) dans le niveau (ronde simulee, T007)`, puis FinChrono → `Ronde simulee : 7` → `RondeTerminee | 84.4 % | Vues = 7 | Restantes = 1`, immédiat. C'est le comportement de T007.
+- [x] **Debug** :
+  - capture : cône jaune, rayons verts (libres) et rouges (bloqués), chemin cyan, sphère orange à un arrêt ;
+  - **Q14**, `Ronde.Debug 0` → `debug de la vision cache` ; la capture suivante ne montre plus aucun tracé ;
+  - `Ronde.Vitesse 3` : arrêts de 1,0 s et marche accélérée.
+- [x] **Non-régression** — voir plus bas.
+- [x] **Doc** — conforme. Le Fil pédagogique sera rempli à la validation, comme le prévoit le modèle.
+
+### Non-régression
+- **Nettoyage** : éponge ramassée ; visée sur `BP_TacheSang_1` (le focus change à l'image suivante) ; 4 × `TenterNettoyage` → intensité 0,75, puis 0 et `Neutralisee`. L'éponge se souille de 0,25 à 1,00 et devient une preuve « outil souillé ».
+- **Grab** : `BP_ObjetGrab_SansLancer` → tenu, puis relâché.
+- **Pull** : `BP_ObjetPull_Test` → tenu, puis relâché.
+- **Lancer** : pas rejoué. Le code d'`InteractionComponent` n'a pas changé. → **Développeur**.
+- **Zone Dehors** : `TestEvacuer Couteau_Test` en Nettoyage → `Preuve evacuee dehors : Couteau_Test`, puis `Evacuees = 1` dans le bilan.
+- **Housse** : ouvrir, ranger, fermer → facteur 0,60. Elle est **refusée** en Ronde (`TestEvacuer Housse -> non evacue`, `Evacuees = 0`), ce qui couvre Q13.
+- **Mission T007** : FinChrono, Echapper avant et pendant la ronde, Arrete ; l'écran de résultat s'affiche.
+- **Log** (02:16 → 02:24) : **aucun Warning ni Error du jeu**. Les seuls messages sont `LogConsoleManager` (« Many failed FindConsoleObject() for 'BugItGo' », moteur, causé par mes appels) et mes propres erreurs Python de recherche de propriété.
+
+### Cas limites testés
+- **Q12, preuve nettoyée pendant la ronde** :
+  - `BP_TacheSang_2` neutralisée juste après FinChrono → **jamais vue** ;
+  - `BP_TacheSang_1` neutralisée **après** `voit la preuve` → elle reste dans `Ronde.Etat` (`gravite 2.00 x intensite 1.00`) et compte dans le score. Calcul : (10 + 2 + 10 + 6) / 45 = **62,2 %**, conforme au log.
+- **Q13, housse pleine évacuée pendant la ronde** : refusée (ci-dessus).
+- **Q11, policier bloqué** : caisse `BP_ObjetGrab_Test1` (40 cm) posée en (100 ; −280), sur le segment 2 → 3 :
+  - `passage bloque vers le point 3, il attend`, puis `bloque depuis 8.0 s, il renonce au point 3` ;
+  - **la ronde se termine** (`RondeTerminee`). → voir **R1**.
+- **Pause, double fin** :
+  - lu dans le code : le Tick et la minuterie s'arrêtent en pause ;
+  - `Terminer` est protégé (phases Aucune et Resultat) et `SignalerFinChemin` ne fait rien hors Ronde ;
+  - `ArreterRonde` vide la minuterie, même quand il est appelé depuis `Regarder`.
+- **Policier sans chemin** : lu dans le code. Il donne un Warning et le policier reste caché ; s'il n'y en a pas d'autre, la ronde est simulée.
+
+### Relecture code (piste code)
+Le code est clair, bien commenté et respecte D031 et D032.
+- Le Tick est éteint hors ronde ; le regard passe par une minuterie ; DrawDebug n'est utilisé que si `bAfficherDebugVision` est vrai.
+- Les pointeurs sont vérifiés (`Chemin`, `PivotRegard`, `Capsule`, `GetWorld()`) et `PoliciersEnRonde` contient des pointeurs faibles.
+- **Source unique** : `PeutEtreVueParPolice` et `EstPorteParJoueur`, sans doublon. La branche sans policier exécute exactement `SimulerRonde()` puis `TerminerRonde()`, comme en T007.
+- La tolérance utilise le **temps de jeu** (`GetTimeSeconds`).
+- Les commandes console sont sous `!UE_BUILD_SHIPPING`.
+- Le HUD réutilise `TexteChrono`, sans nouveau widget.
+
+**R1 — gameplay, à trancher par l'orchestrateur (non bloquant pour les critères).** Sans glissement le long des obstacles, renoncer à un point ne suffit pas quand l'obstacle reste entre le policier et **tous** les points suivants.
+- Avec la caisse de Q11, il renonce aux points 3, puis 4, 5 et 6, sans bouger (4 × 8 s = 32 s), puis termine.
+- Il ne voit alors plus rien du reste du chemin. Un joueur peut donc « neutraliser » la ronde avec une caisse de 40 cm posée devant lui.
+- Pistes : accepter pour le MVP et le noter dans le GDD, faire glisser le balayage le long de l'obstacle, ou ignorer pour la marche les objets que le joueur peut porter (`PhysicsBody`).
+
+**Remarques mineures (non bloquantes)** :
+- **R2** (`gameplay-cpp`) : un policier détruit **pendant** la ronde ne prévient pas la mission (`EndPlay` n'appelle pas `SignalerFinChemin`). Si c'est le dernier, la ronde ne finit jamais. Ce cas n'est pas atteignable au MVP, puisque rien ne détruit un policier.
+- **R3** (`gameplay-cpp`, lu dans le code, non joué) : les rayons vers le joueur n'ignorent que le policier. Un objet tenu en Grab ou en Pull (non attaché) placé entre les deux arrête les deux rayons : le joueur peut se cacher derrière la caisse qu'il porte.
+- **R4** : `Ronde.Etat` affiche encore `Joueur vu = oui` après l'arrestation. C'est cosmétique.
+
+### Relecture documentation
+- [x] Journal `gameplay-cpp`, entrée T010 :
+  - toutes les sections de CONVENTION sont présentes ;
+  - les choix sont justifiés (liste de points, policiers cachés, Tick, sweep, regard) ;
+  - notions nouvelles : `RInterpConstantTo`, produit scalaire, `MakeEditWidget`, composant éditeur seulement, `APawn` ; section « Pièges / gestes clés ».
+- [x] Journal `editeur-contenu`, entrée T010 :
+  - gestes clic par clic et correspondance MCP → geste manuel (§8) ;
+  - écarts de positions justifiés et reportés dans la fiche ;
+  - notions `BugItGo` et « simulation de ronde ».
+- [x] `doc/notions.md` : 7 entrées ajoutées. **Toutes les ancres** citées par les nouvelles lignes (journaux, notions, fiche) existent ; vérifié par script.
+- [x] Fiche : procédure Q1 à Q15 avec valeurs attendues. Les valeurs obtenues correspondent toutes.
+- Petite inexactitude : la ligne de statut disait « non commité » alors que le contenu est dans `9ec5b4c`. Je l'ai remplacée par le statut QA.
+
+### Procédure de validation pour le développeur
+1. Ouvre `Lvl_FirstPerson` et lance **Play**. Garde la fenêtre du jeu au premier plan. Ouvre la console (touche `²` ou `` ` ``) et tape `Nettoyeur.Ronde.Debug 1`.
+2. **Aspect du policier** : tape `BugItGo 300 -250 302 0 170 0`, puis `Nettoyeur.Mission.FinChrono`. Regarde le policier monter la rampe et vérifie :
+   - corps et tête **bleus**, casquette bleu nuit dont la visière pointe dans le sens du regard ;
+   - au point d'arrêt, la tête tourne à gauche puis à droite ;
+   - le HUD affiche « La police inspecte… ».
+
+   Tu seras arrêté (écran de résultat, raison Arrêté) : c'est attendu.
+3. **Cachette à la souris** : relance Play. Marche jusque derrière le mur blanc (côté +Y de la plate-forme, entre le mur et le bord), puis tape `Nettoyeur.Mission.FinChrono`. Reste derrière le mur jusqu'à la fin. Attendu : jamais arrêté, résultat **RondeTerminee, 66,7 %, Vues 5**.
+4. **Traversée rapide** : relance Play, cache-toi, FinChrono. Quand le policier est arrêté au point 3 (côté −Y), **cours** une demi-seconde dans son cône, puis reviens derrière le mur. Attendu : log `voit le joueur` puis `sorti de sa vue`, pas d'arrestation. Si tu restes plus d'une seconde dans le cône : arrestation.
+5. **S'échapper au bouton** : relance Play, FinChrono, puis va appuyer sur **E** sur le bouton S'échapper pendant la ronde. Attendu : raison **Échappé**, 84,4 % si tu n'as rien touché.
+6. **Non-régression au clavier** :
+   - essuyer une tache 4 fois (elle disparaît) ;
+   - ramasser un outil et changer d'outil (1, 2, 3) ;
+   - F (Grab), puis lancer ;
+   - R (Pull) sur le cube ;
+   - ouvrir et fermer la housse (E).
+7. **R1** : relance Play et pose (F) la petite caisse sur le passage du policier, côté −Y de la plate-forme, devant le socle du bouton. Fais FinChrono et constate qu'il reste bloqué au même endroit jusqu'à la fin (environ 30 s). Décide avec l'orchestrateur si ce comportement est acceptable au MVP.
+8. Quitte le PIE **sans enregistrer** : aucun fichier ne doit être modifié (`git status`).
+
+---
+
 ## QA T009 (re-vérification R1) — Corps et housse mortuaire — 2026-12-10
 **Verdict :** ✅ **Validé QA — verdict final.** R1 est corrigée et la doc est à jour. Il reste au développeur le contrôle G1 et les essais au clavier (procédure de l'entrée ci-dessous, étapes 1 à 8 ; l'étape 7 devient : fermer la housse sur place dans la zone → elle disparaît).
 

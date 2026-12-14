@@ -11,8 +11,9 @@ class UTextBlock;
 /**
  * Classe parente C++ de WBP_HudMission (T007) : le chrono en haut de l'ecran.
  * Cree par le personnage (APersonnageNettoyeur), comme la barre de la ceinture.
- * Visible seulement pendant la phase Nettoyage ; mis a jour une fois par seconde
- * par UMissionSubsystem::OnChronoChange (pas de Tick).
+ * Visible pendant le Nettoyage (chrono, mis a jour une fois par seconde par
+ * UMissionSubsystem::OnChronoChange, pas de Tick) et, depuis T010, pendant la Ronde :
+ * le meme texte affiche alors TexteRonde (« La police inspecte… ») a la place du chrono.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetHudMission : public UUserWidget
@@ -25,6 +26,10 @@ public:
 	/** Texte du chrono ; {Temps} = temps restant (mm:ss). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD Mission")
 	FText FormatChrono;
+
+	/** T010 : texte affiche a la place du chrono pendant la ronde de police. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD Mission")
+	FText TexteRonde;
 
 protected:
 	/** Chrono (« TexteChrono » dans le Concepteur). */
@@ -44,7 +49,7 @@ private:
 	UFUNCTION()
 	void GererChangementChrono(float TempsRestant);
 
-	/** Montre le HUD pendant le Nettoyage seulement, et ecrit le chrono. */
+	/** Montre le HUD pendant le Nettoyage (chrono) et la Ronde (TexteRonde), le cache sinon. */
 	void Rafraichir();
 
 	/** Ecrit le chrono. */

@@ -3,12 +3,14 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "MissionDataAsset.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
+#include "Nettoyeur/Police/Policier.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "TimerManager.h"
 
@@ -58,6 +60,7 @@ void UMissionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	TempsRestantFige = 0.0f;
 	RaisonFin = ERaisonFinMission::Aucune;
 	Resultat = FResultatMission();
+	PoliciersEnRonde.Reset();
 }
 
 void UMissionSubsystem::Deinitialize()
@@ -278,8 +281,10 @@ void UMissionSubsystem::Echapper()
 
 	if (Phase == EPhaseMission::Ronde)
 	{
-		// T010 : ronde en cours. Le joueur part : le reste de la ronde est simule.
-		UE_LOG(LogMission, Display, TEXT("Le joueur s'echappe pendant la ronde."));
+		// T010 : ronde en cours. Le joueur part : le reste de la ronde est simule
+		// (ce que les policiers ont deja vu reste vu ; le reste visible est vu).
+		// Terminer arretera les policiers.
+		UE_LOG(LogMission, Display, TEXT("Le joueur s'echappe pendant la ronde : le reste de la ronde est simule."));
 		RaisonFin = ERaisonFinMission::Echappe;
 		SimulerRonde();
 		TerminerRonde();
@@ -290,12 +295,71 @@ void UMissionSubsystem::LancerRonde()
 {
 	DefinirPhase(EPhaseMission::Ronde);
 
-	// ------------------------------------------------------------------------
-	// T007 : ronde SIMULEE et immediate. T010 remplacera ces deux lignes par le
-	// depart des policiers ; a la fin de leur chemin, ils appelleront TerminerRonde().
-	// ------------------------------------------------------------------------
+	// T010 : le joueur reste dans la maison (fin du chrono) -> les policiers du niveau
+	// partent. S'il s'est deja echappe, personne ne le voit plus : ronde simulee (T007).
+	PoliciersEnRonde.Reset();
+	if (RaisonFin != ERaisonFinMission::Echappe && GetWorld())
+	{
+		for (TActorIterator<APolicier> It(GetWorld()); It; ++It)
+		{
+			if (It->DemarrerRonde())
+			{
+				PoliciersEnRonde.Emplace(*It);
+			}
+		}
+	}
+
+	if (PoliciersEnRonde.Num() > 0)
+	{
+		UE_LOG(LogMission, Display, TEXT("Ronde de police : %d policier(s) en route."), PoliciersEnRonde.Num());
+		return; // le dernier policier arrive appellera SignalerFinChemin -> TerminerRonde
+	}
+
+	// Niveau sans policier (ou joueur echappe) : ronde SIMULEE et immediate (T007).
 	SimulerRonde();
 	TerminerRonde();
+}
+
+void UMissionSubsystem::SignalerFinChemin(APolicier* Policier)
+{
+	if (Phase != EPhaseMission::Ronde)
+	{
+		return;
+	}
+
+	// On retire ce policier, et ceux qui n'existent plus.
+	PoliciersEnRonde.RemoveAll([Policier](const TWeakObjectPtr<APolicier>& Element)
+	{
+		return !Element.IsValid() || Element.Get() == Policier;
+	});
+
+	if (PoliciersEnRonde.Num() == 0)
+	{
+		UE_LOG(LogMission, Display, TEXT("Tous les policiers ont fini leur chemin."));
+		TerminerRonde();
+	}
+}
+
+int32 UMissionSubsystem::GetNombrePoliciersEnRonde() const
+{
+	int32 Nombre = 0;
+	for (const TWeakObjectPtr<APolicier>& Policier : PoliciersEnRonde)
+	{
+		Nombre += Policier.IsValid() ? 1 : 0;
+	}
+	return Nombre;
+}
+
+void UMissionSubsystem::ArreterPoliciers()
+{
+	for (const TWeakObjectPtr<APolicier>& Policier : PoliciersEnRonde)
+	{
+		if (APolicier* Actif = Policier.Get())
+		{
+			Actif->ArreterRonde();
+		}
+	}
+	PoliciersEnRonde.Reset();
 }
 
 void UMissionSubsystem::SimulerRonde()
@@ -369,6 +433,9 @@ void UMissionSubsystem::Terminer(ERaisonFinMission Raison)
 
 	// Arrestation pendant le Nettoyage : le chrono tourne encore.
 	ArreterChrono();
+
+	// T010 : plus personne ne marche ni ne regarde (fin du chemin, arrestation, fuite).
+	ArreterPoliciers();
 
 	CalculerResultat(Raison);
 	DefinirPhase(EPhaseMission::Resultat);

@@ -25,6 +25,10 @@
 - **Canaux de collision (`ECC_Visibility`)** — chaque trace interroge un canal ; Block / Overlap / Ignore par objet → [explication](agents/gameplay-cpp.md#notion-canaux-collision)
 - **Physics Handle (`UPhysicsHandleComponent`)** — tenir un objet simulé par un ressort : Grab…, SetTarget…, Release → [explication](agents/gameplay-cpp.md#notion-physics-handle)
 - **Interpolation `FMath::VInterpTo` / `FInterpTo`** — rapprocher une valeur de sa cible d'une fraction par image, indépendamment des FPS → [explication](agents/gameplay-cpp.md#notion-vinterpto)
+- **Interpolation d'une rotation (`FMath::RInterpConstantTo` / `RInterpTo`)** — tourner un `FRotator` vers une cible à vitesse constante ou d'une fraction de l'écart, par le plus court chemin → [explication](agents/gameplay-cpp.md#notion-rinterp)
+- **Produit scalaire (*dot product*) et cône de vision** — avec deux directions de longueur 1, `DotProduct` = cosinus de l'angle ; dans le cône si ≥ cos(demi-angle) → [explication](agents/gameplay-cpp.md#notion-produit-scalaire)
+- **`meta = (MakeEditWidget = true)`** — un `FVector` relatif à l'acteur, déplaçable en losange dans le viewport (aussi dans un tableau de structures) → [explication](agents/gameplay-cpp.md#notion-make-edit-widget)
+- **Composant « éditeur seulement » (`WITH_EDITORONLY_DATA`, `CreateEditorOnlyDefaultSubobject`)** — icône ou repère absent du jeu exporté ; pointeur nul en jeu → [explication](agents/gameplay-cpp.md#notion-editor-only)
 - **Repère local et `FRotator::RotateVector` / `UnrotateVector`** — exprimer un décalage « devant / à droite / au-dessus » d'un objet (ex. la caméra) en coordonnées du monde → [explication](agents/gameplay-cpp.md#notion-rotatevector-repere-local)
 - **Point de vue du joueur (`GetPlayerViewPoint`, `FVector`, `FRotator`)** — position/orientation de la caméra du joueur ; Pitch / Yaw / Roll → [explication](agents/gameplay-cpp.md#notion-player-view-point)
 - **Delegate dynamique multicast (`DECLARE_DYNAMIC_MULTICAST_DELEGATE_...`, `BlueprintAssignable`, `Broadcast`)** — événement diffusé par le C++ et écouté par plusieurs abonnés, dont les Blueprints → [explication](agents/gameplay-cpp.md#notion-delegate-dynamique-multicast)
@@ -77,6 +81,7 @@
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
+- **`APawn` (pion) et `AutoPossessAI`** — acteur contrôlable ; sans IA, `AutoPossessAI = Disabled` ; `GetPawnViewLocation` = position des yeux → [explication](agents/gameplay-cpp.md#notion-apawn)
 - **Source unique de vérité ; piloté par événement vs sondage** — calculer une donnée à un seul endroit, ne prévenir qu'au changement → [explication](agents/gameplay-cpp.md#notion-source-unique-evenement)
 - **Panneau Composants, composant hérité ou ajouté** — arbre des composants de scène, composants logiques, composant racine → [explication](agents/editeur-contenu.md#notion-composants-herites)
 - **Game Mode (Default Pawn, PlayerController)** — l'acteur qui choisit les classes du joueur et les règles → [explication](agents/editeur-contenu.md#notion-game-mode)
@@ -135,6 +140,7 @@
 - **Construire des widgets en C++ (`WidgetTree->ConstructWidget`, slots, `FMargin`, `FSlateFontInfo`)** — ajouter des éléments au Concepteur en jeu ; réglages de placement portés par le slot → [explication](agents/gameplay-cpp.md#notion-widget-cpp)
 - **Créer et afficher un widget en C++ (`CreateWidget`, `AddToViewport`, `RemoveFromParent`, `IsLocalController`, `NotifyControllerChanged`)** — nœuds *Create Widget* / *Add to Viewport* en C++ ; attendre qu'un joueur local contrôle le pawn → [explication](agents/gameplay-cpp.md#notion-createwidget-cpp)
 - **`UWidgetComponent`** — widget UMG dessiné dans le monde (Widget Class, Space World, Draw Size) ; pas forcément de joueur propriétaire → [explication](agents/gameplay-cpp.md#notion-widgetcomponent)
+- **Dessiner un widget en C++ (`NativePaint`, `FSlateDrawElement::MakeBox`, `WhiteBrush`, couches)** — un `UUserWidget` sans Concepteur qui dessine des formes ; centre = `GetLocalSize() × 0,5` → [explication](agents/gameplay-cpp.md#notion-nativepaint)
 - **Clic d'un bouton en C++ (`UButton::OnClicked`, `SetIsEnabled`)** — s'abonner au clic au `NativeConstruct` ; griser après un clic → [explication](agents/gameplay-cpp.md#notion-bouton-onclicked)
 - **Pause (`SetGamePaused`) et modes d'entrée (`FInputModeGameOnly` / `UIOnly`, curseur, `SetIsFocusable`)** — le monde s'arrête, l'UI répond ; qui reçoit clavier et souris ; le mode survit au changement de niveau → [explication](agents/gameplay-cpp.md#notion-pause-modes-entree)
 
@@ -152,6 +158,8 @@
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)
+- **`BugItGo x y z pitch yaw roll` / `BugIt`** — se téléporter en PIE pour refaire un test au même endroit → [explication](agents/editeur-contenu.md#notion-bugitgo)
+- **Vérifier des lignes de vue avant de jouer (simuler un regard)** — rejouer le trajet d'un garde par petits pas : cône + rayons Visibility vers chaque cible ; à la main avec le debug de la ronde → [explication](agents/editeur-contenu.md#notion-simulation-ronde)
 - **One File Per Actor (`__ExternalActors__`)** — un fichier par acteur placé dans le niveau → [explication](agents/editeur-contenu.md#notion-ofpa)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 
@@ -170,3 +178,4 @@
 - **Échelle d'unité FBX** — options d'export pour que 1 m Blender = 100 unités Unreal → [explication](agents/blender-modelisation.md) (J001 §9)
 - **Test de chevauchement (`OverlapBlockingTestByProfile`, *Box Overlap*)** — demander si une forme posée à un endroit toucherait quelque chose de bloquant, avant d'y poser un objet → [explication](agents/gameplay-cpp.md#notion-overlap-test)
 - **Réponse de collision par canal (Ignore / Overlap / Block), amortissement linéaire et angulaire** — faire que le joueur traverse les petits objets, freiner un objet qui roule → [explication](agents/gameplay-cpp.md) (entrée T006, correction P3)
+- ***Collision Enabled* : `QueryOnly`, `PhysicsOnly`, `QueryAndPhysics`** — requêtes (rayons, balayages, Character Movement) et simulation physique séparées ; `QueryOnly` = bloque les rayons et le joueur, ne pousse aucun objet physique → [explication](agents/gameplay-cpp.md#notion-collision-enabled)

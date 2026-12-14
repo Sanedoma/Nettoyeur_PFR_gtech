@@ -15,6 +15,7 @@ class UPhysicsHandleComponent;
 class UTrajectoireLancerComponent;
 class UWidgetCeinture;
 class UWidgetHudMission;
+class UWidgetReticule;
 class UWidgetResultat;
 struct FInputActionValue;
 
@@ -91,6 +92,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Interface")
 	TSubclassOf<UWidgetResultat> ClasseWidgetResultat;
 
+	/**
+	 * T010 : reticule au centre de l'ecran (UWidgetReticule, dessine par le C++), cree
+	 * avec la ceinture et cache a la fin de la mission. Par defaut la classe C++ elle-meme ;
+	 * un Widget Blueprint enfant permet de changer taille et couleurs. Vide = pas de reticule.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Interface")
+	TSubclassOf<UWidgetReticule> ClasseWidgetReticule;
+
 	APersonnageNettoyeur();
 
 	/**
@@ -126,6 +135,13 @@ private:
 	/** Chrono à l'écran (nullptr tant qu'il n'est pas créé). */
 	UPROPERTY(Transient)
 	TObjectPtr<UWidgetHudMission> WidgetHudMission;
+
+	/** T010 : réticule à l'écran (nullptr tant qu'il n'est pas créé). */
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetReticule> WidgetReticule;
+
+	/** Crée WidgetReticule et l'ajoute à l'écran, une seule fois, pour un joueur local. */
+	void CreerWidgetReticule();
 
 	/** Écran de résultat (nullptr tant que la mission n'est pas finie). */
 	UPROPERTY(Transient)

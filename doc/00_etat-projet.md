@@ -58,6 +58,13 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 | B1 | Graphe de `BP_FirstPersonCharacter` : bloc mort Line Trace + Print String, variable widget `NewVar`, Print String de debug dans `MettreAJourProgression` | T001 ✅ (fait par le développeur) |
 | B2 | Grab : aucun objet [Grab], `BP_ObjetGrab_Test1` mal configuré, relâcher le clic gauche ne lâche pas | T002 |
 
+## Remarques du développeur à reprendre (2026-12-11, après T010)
+Notées à la validation de T010, **pas encore planifiées** (à reprendre après le Sprint 1 ou dans une tâche dédiée) :
+1. **Housse intangible comme les outils** : le joueur ne doit pas la bousculer / la pousser en marchant.
+2. **Housse ouverte déplacée maladroitement** : du sang coule, ou certains éléments rangés en ressortent.
+3. **Porter la housse avec Grab, pas Pull** ; son poids augmente selon l'envergure des corps qu'elle contient.
+4. **La police ne compte que les preuves touchées par ses rayons**, pas les preuves encore dans la scène. État actuel à clarifier : le numérateur du score final ne contient déjà que les preuves vues (D025), mais le dénominateur est le total de **toutes** les preuves du niveau (45), et l'écran de résultat liste aussi les preuves restantes ; à revoir (formule et/ou présentation) avant de trancher par une décision.
+
 ## Points en attente du développeur
 - Nouvelles remarques QA T001 pour T003/T004 : la barre n'est jamais remise à 0 (deuxième preuve) ; un acteur [Wipe] qui n'est pas une `APreuveNettoyable` affiche le prompt sans effet ; la progression 1.0 peut être diffusée deux fois.
 - ~~`Nettoyeur.uproject`~~ : commité séparément le 2026-11-12, voir `decisions.md` D006.
@@ -65,11 +72,11 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (en cours). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-**T010** — Ronde de police (branche `tache/T010-ronde-police`, depuis T009 ; Sprint 1, D024, D031).
+Aucune (T010 validée le 2026-12-11). Prochaine : **T011** — la maison (greybox).
 
 ## Sprint en cours
 **Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.
@@ -92,7 +99,7 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T007 | Mission MVP et menus | ✅ Validé (2026-12-10), non mergé (D011) |
 | T008 | Évacuer dehors | ✅ Validé (2026-12-10), non mergé (D011) |
 | T009 | Corps et housse | ✅ Validé (2026-12-10), non mergé (D011) |
-| T010 | Ronde de police | En cours |
+| T010 | Ronde de police | ✅ Validé (2026-12-11), non mergé (D011) |
 | T011–T012 | Sprint 1 (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |
