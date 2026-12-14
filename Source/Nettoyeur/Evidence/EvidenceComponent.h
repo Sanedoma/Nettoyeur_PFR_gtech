@@ -6,8 +6,13 @@
 #include "EvidenceComponent.generated.h"
 
 class UEvidenceComponent;
+class UEvidenceSubsystem;
+class UEvidenceTypeDataAsset;
 
-/** Diffuse a chaque changement d'intensite ou d'etat (APreuveNettoyable y abonne son apparence). */
+/**
+ * Diffuse a chaque changement d'intensite, d'etat, de type, de decouverte ou
+ * d'emplacement (APreuveNettoyable y abonne son apparence, le widget son prompt).
+ */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEvidenceChanged, UEvidenceComponent*, Preuve);
 
 /**
@@ -15,6 +20,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnEvidenceChanged, UEvidenceCompone
  * Etat seulement : l'apparence (materiau, masquage) reste dans l'acteur
  * (GDD §5.2). S'enregistre aupres de UEvidenceSubsystem au BeginPlay, s'en
  * retire a l'EndPlay, et le previent a chaque changement (pas de Tick).
+ *
+ * T005 : si TypePreuve est renseigne, Type, NomAffiche, Gravite et Visibilite
+ * viennent du Data Asset (recopies au BeginPlay, avant l'enregistrement) ;
+ * sinon le composant garde ses valeurs propres, comme en T003/T004.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class NETTOYEUR_API UEvidenceComponent : public UActorComponent
@@ -24,18 +33,45 @@ class NETTOYEUR_API UEvidenceComponent : public UActorComponent
 public:
 	UEvidenceComponent();
 
-	/** Famille de la preuve. */
+	/**
+	 * Type de preuve (Data Asset). Renseigne : Type, NomAffiche, Gravite et
+	 * Visibilite viennent de lui (grises dans les Details). Vide : le composant
+	 * garde ses valeurs propres. En jeu, se change par DefinirTypePreuve.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve")
+	TObjectPtr<UEvidenceTypeDataAsset> TypePreuve;
+
+	/**
+	 * Avec un TypePreuve : vrai = cette preuve garde la Gravite reglee ici au
+	 * lieu de GraviteParDefaut du type (ex. une flaque plus grave que les autres).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve",
+		meta = (EditCondition = "TypePreuve != nullptr"))
+	bool bSurchargerGravite = false;
+
+	/** Famille de la preuve (recopiee du type s'il y en a un). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve",
+		meta = (EditCondition = "TypePreuve == nullptr"))
 	EEvidenceType Type = EEvidenceType::Sang;
 
-	/** Nom montre au joueur (ecran de resultat, T005). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve")
+	/** Nom montre au joueur (recopie du type s'il y en a un et que son nom n'est pas vide). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve",
+		meta = (EditCondition = "TypePreuve == nullptr"))
 	FText NomAffiche;
 
-	/** Importance de la preuve dans le score (GDD §5.4 : sang 2, corps 4...). */
+	/**
+	 * Importance de la preuve dans le score (GDD §5.4 : sang 2, corps 4...).
+	 * Valeur lue par le score. Avec un type : GraviteParDefaut du type, sauf si
+	 * bSurchargerGravite.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve",
-		meta = (ClampMin = "0.0", UIMax = "10.0"))
+		meta = (ClampMin = "0.0", UIMax = "10.0", EditCondition = "TypePreuve == nullptr || bSurchargerGravite"))
 	float Gravite = 1.0f;
+
+	/** Ce qu'il faut pour voir la preuve (recopiee du type s'il y en a un). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve",
+		meta = (EditCondition = "TypePreuve == nullptr"))
+	EEvidenceVisibilite Visibilite = EEvidenceVisibilite::Directe;
 
 	/**
 	 * Quantite restante : 1 = intacte, 0 = effacee.
@@ -49,6 +85,24 @@ public:
 	/** Etat de depart reglable ; en jeu, modifie seulement par DefinirEtat / ReduireIntensite. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve")
 	EEvidenceState Etat = EEvidenceState::Active;
+
+	/**
+	 * Origine : vrai = trace laissee par le joueur (GDD §5.6, §9.4), faux = trace
+	 * du crime. Mise a vrai par UEvidenceSubsystem::CreerPreuve.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve|Suivi")
+	bool bCreeParJoueur = false;
+
+	/**
+	 * Vrai = le joueur a repere cette preuve (tableau du van, T008).
+	 * Valeur de depart reglable ; en jeu, passe a vrai seulement par MarquerDecouverte.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve|Suivi")
+	bool bDecouverte = false;
+
+	/** Ou se trouve la preuve. Valeur de depart reglable ; en jeu, DefinirEmplacement. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preuve|Suivi")
+	EEvidenceEmplacement Emplacement = EEvidenceEmplacement::Scene;
 
 	/** Diffuse apres chaque changement d'intensite ou d'etat. */
 	UPROPERTY(BlueprintAssignable, Category = "Preuve")
@@ -73,6 +127,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Preuve")
 	void DefinirEtat(EEvidenceState NouvelEtat);
 
+	/**
+	 * Change le type de la preuve et recopie tout de suite ses valeurs (voir
+	 * TypePreuve). nullptr = plus de type : les valeurs actuelles sont gardees.
+	 * Utilisable avant le BeginPlay (CreerPreuve) comme apres (registre prevenu).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Preuve")
+	void DefinirTypePreuve(UEvidenceTypeDataAsset* NouveauType);
+
+	/**
+	 * Le joueur a repere la preuve : bDecouverte = vrai, puis OnEvidenceChanged
+	 * et OnPreuveDecouverte du registre. Sans effet si elle l'est deja
+	 * (une seule diffusion par preuve).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Preuve|Suivi")
+	void MarquerDecouverte();
+
+	/** Change l'emplacement (contenant, van...) ; diffuse OnEvidenceChanged s'il change. */
+	UFUNCTION(BlueprintCallable, Category = "Preuve|Suivi")
+	void DefinirEmplacement(EEvidenceEmplacement NouvelEmplacement);
+
 	/** Gravite x Intensite si Active, sinon 0 (Neutralisee, Masquee v1, Invalide). */
 	UFUNCTION(BlueprintPure, Category = "Preuve")
 	float GetContributionScore() const;
@@ -85,7 +159,18 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+#if WITH_EDITOR
+	/** Dans l'editeur : choisir un type (ou la surcharge) montre tout de suite ses valeurs. */
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
+
 private:
 	/** Previent les abonnes et le registre du monde. */
 	void NotifierChangement();
+
+	/** Recopie famille, nom, gravite (sauf surcharge) et visibilite du type, sans rien diffuser. */
+	void AppliquerTypePreuve();
+
+	/** Registre des preuves du monde (nullptr hors jeu, ex. dans l'editeur). */
+	UEvidenceSubsystem* GetRegistre() const;
 };

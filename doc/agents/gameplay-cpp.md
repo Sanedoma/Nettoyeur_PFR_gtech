@@ -4,6 +4,211 @@
 
 ---
 
+## T005 — Types de preuve en données (code) — 2026-12-09
+
+> **Mise à jour orchestrateur (2026-12-09)** : compilé par Build.bat éditeur fermé (Succeeded, 0 erreur / 0 avertissement, commit `1885270`) ; Data Assets créés par `editeur-contenu` (`4298d21`) ; validé QA (voir `doc/agents/qa.md`, « QA T005 »). Les mentions « non compilé / non testé » ci-dessous sont périmées.
+
+
+**Objectif :** décrire chaque famille de preuve par un **Data Asset** réglé dans l'éditeur (nom, gravité, visibilité, classe à faire apparaître) au lieu de valeurs tapées acteur par acteur ; donner à chaque preuve les informations dont les tâches suivantes auront besoin (visibilité, origine crime/joueur, découverte, emplacement) ; offrir **une seule fonction** pour créer une preuve en jeu. Le score ne change pas.
+**Étape du GDD :** §5.2 (état / apparence), §5.5 (visibilité), §5.6 (réactions en chaîne), §9.4 (traces du joueur) ; `doc/design/catalogue-preuves.md` §1 et §3.
+**Branche :** `tache/T005-types-preuve`
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Evidence/EvidenceTypeDataAsset.h` — **créé** — `UEvidenceTypeDataAsset` (enfant de `UPrimaryDataAsset`) : `Famille`, `NomAffiche`, `Description`, `GraviteParDefaut`, `Visibilite`, `ClasseAApparaitre`. Pas de `.cpp` : la classe ne contient que des données (UHT génère tout le code nécessaire).
+- `Source/Nettoyeur/Evidence/EvidenceTypes.h` — **modifié** — deux enums nouveaux : `EEvidenceVisibilite` (Directe, UVSeulement, Invisible) et `EEvidenceEmplacement` (Scene, Contenant, Van, Enterree, HorsZone) ; commentaire de `EEvidenceType` mis à jour (le Data Asset existe maintenant).
+- `Source/Nettoyeur/Evidence/EvidenceComponent.h` / `.cpp` — **modifiés** — champs `TypePreuve`, `bSurchargerGravite`, `Visibilite`, `bCreeParJoueur`, `bDecouverte`, `Emplacement` ; fonctions `DefinirTypePreuve`, `MarquerDecouverte`, `DefinirEmplacement` ; recopie du type au `BeginPlay` et dans l'éditeur (`PostEditChangeProperty`) ; petite fonction privée `GetRegistre()` qui remplace trois copies du même code.
+- `Source/Nettoyeur/Evidence/EvidenceSubsystem.h` / `.cpp` — **modifiés** — `CreerPreuve`, trois requêtes (`GetPreuvesDecouvertes`, `GetPreuvesCreeesParJoueur`, `GetPreuvesParEmplacement`), événement `OnPreuveDecouverte`, `LoguerListeComplete`, ligne de debug enrichie, 4 commandes console (`Nettoyeur.ListePreuves`, `Nettoyeur.TestCreerPreuve`, `Nettoyeur.TestDecouvrir`, `Nettoyeur.TestEmplacement`) ; la lecture d'un nom d'enum de `Nettoyeur.TestEtat` devient une fonction réutilisable (`LireValeurEnum`), même comportement.
+- **Non modifiés :** `PreuveNettoyable.*` (le type par défaut se règle dans `BP_PreuveNettoyable`, pas en C++ : fiche point 5), `WidgetInteraction.*` (le prompt n'affiche aucun nom de preuve), `ComposantNettoyage.*`, `InteractionComponent.*`, `Nettoyeur.Build.cs` (tout est dans `Core`, `CoreUObject`, `Engine`), aucun `.uasset`.
+- Docs : cette entrée, `doc/notions.md` (8 notions), `doc/taches/T005-types-preuve.md` (statut, procédure éditeur, procédure de test).
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+DA_TypePreuve_Sang (UEvidenceTypeDataAsset)      ← réglé une fois dans l'éditeur
+   Famille=Sang, Nom="Tache de sang", Gravite=2, Visibilite=Directe, Classe=BP_TacheSang
+        ▲ TypePreuve (référence)
+UEvidenceComponent (sur chaque acteur preuve)
+   BeginPlay : AppliquerTypePreuve()  → Type, NomAffiche, Gravite (sauf surcharge), Visibilite
+               puis EnregistrerPreuve → score calculé avec la gravité du DA
+   + bCreeParJoueur, bDecouverte, Emplacement   (données pour T007…T015)
+
+UEvidenceSubsystem::CreerPreuve(Type, Transform, Support, bCreeParJoueur)
+   SpawnActorDeferred(Type->ClasseAApparaitre) → composant réglé → FinishSpawning → (attache)
+```
+Le score lui-même (`RecalculerScore`, `GetContributionScore`, `GetContributionMaximale`) **n'a pas changé d'une ligne** : il lit toujours `Gravite`, `Intensite` et `Etat`. Le Data Asset ne fait que **remplir** `Gravite` avant l'enregistrement.
+
+#### 2.2 Le Data Asset `UEvidenceTypeDataAsset`
+```cpp
+UCLASS(BlueprintType)
+class NETTOYEUR_API UEvidenceTypeDataAsset : public UPrimaryDataAsset
+{
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Type de preuve") EEvidenceType Famille;
+    ... FText NomAffiche; FText Description (MultiLine); float GraviteParDefaut (ClampMin 0);
+    ... EEvidenceVisibilite Visibilite; TSubclassOf<AActor> ClasseAApparaitre;
+};
+```
+- **Pourquoi un Data Asset** : la gravité « sang = 2 » était recopiée dans le C++ d'`APreuveNettoyable`, dans `BP_TacheSang`, et à la main sur chaque instance. Avec un DA, la règle est écrite **une fois** : changer `GraviteParDefaut` dans `DA_TypePreuve_Sang` change toutes les taches au lancement suivant ([source unique de vérité](#notion-source-unique-evenement)).
+- **Pourquoi `UPrimaryDataAsset` plutôt que `UDataAsset`** : c'est la classe recommandée par Epic pour un DA de gameplay ; elle sait donner un identifiant à l'*Asset Manager* (chargement à la demande, listes de tous les types) si on en a besoin plus tard (tableau du van). Elle ne coûte rien si on ne s'en sert pas.
+- `EEvidenceType` est **gardé** comme `Famille` : les règles de code (« un outil nettoie le Sang ») testeront la famille, plusieurs DA peuvent la partager (empreinte digitale et trace de pas sont deux types de la famille Empreinte, catalogue §3).
+- **Outils compatibles** : pas de champ vide en attendant T006 (consigne de la fiche).
+- `class AActor;` suffit dans le `.h` : `TSubclassOf<AActor>` n'a besoin que du nom de la classe pour être déclaré ([déclaration anticipée](#notion-declaration-anticipee)).
+
+<a id="notion-data-asset"></a>
+> **Notion nouvelle — Data Asset (`UDataAsset`, `UPrimaryDataAsset`)**
+> Un Data Asset est un **fichier de données** dans le Content Browser (comme un matériau ou un mesh), dont les champs sont définis par une classe C++. On crée la classe une fois (`UEvidenceTypeDataAsset`), puis autant d'assets qu'on veut (`DA_TypePreuve_Sang`, `DA_TypePreuve_Empreinte`…), chacun avec ses valeurs. Création dans l'éditeur : clic droit dans le Content Browser → **Divers (Miscellaneous)** → **Data Asset** → choisir la classe. Les acteurs gardent seulement une **référence** vers l'asset : dix taches de sang partagent les mêmes réglages. Différence avec un Blueprint : un Data Asset n'a ni graphe, ni position, ni BeginPlay ; ce n'est **que** de la donnée. `UPrimaryDataAsset` est la version « repérable par l'Asset Manager » (identifiant de type + nom) ; on l'utilise par défaut pour les données de gameplay. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-tsubclassof"></a>
+> **Notion nouvelle — `TSubclassOf<T>`**
+> Une variable qui contient une **classe** (pas un objet) : `TSubclassOf<AActor> ClasseAApparaitre` peut valoir `BP_PreuveNettoyable` ou `BP_TacheSang`, mais pas un mesh ou un widget. Dans les Détails, c'est une liste déroulante qui ne propose que les classes enfants de `T`. On s'en sert pour dire « quoi faire apparaître » : `SpawnActor` attend une classe. `.Get()` rend le `UClass*` (ou `nullptr` si le champ est vide). Équivalent Blueprint : une variable de type *Class Reference* (violette). (Ajoutée à `doc/notions.md`.)
+
+#### 2.3 `UEvidenceComponent` : la référence au type et la recopie
+Champs nouveaux (tous `EditAnywhere, BlueprintReadOnly`) :
+
+| Champ | Rôle | Utilisé en |
+|---|---|---|
+| `TypePreuve` | référence vers le DA ; vide = valeurs propres (T003/T004) | T005 |
+| `bSurchargerGravite` | avec un type : garder la `Gravite` de cet acteur | T005 |
+| `Visibilite` | Directe / UV seulement / Invisible | T013, T014 |
+| `bCreeParJoueur` | origine : trace du joueur (vrai) ou du crime | T007, T011 |
+| `bDecouverte` | repérée par le joueur | T008 |
+| `Emplacement` | Scène / Contenant / Van / Enterrée / Hors zone | T009, T015 |
+
+**La recopie** est faite par une seule fonction privée :
+```cpp
+void UEvidenceComponent::AppliquerTypePreuve()
+{
+    if (!TypePreuve) return;                       // sans type : rien ne change (compatibilité)
+    Type = TypePreuve->Famille;
+    Visibilite = TypePreuve->Visibilite;
+    if (!TypePreuve->NomAffiche.IsEmpty()) NomAffiche = TypePreuve->NomAffiche;
+    if (!bSurchargerGravite) Gravite = FMath::Max(TypePreuve->GraviteParDefaut, 0.0f);
+}
+```
+- On **recopie** dans les champs existants au lieu de faire lire le DA par le score : `Gravite` reste la seule valeur lue par le score, le calcul T003/T004 est intact, et une preuve sans type marche exactement comme avant.
+- **Surcharge** : j'ai réutilisé le champ `Gravite` existant plutôt que d'ajouter une deuxième valeur (`GraviteSurchargee`). Avec `bSurchargerGravite` coché, la recopie ne touche pas `Gravite` : la valeur réglée sur l'acteur est gardée. Un champ de moins, et `Gravite` est toujours « la gravité effective ».
+- **Nom vide dans le DA** : on garde le nom du composant (oubli de réglage, pas une intention).
+
+**Quand la recopie a lieu — et pourquoi :**
+1. **`BeginPlay`, avant l'enregistrement** (fait foi). Le DA est relu à chaque partie : changer `GraviteParDefaut` change le score au lancement suivant **sans toucher aux acteurs** (critère de la fiche). Comme la recopie précède `EnregistrerPreuve`, le tout premier score utilise déjà la bonne gravité (pas de recalcul en deux temps).
+2. **`DefinirTypePreuve(NouveauType)`** (en jeu, et dans `CreerPreuve`) : change la référence, recopie, puis `NotifierChangement()`. Avant le `BeginPlay`, personne n'écoute encore et le registre ignore une preuve non enregistrée : la diffusion est sans effet ; après, le score est recalculé.
+3. **`PostEditChangeProperty`** (éditeur seulement, `#if WITH_EDITOR`) quand on change `TypePreuve` ou `bSurchargerGravite` dans les Détails : simple confort, les champs grisés montrent tout de suite les valeurs du type. Ce n'est **pas** cette recopie qui compte en jeu (si on modifie le DA ensuite, les valeurs affichées sur l'acteur deviennent périmées, mais le `BeginPlay` les remplace).
+
+**Pourquoi pas `OnRegister`** (appelé aussi dans l'éditeur, à chaque chargement du niveau et à chaque modification) : il réécrirait silencieusement les valeurs de tous les acteurs du niveau à chaque ouverture, et ne s'exécute pas sur les valeurs par défaut d'un Blueprint (Class Defaults). Le `BeginPlay` suffit pour le jeu, `PostEditChangeProperty` pour l'affichage.
+
+<a id="notion-posteditchangeproperty"></a>
+> **Notion nouvelle — `PostEditChangeProperty`, `WITH_EDITOR`, `GET_MEMBER_NAME_CHECKED`**
+> `PostEditChangeProperty(FPropertyChangedEvent& Event)` est appelée **dans l'éditeur** juste après qu'on a modifié une propriété dans le panneau Détails. `Event.GetPropertyName()` dit laquelle. On l'entoure de `#if WITH_EDITOR … #endif` (déclaration **et** définition) : ce code n'existe pas dans le jeu final, qui n'a pas d'éditeur. `GET_MEMBER_NAME_CHECKED(UEvidenceComponent, TypePreuve)` rend le nom `"TypePreuve"` sous forme de `FName` **et vérifie à la compilation** que ce membre existe : si on renomme la variable, la compilation échoue au lieu de laisser un test qui ne marche plus. Toujours appeler `Super::PostEditChangeProperty` (le parent s'en sert, par exemple pour réenregistrer le composant). (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-editcondition"></a>
+> **Notion nouvelle — `meta = (EditCondition = "...")`**
+> Grise une propriété dans les Détails tant qu'une condition est fausse. Exemples de T005 : `Type`, `NomAffiche`, `Visibilite` ont `EditCondition = "TypePreuve == nullptr"` (modifiables seulement sans Data Asset) ; `Gravite` a `"TypePreuve == nullptr || bSurchargerGravite"` ; `bSurchargerGravite` a `"TypePreuve != nullptr"`. La condition peut tester un booléen, comparer un pointeur à `nullptr`, combiner avec `||` / `&&`. Ce n'est qu'une aide d'affichage : le C++ et les Blueprints peuvent toujours écrire la valeur. (Variante `EditConditionHides` : cacher au lieu de griser.) (Ajoutée à `doc/notions.md`.)
+
+#### 2.4 Découverte et emplacement : quel événement ?
+```cpp
+void UEvidenceComponent::MarquerDecouverte()
+{
+    if (bDecouverte) return;            // une seule annonce par preuve
+    bDecouverte = true;
+    NotifierChangement();               // OnEvidenceChanged + registre (affichage de debug)
+    if (UEvidenceSubsystem* Registre = GetRegistre()) Registre->NotifierPreuveDecouverte(this);
+}
+```
+`DefinirEmplacement` est construite pareil (sans effet si l'emplacement ne change pas), sans l'annonce globale.
+
+- **On réutilise `OnEvidenceChanged`** pour la découverte et l'emplacement : ses abonnés actuels (apparence d'`APreuveNettoyable`, prompt de `UWidgetInteraction`) **relisent** l'état de la preuve à chaque appel ; une découverte ne change ni l'intensité ni l'état, donc ils recalculent la même chose, sans effet visible (vérifié dans le code : `SuivreProgression` prend le chemin immédiat quand la progression n'a pas changé ; `RafraichirPrompt` refait le même calcul). Un nouveau delegate par preuve n'apporterait rien.
+- **On ajoute `OnPreuveDecouverte` sur le registre** (`UEvidenceSubsystem`) : le tableau du van (T008) doit savoir quand **n'importe quelle** preuve est découverte. S'abonner à chaque preuve une par une (et à celles qui apparaissent en cours de partie) serait fragile ; le registre les connaît déjà toutes, il diffuse une fois par découverte. Même modèle que `OnScoreChanged`.
+- La diffusion de `OnPreuveDecouverte` n'a lieu que pour une preuve **enregistrée** (même règle que `NotifierChangementPreuve`). Une preuve réglée « découverte » dans l'éditeur commence découverte sans annonce : c'est un état de départ, pas un événement.
+- Le passage par `NotifierChangement` recalcule le score (inchangé, donc pas de diffusion de `OnScoreChanged`) et **rafraîchit l'affichage de debug** : la colonne `Decouverte` change à l'écran sans code de plus.
+
+#### 2.5 Les requêtes du registre
+```cpp
+TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuvesParEmplacement(EEvidenceEmplacement EmplacementCherche) const
+{
+    return GetPreuves().FilterByPredicate([EmplacementCherche](const UEvidenceComponent* Preuve)
+    {
+        return Preuve->Emplacement == EmplacementCherche;
+    });
+}
+```
+Les trois requêtes partent de `GetPreuves()` (qui écarte déjà les composants détruits) et gardent l'ordre d'enregistrement. Elles sont `BlueprintCallable` et `const`, donc des nœuds **purs** en Blueprint, comme `GetPreuves`. Pas de liste séparée à tenir à jour : on filtre au moment de la demande (quelques dizaines de preuves au plus, et ces requêtes ne sont pas appelées à chaque image).
+
+<a id="notion-filterbypredicate"></a>
+> **Notion nouvelle — `TArray::FilterByPredicate` et capture d'une lambda (`[Variable]`)**
+> `Tableau.FilterByPredicate(Lambda)` rend un **nouveau** tableau qui ne contient que les éléments pour lesquels la [lambda](#notion-lambda) rend `true` ; le tableau d'origine n'est pas modifié. Les crochets de la lambda disent quelles variables extérieures elle peut utiliser : `[]` aucune, `[EmplacementCherche]` une **copie** de ce paramètre (pour le comparer à chaque élément). Équivalent Blueprint : une boucle *For Each* avec un *Branch* et un *Add* dans un tableau local. (Ajoutée à `doc/notions.md`.)
+
+#### 2.6 `CreerPreuve` : faire apparaître une preuve
+Signature : `UEvidenceComponent* CreerPreuve(UEvidenceTypeDataAsset* Type, const FTransform& Transform, AActor* Support = nullptr, bool bCreeParJoueur = true)` ([paramètres par défaut](#notion-parametre-defaut)). Étapes :
+1. **Vérifications** — type absent, type sans `ClasseAApparaitre`, classe abstraite, pas de monde : un `Warning` clair dans `LogPreuves` et `nullptr`, sans rien créer (critère « log clair, sans crash »). La classe abstraite est testée avant, sinon c'est `SpawnActor` qui écrirait une **erreur** du moteur.
+2. **Apparition différée** : `Monde->SpawnActorDeferred<AActor>(Classe, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn)`. L'acteur et ses composants créés en C++ existent, mais son `BeginPlay` n'a pas encore eu lieu. `AlwaysSpawn` : une trace au sol doit apparaître même si elle touche un meuble (sinon l'apparition peut être refusée).
+3. **Composant C++ trouvé** (cas d'`APreuveNettoyable` et de ses Blueprints) : on règle `bCreeParJoueur` et `DefinirTypePreuve(Type)` **avant** `FinishSpawning`. Son `BeginPlay` recopie le type puis enregistre la preuve **une seule fois, déjà avec les bonnes valeurs** (un seul calcul de score, pas de valeur intermédiaire avec le type par défaut du Blueprint).
+4. `Acteur->FinishSpawning(Transform, false, nullptr, ESpawnActorScaleMethod::MultiplyWithRoot)` : construction Blueprint puis `BeginPlay`. `MultiplyWithRoot` est le même mode que celui de `SpawnActorDeferred` ; sans lui, la valeur par défaut de `FinishSpawning` (`OverrideRootScale`) remplacerait l'échelle du composant racine réglée dans le Blueprint par celle du `Transform` (1).
+5. **Sinon** : (a) composant **ajouté dans le Blueprint** (il n'existe qu'après `FinishSpawning` et s'est enregistré avec ses propres valeurs) → on le règle après coup, `DefinirTypePreuve` prévient le registre, et un `NotifierChangementPreuve` de plus couvre le cas « même type » (où `DefinirTypePreuve` ne fait rien) ; (b) **aucun composant** → on en ajoute un à l'exécution (notion ci-dessous).
+6. **Support** : `AttachToActor(Support, FAttachmentTransformRules::KeepWorldTransform)` ; la preuve suit le support s'il bouge (une trace sur un meuble déplacé). `KeepWorldTransform` : elle ne saute pas au moment de l'attache.
+7. Log `Display` « Preuve creee : … », renvoi du composant.
+
+<a id="notion-spawnactor-differe"></a>
+> **Notion nouvelle — `SpawnActor` et apparition différée (`SpawnActorDeferred` + `FinishSpawning`)**
+> `GetWorld()->SpawnActor<T>(Classe, Transform)` fait apparaître un acteur **en une fois** : constructeur, construction Blueprint, puis `BeginPlay` (de l'acteur et de ses composants), avant même que la fonction ne rende la main. Impossible donc de régler une valeur **avant** le `BeginPlay`. `SpawnActorDeferred<T>(...)` s'arrête après le constructeur : on règle ce qu'on veut, puis `Acteur->FinishSpawning(Transform)` termine (construction Blueprint + `BeginPlay`). Attention : les composants ajoutés dans le **Blueprint** (panneau Composants, bouton *Ajouter*) ne sont créés que pendant `FinishSpawning` ; seuls ceux du constructeur C++ existent avant. Équivalent Blueprint : le nœud *Spawn Actor from Class* avec des broches *Expose on Spawn*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-composant-execution"></a>
+> **Notion nouvelle — Ajouter un composant à l'exécution (`NewObject`, `AddInstanceComponent`, `RegisterComponent`)**
+> Dans un constructeur on utilise [`CreateDefaultSubobject`](#notion-createdefaultsubobject) ; **en jeu**, on crée un composant avec `NewObject<UEvidenceComponent>(Acteur)` (l'acteur en est le propriétaire). Il n'existe alors qu'en mémoire : `Acteur->AddInstanceComponent(C)` le déclare comme composant de cette instance (il apparaît dans les Détails de l'acteur pendant le PIE), et `C->RegisterComponent()` le met en service dans le monde. Si l'acteur a déjà commencé à jouer, `RegisterComponent` appelle aussi le `BeginPlay` du composant : ici, c'est ce qui recopie le type et enregistre la preuve. Équivalent Blueprint : le nœud *Add Component by Class*. (Ajoutée à `doc/notions.md`.)
+
+> Notion utilisée, déjà proche : `AttachToActor` et `FAttachmentTransformRules` (*KeepWorldTransform* garde la position actuelle, *SnapToTarget* colle au parent). C'est l'équivalent C++ du nœud Blueprint *Attach Actor To Actor* et de ses règles *Keep World / Snap to Target*. Expliqué ici sur place, sans entrée séparée.
+
+#### 2.7 Affichage de debug et commandes console
+- **Ligne de debug** (`Nettoyeur.Score` et `Nettoyeur.AfficherScore 1`) : le **début est identique** à T003/T004, on ajoute à la fin `Visibilite=… Origine=Crime|Joueur Decouverte=oui|non` (fiche : « montre en plus l'origine, la découverte et la visibilité »).
+- `DecrirePreuveComplete` (nouvelle, pour `Nettoyeur.ListePreuves`) : tous les champs, y compris le nom du DA (`TypePreuve=DA_TypePreuve_Sang` ou `aucun`), `(surchargee)` après la gravité si la surcharge est active, et l'emplacement. Le numéro affiché est **celui du registre** même dans une liste filtrée, pour pouvoir le réutiliser tel quel dans `TestDecouvrir`, `TestEtat`…
+- Commandes (toutes dans `#if !UE_BUILD_SHIPPING`, comme celles de T003 ; voir [commande console](#notion-commande-console)) :
+
+| Commande | Effet |
+|---|---|
+| `Nettoyeur.ListePreuves` | toutes les preuves, tous les champs |
+| `Nettoyeur.ListePreuves decouvertes` / `joueur` / `Scene` / `Contenant` / `Van` / `Enterree` / `HorsZone` | liste filtrée par la requête correspondante du registre (c'est le test des requêtes) |
+| `Nettoyeur.TestCreerPreuve <chemin du DA>` | fait apparaître la preuve devant le joueur (150 cm, posée au sol), `bCreeParJoueur` = vrai |
+| `Nettoyeur.TestDecouvrir <numero|nom|all>` | `MarquerDecouverte` sur une preuve ou toutes ; écrit combien sont **nouvelles** |
+| `Nettoyeur.TestEmplacement <numero|nom> <Emplacement>` | `DefinirEmplacement` (ajoutée pour pouvoir tester la requête « par emplacement », qui sinon renverrait toujours tout en `Scene`) |
+
+- **Chemin du DA** : `TestCreerPreuve` accepte `/Game/Nettoyeur/Preuves/Types/DA_TypePreuve_TracePas` (le `.DA_TypePreuve_TracePas` final est ajouté s'il manque) ou le texte complet de **Copier la référence** du Content Browser (`FPackageName::ExportTextPathToObjectPath` en retire le préfixe de classe et les apostrophes). `LoadObject<UEvidenceTypeDataAsset>(nullptr, Chemin, {}, LOAD_NoWarn)` charge l'asset ; `LOAD_NoWarn` évite l'avertissement du moteur en cas de faute de frappe, remplacé par notre message.
+- **Position devant le joueur** (`CalculerTransformDevantJoueur`) : [point de vue du joueur](#notion-player-view-point), point à 150 cm dans la direction du regard **à l'horizontale** (seul le Yaw compte, pour que la preuve reste à plat), puis [Line Trace](#notion-line-trace-sweep) vers le bas sur 5 m en ignorant le personnage ; la preuve est posée 1 cm au-dessus du point touché ([Z-fighting](#notion-z-fighting)). Pas de sol : elle reste à hauteur des yeux.
+- `LireValeurEnum<TEnum>(Texte, OutValeur)` ([template, réflexion des enums](#notion-uenum-reflexion)) : la boucle de `Nettoyeur.TestEtat` sortie dans une fonction, réutilisée pour l'emplacement. `Nettoyeur.TestEtat` garde exactement ses messages et son comportement.
+
+<a id="notion-loadobject"></a>
+> **Notion nouvelle — Chemin d'un asset et `LoadObject<T>`**
+> Chaque asset a un chemin d'objet de la forme `/Game/Dossier/NomAsset.NomAsset` : `/Game/` = le dossier `Content/` du projet, puis le **paquet** (le fichier `.uasset`, sans extension), un point, puis le **nom de l'objet** dans ce paquet (le même, pour un asset normal). **Copier la référence** (clic droit sur l'asset → *Copier la référence*, *Copy Reference*) donne la forme longue `/Script/Nettoyeur.EvidenceTypeDataAsset'/Game/…/DA_X.DA_X'` (classe + chemin entre apostrophes). `LoadObject<T>(nullptr, Chemin)` charge l'asset s'il ne l'est pas déjà et le rend, ou `nullptr` s'il n'existe pas ou n'est pas du type `T`. Pratique pour un outil de test ; pour le jeu lui-même, on préfère une référence réglée dans les Détails (le moteur charge alors l'asset tout seul et le renommage suit). (Ajoutée à `doc/notions.md`.)
+
+### 3. Configuration
+Aucune. `Nettoyeur.Build.cs` inchangé : `UPrimaryDataAsset` (`Engine`), `FPackageName` et `LoadObject` (`CoreUObject`) étaient déjà en dépendance. Fichiers en UTF-8 sans BOM, fins de ligne LF conservées (tous les fichiers de `Evidence/` sont en LF sur le disque).
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi (aucun asset modifié). La procédure pas à pas pour `editeur-contenu` (création des 3 Data Assets, réglage de `BP_PreuveNettoyable`, du cube « Empreinte (test) », vérification de `BP_TacheSang`) est dans la fiche `doc/taches/T005-types-preuve.md`, section « Procédure éditeur pour editeur-contenu ».
+
+Nouveaux nœuds Blueprint disponibles après compilation : sur une preuve (*Evidence Component*) — *Definir Type Preuve*, *Marquer Decouverte*, *Definir Emplacement* ; sur *Get EvidenceSubsystem* — *Creer Preuve*, *Get Preuves Decouvertes*, *Get Preuves Creees Par Joueur*, *Get Preuves Par Emplacement*, et l'événement *On Preuve Decouverte* (avec *Bind Event to*, voir [Bind Event](#notion-bind-event)).
+
+### 4 bis. Export / import (tâches art)
+Aucun.
+
+### 5. Compilation et tests
+- **Compilation : non lancée** — l'éditeur est ouvert et la tâche ajoute une classe, des `UPROPERTY`, des `UFUNCTION` et deux `UENUM` : il faut **fermer l'éditeur** puis lancer `Build.bat` (commande de `CLAUDE.md` §7). Live Coding ne suffit pas.
+- Vérifié sans compiler, dans les en-têtes de UE 5.7 installé : `UWorld::SpawnActorDeferred` (paramètres `Owner`, `Instigator`, `CollisionHandlingOverride`, `TransformScaleMethod` = `MultiplyWithRoot`), `AActor::FinishSpawning(Transform, bIsDefaultTransform, InstanceDataCache, TransformScaleMethod)` (défaut `OverrideRootScale`, d'où le paramètre explicite), `AActor::AttachToActor` (rend `bool`), `AActor::AddInstanceComponent`, `UWorld::GetSubsystem<T>() const`, `UWorld::GetFirstPlayerController() const`, `LoadObject<T>(UObject*, FStringView, FStringView = {}, uint32 LoadFlags, …)` (d'où `{}` et non `nullptr` pour le nom de fichier), `FPackageName::ExportTextPathToObjectPath(const FString&)` et `GetShortName(const TCHAR*)` (appel avec `*Chemin` pour éviter une ambiguïté entre surcharges), `TArray::FilterByPredicate`, `UPrimaryDataAsset` (`UCLASS(abstract, …)` : notre classe enfant n'est pas abstraite, elle apparaît dans la liste des Data Assets). Les `EditCondition` avec `== nullptr`, `!= nullptr` et `||` existent dans les en-têtes du moteur (ex. `SoundSubmix.h`, `BoundsCopyComponent.h`).
+- Noms des fonctions ajoutées dans le `namespace` anonyme vérifiés uniques dans `Source/` (le *unity build* peut regrouper plusieurs `.cpp`, voir [namespace anonyme](#notion-namespace-anonyme)).
+- **Tests en jeu : non faits** (pas de compilation possible). Procédure et valeurs attendues : fiche T005, « Procédure de test pour qa ».
+
+### 6. Git
+- Branche `tache/T005-types-preuve`. **Aucun commit** de ma part (consigne de l'orchestrateur). Message proposé : `T005: decrire les types de preuve par Data Asset, ajouter visibilite, origine, decouverte, emplacement et CreerPreuve`.
+
+### 7. Résultat et points ouverts
+- Code écrit, **non compilé**, **non testé**.
+- **Comportement préservé** : sans `TypePreuve`, rien ne change (recopie sautée) ; le calcul du score n'a pas été modifié ; avec `DA_TypePreuve_Sang` (2) et `DA_TypePreuve_Empreinte` (7), les scores T004 doivent être identiques (100 → 94,4 → 88,9 → 83,3 → 77,8 → 58,3 → 38,9 → 19,4 → 0 %).
+- **Changement visible voulu** : une preuve avec un type prend le **nom** du DA. Le cube du niveau ne s'appellera donc plus « Empreinte (test) » mais du nom réglé dans `DA_TypePreuve_Empreinte` (sauf s'il reste sans type). Les commandes qui désignent une preuve par son nom affiché suivent ce nouveau nom ; le numéro reste le plus sûr.
+- **Pour `editeur-contenu`** : procédure dans la fiche. Je propose `ClasseAApparaitre` = `BP_TacheSang` pour le sang, **vide** pour l'empreinte (aucun acteur « empreinte » n'existe encore, et cela fournit le cas de test « type sans classe »), `BP_PreuveNettoyable` pour la trace de pas (fiche).
+- **Limite connue** : dans le cas rare d'un composant de preuve ajouté **dans un Blueprint** (et non en C++), `CreerPreuve` le règle après son `BeginPlay` : la preuve est d'abord enregistrée avec ses valeurs propres, puis corrigée (deux recalculs du score, même résultat final). Aucun asset actuel n'est dans ce cas.
+- **Proposition pour `decisions.md`** : « Le type d'une preuve (Data Asset) est recopié dans le composant au `BeginPlay`, avant l'enregistrement ; le score continue de lire `Gravite`. La surcharge réutilise `Gravite` (`bSurchargerGravite`). La découverte et l'emplacement réutilisent `OnEvidenceChanged` ; le registre ajoute `OnPreuveDecouverte` (une diffusion par preuve). »
+- **Proposition pour `00_etat-projet.md`** : la note du catalogue §4 qui place `UEvidenceTypeDataAsset` en T010 est dépassée (fait en T005).
+
+---
+
 ## T002b — Lancer visé : trajectoire transparente et puissance à la molette (code) — 2026-12-08
 
 > **Mise à jour orchestrateur (2026-12-08)** : compilé par l'orchestrateur (`aeff390`, Build.bat Succeeded, 0 erreur / 0 avertissement). Testé par `qa` par MCP : validé QA avec réserves R1 (arc masqué par l'objet tenu), R2 (`stat unit` à relever), R3 (nœud Launch orphelin) — voir `doc/agents/qa.md`. Les mentions « non compilé / non testé » ci-dessous datent de l'écriture du code.

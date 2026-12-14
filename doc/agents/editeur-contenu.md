@@ -4,6 +4,124 @@
 
 ---
 
+## T005 — Types de preuve en données : Data Assets et câblage (éditeur) — 2026-12-09
+
+**Objectif :** créer les trois types de preuve (Data Assets de classe `EvidenceTypeDataAsset`), faire pointer `BP_PreuveNettoyable` (donc `BP_TacheSang`) vers le type Sang et le cube de test du niveau vers le type Empreinte, puis vérifier le score au lancement.
+**Étape du GDD :** §5.2 (état / apparence), §5.5 (visibilité) ; `doc/design/catalogue-preuves.md` §3.
+**Branche :** `tache/T005-types-preuve` (non changée, **aucun commit**, consigne de l'orchestrateur). C++ compilé au commit `1885270`, éditeur relancé.
+
+> Toutes les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`, `ue_play`, `ue_console_command`). Chacune est retraduite en clics ci-dessous (procédure A à E de la fiche, qui fait foi) ; le §8 donne la correspondance « appel MCP → geste manuel ». Aucun graphe Blueprint n'a été touché.
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Preuves/Types/` — **créé** — dossier des types de preuve.
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_Sang.uasset` — **créé** — Sang, gravité 2, Directe, classe à faire apparaître `BP_TacheSang`.
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_Empreinte.uasset` — **créé** — Empreinte, gravité 7, UV seulement, **sans** classe (cas de test « type sans classe »).
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_TracePas.uasset` — **créé** — Empreinte, gravité 3, Directe, classe `BP_PreuveNettoyable`.
+- `Content/Nettoyeur/Preuves/BP_PreuveNettoyable.uasset` — **modifié** — `ComposantPreuve` → *Type Preuve* = `DA_TypePreuve_Sang`.
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/2/4K/88L837GP1UXR8WCQRFDYHE.uasset` — **modifié** — le cube de test : *Type Preuve* = `DA_TypePreuve_Empreinte`, *Surcharger Gravite* décoché.
+- `Content/Nettoyeur/Preuves/BP_TacheSang.uasset` et les deux taches du niveau (`…/2/O5/Q06XCKJ8NA3S08IO9BRZ87`, `…/B/NR/BA0071LCMCAM9FDEY149ZP`) — **réenregistrés sans changement de réglage**. L'éditeur les a marqués « modifiés » quand le défaut du parent a changé (voir la notion [propagation d'un défaut](#notion-propagation-defaut)). Une recherche du texte `DA_TypePreuve_Sang` dans ces trois fichiers ne trouve **rien** : ils ne stockent aucune surcharge et héritent du type de `BP_PreuveNettoyable`.
+- Tous les `.uasset` passent par LFS (`git check-attr filter` → `lfs`). Le `.umap` n'est pas modifié ([One File Per Actor](#notion-ofpa)).
+
+### 2. Implémentation du code
+Aucune (code de `gameplay-cpp`, voir son journal, entrée T005).
+
+### 3. Configuration
+Aucun réglage de projet modifié.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- Niveau ouvert : `Lvl_FirstPerson`. Aucun PIE en cours.
+- Inventaire : `Content/Nettoyeur/Preuves/` ne contenait que `BP_ObjetGrab_Test1`, `BP_ObjetPull_Test`, `BP_PreuveNettoyable`, `BP_TacheSang`. Aucun Data Asset de type de preuve n'existait.
+- La classe `EvidenceTypeDataAsset` est bien chargée par l'éditeur (le C++ compilé est pris en compte).
+
+#### 4.1 Créer les trois types de preuve (procédure A)
+Voir [Data Asset](gameplay-cpp.md#notion-data-asset).
+1. **Navigateur de contenu (Content Browser)** → dossier `Content/Nettoyeur/Preuves`. Clic droit dans le vide → **Nouveau dossier (New Folder)** → `Types`. Double-clic pour y entrer.
+2. Clic droit dans le vide → **Divers (Miscellaneous)** → **Data Asset**. Dans **Choisir une classe pour l'instance de Data Asset (Pick Class For Data Asset Instance)**, taper `EvidenceTypeDataAsset`, la sélectionner → **Sélectionner (Select)**. Nommer `DA_TypePreuve_Sang`.
+3. Double-clic sur l'asset. **Détails (Details)** → catégorie **Type de preuve** :
+
+   | Champ | `DA_TypePreuve_Sang` | `DA_TypePreuve_Empreinte` | `DA_TypePreuve_TracePas` |
+   |---|---|---|---|
+   | Famille | Sang | Empreinte | Empreinte |
+   | Nom Affiche | `Tache de sang` | `Empreinte digitale` | `Trace de pas` |
+   | Description | `Sang au sol ou sur une surface. Se nettoie.` | `Empreinte laissée sur un objet. Visible à la lampe UV.` | `Trace de pas laissée par le nettoyeur.` |
+   | Gravite Par Defaut | 2 | 7 | 3 |
+   | Visibilite | Directe | UV seulement | Directe |
+   | Creation en jeu → Classe A Apparaitre | `BP_TacheSang` | **(vide)** | `BP_PreuveNettoyable` |
+
+   Pour **Classe A Apparaitre** : clic sur la liste déroulante, taper le nom du Blueprint, le choisir. Pour la laisser vide : ne rien choisir (« Aucun / None »).
+4. **Enregistrer (Save)** (Ctrl+S) dans chaque fenêtre de Data Asset. Recommencer les étapes 2 à 4 pour les deux autres types.
+
+Pourquoi le type Empreinte n'a pas de classe : aucun acteur « empreinte » n'existe encore, et ce cas sert au test QA « type sans classe → log clair, pas de crash ».
+
+#### 4.2 `BP_PreuveNettoyable` → type Sang (procédure B)
+1. Double-clic sur `Content/Nettoyeur/Preuves/BP_PreuveNettoyable`.
+2. Panneau **Composants (Components)** → **ComposantPreuve** (hérité du C++).
+3. **Détails** → catégorie **Preuve** → **Type Preuve** = `DA_TypePreuve_Sang`. **Surcharger Gravite** reste décoché. Valeurs affichées (grisées) : Type Sang, Nom Affiche « Tache de sang », Gravite 2, Visibilite Directe.
+4. **Compiler (Compile)** puis **Enregistrer (Save)**.
+
+#### 4.3 Vérifier `BP_TacheSang` (procédure C)
+1. Double-clic sur `BP_TacheSang` → **Composants** → **ComposantPreuve** → **Détails** → **Preuve**.
+2. Constaté : **Type Preuve** = `DA_TypePreuve_Sang`, **sans** flèche jaune ([valeur héritée](#notion-valeur-surchargee)) ; Type, Nom Affiche, Gravite, Visibilite = Sang / « Tache de sang » / 2 / Directe, sans surcharge. `BP_TacheSang` est bien enfant de `BP_PreuveNettoyable`. Rien à corriger. (Le fichier a été réenregistré par **Tout enregistrer**, sans surcharge, voir §1.)
+
+#### 4.4 Le cube de test → type Empreinte (procédure D)
+1. Dans `Lvl_FirstPerson`, **Organiseur (Outliner)** → clic sur **`BP_PreuveNettoyable`** (le cube en −40 / 220 / 210).
+2. **Détails** → composant **ComposantPreuve** → **Preuve** :
+   - **Surcharger Gravite** : décoché (il l'était déjà) ;
+   - **Type Preuve** = `DA_TypePreuve_Empreinte`.
+   Les champs grisés affichent alors Empreinte, « Empreinte digitale », 7, UV seulement.
+3. Les deux taches (`BP_TacheSang_1`, `BP_TacheSang_2`) ont été contrôlées : Type Preuve = `DA_TypePreuve_Sang` hérité, Surcharger Gravite décoché, Gravite 2, Intensite 1, Etat Active, Cree Par Joueur / Decouverte décochés, Emplacement Scene. Aucune surcharge involontaire. Il n'y a pas d'autre preuve dans le niveau.
+
+**Constat important (pas un problème, mais à connaître).** Juste après l'étape 4.2, avant de toucher au cube, ses anciennes valeurs de T004 (Empreinte / « Empreinte (test) » / 7) affichaient **Sang / « Tache de sang » / 2** dans les Détails, et l'éditeur avait marqué le cube et les deux taches comme modifiés. Explication : quand on change un défaut du Blueprint, l'éditeur **propage** la nouvelle valeur aux instances qui ne la surchargeaient pas ([propagation d'un défaut](#notion-propagation-defaut)). Le cube a donc reçu *Type Preuve* = Sang ; le composant, qui recopie le type dès qu'on change *Type Preuve* dans l'éditeur (affichage, voir D020), a remplacé ses champs par ceux du type Sang. Le fichier du cube n'a pas été enregistré dans cet état : l'étape 4.4 lui donne directement le type Empreinte, qui remplace de toute façon ces champs au lancement. Le nom affiché du cube devient « Empreinte digitale » (nom du DA), comme prévu par la fiche.
+
+#### 4.5 Enregistrement
+**Fichier → Tout enregistrer (File → Save All)**. Fichiers listés : `BP_TacheSang` et les trois acteurs (deux taches, le cube) ; les DA et `BP_PreuveNettoyable` avaient déjà été enregistrés. Après coup, plus aucun fichier modifié.
+
+### 5. Compilation et tests
+- Compilation : rien à compiler côté C++ (fait par l'orchestrateur). `BP_PreuveNettoyable` compilé sans erreur.
+- **Contrôle rapide (procédure E)** : bouton **Jouer (Play)** (le MCP lance en mode *Simuler*, ce qui suffit : les preuves font leur BeginPlay et s'enregistrent). Console (touche `²`) : `Nettoyeur.ListePreuves`, puis `Nettoyeur.Score`. Puis **Arrêter (Stop)**, `Échap`.
+  - Obtenu (Output Log, filtre **LogPreuves**) :
+    ```
+    Score de detection : 100.0 % (3 preuve(s)) | Total maximal = 11.00 dont gravite retiree = 0.00 (0 preuve(s) detruite(s))
+    [0] BP_TacheSang_1 (Tache de sang) TypePreuve=DA_TypePreuve_Sang Famille=Sang Gravite=2.00 Intensite=1.00 Etat=Active Visibilite=Directe Origine=Crime Decouverte=non Emplacement=Scene Contribution=2.00/2.00
+    [1] BP_TacheSang_2 (Tache de sang) TypePreuve=DA_TypePreuve_Sang Famille=Sang Gravite=2.00 ... Origine=Crime Decouverte=non Emplacement=Scene
+    [2] BP_PreuveNettoyable (Empreinte digitale) TypePreuve=DA_TypePreuve_Empreinte Famille=Empreinte Gravite=7.00 Intensite=1.00 Etat=Active Visibilite=UVSeulement Origine=Crime Decouverte=non Emplacement=Scene Contribution=7.00/7.00
+    ```
+  - Attendu : score 100 %, valeurs venant des DA → **conforme**. Total = 11 (deux taches à 2 + le cube à 7), comme en T004 avec deux taches.
+  - Log : aucun Warning ni Error du jeu pendant le PIE (seul un avertissement de dépréciation Python, venant de mon propre script de contrôle).
+  - Consignes respectées : aucun Python branché sur un delegate, aucun `set_editor_property` pendant le PIE (seulement des commandes console).
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur). Fichiers à committer : voir §1.
+
+### 7. Résultat et points ouverts
+- Les trois types existent, `BP_PreuveNettoyable` / `BP_TacheSang` sont de type Sang, le cube est de type Empreinte, score 100 % au lancement.
+- **Pour `qa` :** le niveau contient **deux** taches + le cube (total 11, pas 9 comme écrit dans la procédure de test de la fiche, qui suppose une seule tache). Valeurs à adapter : étape 4 (gravité Sang à 4) → total 15 ; étape 5 (cube surchargé à 5) → total 9 ; étape 7 → total 11 → 14.
+- Les fichiers `BP_TacheSang` et des deux taches ont été réécrits sans changement de réglage (diff binaire seulement).
+
+### 8. Ce que j'ai demandé au MCP Unreal → ce que ça a fait → équivalent manuel
+
+| # | Appel MCP | Effet | Geste manuel |
+|---|---|---|---|
+| 1 | `ue_python` : lister les assets de `/Game/Nettoyeur/Preuves`, charger la classe `EvidenceTypeDataAsset` | Inventaire (§4.0) | Navigateur de contenu |
+| 2 | `ue_python` : `make_directory`, puis `AssetTools.create_asset` avec une `DataAssetFactory` (classe `EvidenceTypeDataAsset`) ×3, `set_editor_property` des six champs, `save_loaded_asset` | 3 DA créés et enregistrés | §4.1 |
+| 3 | `ue_python` : sur le CDO de `BP_PreuveNettoyable_C`, composant `ComposantPreuve` : `modify()`, `type_preuve = DA_TypePreuve_Sang` ; `compile_blueprint`, `save_loaded_asset` | Défaut du Blueprint réglé, propagé aux enfants et instances | §4.2 |
+| 4 | `ue_python` : relire le composant de preuve sur les CDO de `BP_PreuveNettoyable_C`, `BP_TacheSang_C` et sur les 3 acteurs du niveau | Contrôles §4.3, §4.4 | Détails de chaque Blueprint / acteur |
+| 5 | `ue_python` : dans une transaction (annulable par `Ctrl+Z`), `surcharger_gravite = False`, `type_preuve = DA_TypePreuve_Empreinte` sur le composant du cube | Cube réglé | §4.4 |
+| 6 | `ue_python` : `save_dirty_packages` | 4 fichiers écrits | Fichier → Tout enregistrer |
+| 7 | `ue_play`, `ue_console_command` (`Nettoyeur.ListePreuves`, `Nettoyeur.Score`), puis `LevelEditorSubsystem.editor_request_end_play()` (l'outil `ue_stop_play` a échoué : fonction absente en 5.7) | Contrôle §5 | Jouer, console, Arrêter |
+| 8 | Recherche du texte `DA_TypePreuve_…` dans les `.uasset` (shell) | Prouve l'absence de surcharge dans `BP_TacheSang` et les taches | Flèche jaune absente dans Détails |
+
+### 9. Notion nouvelle (ajoutée à `doc/notions.md`)
+
+<a id="notion-propagation-defaut"></a>
+> **Notion nouvelle — Propagation d'un défaut aux enfants et aux instances**
+> Quand tu modifies une valeur dans un Blueprint (ses **Class Defaults** ou un composant), l'éditeur la **recopie tout de suite** dans tous les Blueprints enfants et toutes les instances placées dans les niveaux **qui ne surchargeaient pas** ce champ ([valeur héritée ou surchargée](#notion-valeur-surchargee)). Ceux qui avaient une flèche jaune gardent leur valeur. Les fichiers touchés sont marqués modifiés (astérisque) et apparaissent dans **Tout enregistrer**, même si rien n'a changé dans leurs réglages propres.
+> Exemple T005 : *Type Preuve* = `DA_TypePreuve_Sang` dans `BP_PreuveNettoyable` est apparu aussitôt dans `BP_TacheSang`, les deux taches et le cube. Pour le cube, le composant a en plus recopié les valeurs du type (code de `PostEditChangeProperty`), ce qui a remplacé ses anciennes surcharges d'instance de T004. Leçon : après avoir changé un défaut de Blueprint, **relis les instances qui avaient des réglages particuliers** avant d'enregistrer.
+
+---
+
 ## T002b — Lancer visé : entrée molette, matériau de la trajectoire, objet de test (éditeur) — 2026-12-08
 
 **Objectif :** brancher côté éditeur le lancer visé codé par `gameplay-cpp` : une action « puissance » sur la molette, un matériau transparent pour l'arc de trajectoire, et la caisse de test rapprochée du point d'apparition. Le graphe d'entrée du personnage est **décrit** pour que tu le montes toi-même.
