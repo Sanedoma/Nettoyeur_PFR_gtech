@@ -22,6 +22,11 @@ C'est la condition de fin de sprint (D023). On ne change aucun gameplay.
 - **Dossier de sortie** : `Builds/Sprint01/<Configuration>/` à la racine du projet. `Builds/` est **ajouté au `.gitignore`** : on ne versionne jamais un exécutable.
 - **Méthode** : *Platforms → Windows → Package Project* dans l'éditeur, ou RunUAT `BuildCookRun` en ligne de commande, éditeur **fermé** pour éviter les conflits de fichiers. La commande exacte utilisée est documentée.
 - **Pas de nouvelle fonctionnalité.** Si un problème n'apparaît qu'en exécutable (référence manquante, asset non cuit, chemin en dur, comportement différent en Shipping), on le corrige au plus petit, puis on le signale et on le documente.
+- **Release GitHub (D041, demande du développeur)** : chaque fin de sprint donne une release. Pour le Sprint 1 :
+  - zip de l'exécutable **Shipping** : `Nettoyeur-sprint-01-win64.zip`, contenu du dossier `Builds/Sprint01/Shipping/Windows/` ;
+  - tag `sprint-01` sur `master`, posé **après** les merges des branches validées (ordre D011) ;
+  - release « Sprint 1 — MVP la maison » créée avec `gh release create`, avec des notes en français : ce qu'on peut faire dans le jeu, les contrôles, les limites connues et la configuration requise ;
+  - **publication seulement après l'accord explicite du développeur**, car c'est public.
 - **Icône, nom, écran de démarrage** : valeurs par défaut, sauf si un réglage simple de *Project Settings → Description* suffit (nom du projet « Nettoyeur »).
 
 ## Travail attendu (`editeur-contenu`)
@@ -42,7 +47,7 @@ C'est la condition de fin de sprint (D023). On ne change aucun gameplay.
 
 ## Hors périmètre
 - Tout changement de gameplay ou de niveau, sauf un correctif minimal qui bloque l'exécutable (à signaler).
-- Installeur, signature, publication.
+- Installeur, signature, publication ailleurs que dans les releases GitHub du dépôt.
 - Optimisation.
 
 ## Critères d'acceptation
@@ -57,7 +62,7 @@ C'est la condition de fin de sprint (D023). On ne change aucun gameplay.
 - [ ] Aucun crash. Le log de l'exécutable (`Builds/.../Saved/Logs/`) ne contient aucune Error du jeu.
 - [ ] `Builds/` est ignoré par Git.
 - [ ] Journal, notions et **Fil pédagogique** conformes.
-- [ ] Après validation : tag Git `sprint-01` posé sur le commit de l'exécutable.
+- [ ] Après validation et merges dans `master` : tag `sprint-01` et **release GitHub** « Sprint 1 » avec le zip Shipping et les notes de version (D041), publiée avec l'accord du développeur.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
