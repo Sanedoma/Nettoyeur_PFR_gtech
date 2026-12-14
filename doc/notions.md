@@ -25,6 +25,7 @@
 - **Canaux de collision (`ECC_Visibility`)** — chaque trace interroge un canal ; Block / Overlap / Ignore par objet → [explication](agents/gameplay-cpp.md#notion-canaux-collision)
 - **Physics Handle (`UPhysicsHandleComponent`)** — tenir un objet simulé par un ressort : Grab…, SetTarget…, Release → [explication](agents/gameplay-cpp.md#notion-physics-handle)
 - **Interpolation `FMath::VInterpTo` / `FInterpTo`** — rapprocher une valeur de sa cible d'une fraction par image, indépendamment des FPS → [explication](agents/gameplay-cpp.md#notion-vinterpto)
+- **Repère local et `FRotator::RotateVector` / `UnrotateVector`** — exprimer un décalage « devant / à droite / au-dessus » d'un objet (ex. la caméra) en coordonnées du monde → [explication](agents/gameplay-cpp.md#notion-rotatevector-repere-local)
 - **Point de vue du joueur (`GetPlayerViewPoint`, `FVector`, `FRotator`)** — position/orientation de la caméra du joueur ; Pitch / Yaw / Roll → [explication](agents/gameplay-cpp.md#notion-player-view-point)
 - **Delegate dynamique multicast (`DECLARE_DYNAMIC_MULTICAST_DELEGATE_...`, `BlueprintAssignable`, `Broadcast`)** — événement diffusé par le C++ et écouté par plusieurs abonnés, dont les Blueprints → [explication](agents/gameplay-cpp.md#notion-delegate-dynamique-multicast)
 - **`FindFunction` + `ProcessEvent`** — appeler une fonction (Blueprint) par son nom via la réflexion ; fragile si la signature change → [explication](agents/gameplay-cpp.md#notion-processevent)
@@ -53,6 +54,8 @@
 - **`NSLOCTEXT(Namespace, Clé, Texte)`** — `FText` traduisible avec l'espace de noms en argument (sans `#define LOCTEXT_NAMESPACE`) → [explication](agents/gameplay-cpp.md#notion-nsloctext)
 - **`EEndPlayReason` (Destroyed, LevelTransition, EndPlayInEditor, RemovedFromWorld, Quit)** — pourquoi `EndPlay` est appelée ; distinguer une destruction de gameplay d'une fin de partie → [explication](agents/gameplay-cpp.md#notion-endplay-reason)
 - **Paramètre avec valeur par défaut (`bool b = false`)** — paramètre facultatif, valeur écrite seulement dans le `.h` → [explication](agents/gameplay-cpp.md#notion-parametre-defaut)
+- **`FMath::Lerp`, `FMath::Clamp`, `FMath::Sign`** — valeur entre A et B selon Alpha (0..1) ; ramener dans un intervalle ; signe −1/0/+1 → [explication](agents/gameplay-cpp.md#notion-lerp-clamp-sign)
+- **`ConstructorHelpers::FObjectFinder`** — trouver un asset par son chemin dans un constructeur C++ (valeur par défaut d'un mesh du moteur) → [explication](agents/gameplay-cpp.md#notion-constructorhelpers)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -60,12 +63,15 @@
 - **Panneau Composants, composant hérité ou ajouté** — arbre des composants de scène, composants logiques, composant racine → [explication](agents/editeur-contenu.md#notion-composants-herites)
 - **Game Mode (Default Pawn, PlayerController)** — l'acteur qui choisit les classes du joueur et les règles → [explication](agents/editeur-contenu.md#notion-game-mode)
 - **Bind Event to + Custom Event** — s'abonner en Blueprint à un événement diffusé par le C++ → [explication](agents/editeur-contenu.md#notion-bind-event)
+- **Transformation absolue d'un composant (`SetUsingAbsoluteLocation/Rotation/Scale`)** — attaché mais ne suit pas son parent ; position lue comme position monde → [explication](agents/gameplay-cpp.md#notion-transform-absolue)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)
 - **Impulsion, masse et `AddImpulse` (`bVelChange`)** — coup instantané vs force continue ; à impulsion égale un objet lourd part moins vite ; kg, cm/s → [explication](agents/gameplay-cpp.md#notion-impulsion-addimpulse)
 - **CCD (Continuous Collision Detection)** — vérifier le trajet entre deux pas de physique pour qu'un objet rapide ne traverse pas un mur ; `SetUseCCD` / *Use CCD* → [explication](agents/gameplay-cpp.md#notion-ccd)
 - **Masse d'un corps physique (calculée ou imposée, *Mass (kg)*)** — masse déduite du volume, ou imposée par la case *Mass (kg)* pour un comportement prévisible → [explication](agents/editeur-contenu.md#notion-masse-override)
+- **`SetPhysicsLinearVelocity` vs `AddImpulse`** — imposer une vitesse (prévisible) ou en ajouter une → [explication](agents/gameplay-cpp.md#notion-setphysicslinearvelocity)
+- **`UGameplayStatics::PredictProjectilePath`** — simuler à l'avance le vol balistique d'une sphère (gravité, sweeps par pas) : points du vol et impact → [explication](agents/gameplay-cpp.md#notion-predictprojectilepath)
 
 ## Éditeur (Content Browser, Blueprints, Details…)
 - **Blueprint enfant (classe parente)** — un Blueprint hérite de sa classe parente C++ ; reparentage → [explication](agents/editeur-contenu.md#notion-blueprint-enfant)
@@ -81,6 +87,7 @@
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)
 - **Sorties d'un nœud d'Input Action** — Started, Triggered, Ongoing, Completed, Canceled → [explication](agents/editeur-contenu.md#notion-evenements-input)
 - **Modifiers Swizzle, Negate, Dead Zone** — transformer la valeur d'une touche pour un axe 2D → [explication](agents/editeur-contenu.md#notion-modifiers)
+- **Input Action Axis1D sur la molette (*Mouse Wheel Axis*)** — valeur ±1 pendant une image par cran ; sortie Triggered + Action Value → [explication](agents/gameplay-cpp.md#notion-input-axis1d-molette)
 
 ## Interface (UMG)
 - **Widget Blueprint : Concepteur, Graphe, Create Widget, Add to Viewport** — créer et afficher une interface ; Is Variable ; visibilité → [explication](agents/editeur-contenu.md#notion-widget-blueprint)
@@ -89,6 +96,7 @@
 
 ## Rendu (matériaux, decals, Niagara…)
 - **Material Instance Dynamic (MID) : `CreateDynamicMaterialInstance`, `SetScalarParameterValue`, slot de matériau** — copie d'un matériau propre à un mesh, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-mid)
+- **Instanced Static Mesh (`UInstancedStaticMeshComponent`, instances)** — un mesh dessiné à N positions en un seul appel ; AddInstances, BatchUpdateInstancesTransforms, ClearInstances → [explication](agents/gameplay-cpp.md#notion-instanced-static-mesh)
 - **Paramètre scalaire de matériau (`GetAllScalarParameterInfo`)** — nombre nommé dans le graphe du matériau, piloté par le C++ ou une instance → [explication](agents/gameplay-cpp.md#notion-parametre-scalaire)
 - **Compression d'une texture (Default, Masks, Grayscale) et sRGB dans Unreal** — couleur vs données ; un masque en sRGB fausse le seuil → [explication](agents/editeur-contenu.md#notion-compression-texture)
 - **Z-fighting** — deux surfaces au même endroit scintillent ; décaler d'1 mm → [explication](agents/editeur-contenu.md#notion-z-fighting)
@@ -96,6 +104,7 @@
 - **Material vs Material Instance (paramètres, surcharge)** — le parent porte le graphe compilé, l'instance ne change que des valeurs → [explication](agents/rendu.md#notion-material-instance)
 - **Smoothstep et bande de bord** — transition douce 0 → 1 ; `1 − smoothstep` pour isoler le front d'effacement → [explication](agents/rendu.md#notion-smoothstep-bande)
 - **Sampler Type d'un Texture Sample** — doit correspondre à sRGB/compression de la texture, sinon le matériau ne compile pas → [explication](agents/rendu.md#notion-sampler-type)
+- **Matériau translucide non éclairé (Translucent + Unlit, Emissive, Opacity) et drapeaux d'utilisation (*Usage*, ex. *Used with Instanced Static Meshes*)** — objet semi-transparent qui ne réagit pas à la lumière ; un matériau doit déclarer les types de meshes qui l'utilisent → [explication](agents/editeur-contenu.md#notion-translucent-unlit-usage)
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)

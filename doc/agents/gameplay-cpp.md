@@ -4,6 +4,401 @@
 
 ---
 
+## T002b — Lancer visé : trajectoire transparente et puissance à la molette (code) — 2026-12-08
+
+> **Mise à jour orchestrateur (2026-12-08)** : compilé par l'orchestrateur (`aeff390`, Build.bat Succeeded, 0 erreur / 0 avertissement). Testé par `qa` par MCP : validé QA avec réserves R1 (arc masqué par l'objet tenu), R2 (`stat unit` à relever), R3 (nœud Launch orphelin) — voir `doc/agents/qa.md`. Les mentions « non compilé / non testé » ci-dessous datent de l'écriture du code.
+
+
+**Objectif :** pendant qu'il porte un objet (clic gauche maintenu), le joueur peut passer en **mode lancer** (clic droit) : un arc de petites sphères et un marqueur d'impact montrent où l'objet va retomber, la molette règle la puissance, et relâcher le clic gauche lance l'objet exactement sur cet arc. Hors mode lancer, relâcher le clic gauche lâche simplement l'objet (inchangé).
+**Étape du GDD :** §6.2 (« Lancer : impulsion limitée et prévisible »), §11 étape 3.
+**Branche :** `tache/T002b-lancer-vise` (créée depuis `tache/T004-nettoyage-preuves`, D016).
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Carry/TrajectoireLancerComponent.h` / `.cpp` — **créés** — `UTrajectoireLancerComponent`, enfant de `UInstancedStaticMeshComponent` : dessine l'arc (instances d'une petite sphère) et le marqueur d'impact (la même sphère aplatie). Ne calcule rien, affiche ce qu'on lui donne. Nouveau dossier `Carry/` (« porter ») prévu par le GDD pour ce qui concerne la tenue et le lancer.
+- `Source/Nettoyeur/InteractionComponent.h` / `.cpp` — **modifiés** :
+  - 5 réglages nouveaux, catégorie *Interaction | Lancer vise* : `PuissanceLancer` (0,6), `PuissanceMinimale` (0,2), `PasMolette` (0,1), `TempsMaxPrediction` (3 s), `RayonPredictionMax` (15 cm) ;
+  - 2 delegates : `OnModeLancerChanged(bool bActif)`, `OnPuissanceLancerChanged(float Puissance)` ;
+  - 3 fonctions Blueprint : `BasculerModeLancer()`, `AjusterPuissanceLancer(float ValeurMolette)`, `IsModeLancer()` ;
+  - `ReleaseGrab()` lance l'objet si le mode lancer est actif ; son ancien corps devient la fonction privée `RelacherObjet()` ;
+  - `Launch()` garde **exactement** son comportement T002 (lancer direct à pleine vitesse), réécrit avec deux fonctions partagées : `GetObjetLancable()` et `CalculerVitesseMaxLancer()` ;
+  - `UpdateHold()` appelle la prédiction en mode lancer et coupe le mode si l'objet est perdu ;
+  - `SetTrajectoireLancer()` + secours `FindComponentByClass` au `BeginPlay` (même schéma que le Physics Handle).
+- `Source/Nettoyeur/PersonnageNettoyeur.h` / `.cpp` — **modifiés** — le constructeur crée le composant `TrajectoireLancer` et le donne à l'`InteractionComponent`.
+- **Non modifiés :** `WidgetInteraction.*` (le prompt reste masqué pendant la tenue, §2.8), `Nettoyeur.Build.cs` (tout est dans le module `Engine`), aucun `.uasset`.
+- Docs : cette entrée, `doc/notions.md` (6 notions), `doc/taches/T002b-lancer-vise.md` (statut, travail `editeur-contenu`, « À vérifier par qa »).
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+Clic gauche maintenu (IA_Grab Started)      → Grab()                  (inchangé)
+Clic droit (IA_Lancer Started)              → BasculerModeLancer()    entre / annule le mode
+Molette (IA_PuissanceLancer Triggered)      → AjusterPuissanceLancer(±1)
+Chaque image (TickComponent → UpdateHold)   → en mode lancer : MettreAJourTrajectoire()
+                                                 ├─ PredictProjectilePath (vitesse = CalculerVitesseLancerVise)
+                                                 └─ TrajectoireLancer->AfficherTrajectoire(points, impact)
+Relâcher clic gauche (IA_Grab Completed)    → ReleaseGrab()
+                                                 ├─ mode lancer + objet lançable : vitesse = CalculerVitesseLancerVise → lancé
+                                                 └─ sinon : simple lâcher (RelacherObjet)
+```
+Répartition : **`UInteractionComponent` décide** (état du mode, vitesse, prédiction), **`UTrajectoireLancerComponent` dessine**. La vitesse n'est calculée qu'à un seul endroit (`CalculerVitesseLancerVise`), appelé par la prédiction **et** par le lancer : ils ne peuvent pas diverger (voir [Source unique de vérité](#notion-source-unique-evenement)).
+
+#### 2.2 Le mode lancer : un booléen et une seule porte d'entrée/sortie
+- `bModeLancer` est **privé** ; on le lit par `IsModeLancer()` et on ne le change **que** par `DefinirModeLancer(bool)`. Cette fonction ne fait rien si l'état ne change pas ; sinon elle range l'état, **efface l'arc** quand le mode se coupe, puis diffuse `OnModeLancerChanged`. Un seul endroit = pas d'arc oublié à l'écran, pas de diffusion en double.
+- `BasculerModeLancer()` : si le mode est actif → il se coupe (2e clic droit = annuler). Sinon il ne s'active que si `GetObjetLancable()` rend un objet, c'est-à-dire **un objet tenu en Grab dont le profil autorise *Lancer*** (Pull ou objet sans *Lancer* : rien ne se passe, critère « un objet sans Launch n'entre pas en mode lancer »).
+- Le mode se coupe tout seul :
+  - **au lâcher et au lancer** : `RelacherObjet()` commence par `DefinirModeLancer(false)` (il sert à `ReleaseGrab`, à `Launch` et au lâcher au bord du vide en Pull) ;
+  - **si l'objet est perdu** sans relâchement (détruit, retiré du Physics Handle) : `UpdateHold` voit qu'il n'y a plus d'objet tenu et coupe le mode ; `MettreAJourTrajectoire` fait de même si l'objet n'est plus lançable ;
+  - **en Pull** : `Pull()` ne saisit que si rien n'est tenu, donc le mode est déjà coupé ; et `BasculerModeLancer` refuse un objet tiré en Pull. Aucune ligne de plus n'est nécessaire.
+- La puissance n'est **pas** remise à zéro entre deux lancers : le joueur retrouve le réglage qu'il vient de choisir. La valeur de départ (0,6) se règle dans les Détails.
+
+#### 2.3 La formule de vitesse (identique pour la prédiction et le lancer)
+```cpp
+// Vitesse max propre à l'objet = formule T002 inchangée
+float CalculerVitesseMaxLancer(Objet) = Masse > 0 ? Min(LaunchImpulse / Masse, MaxLaunchSpeed) : MaxLaunchSpeed;
+
+// Lancer visé : la puissance (0..1) choisit entre un minimum et ce maximum
+float CalculerVitesseLancerVise(Objet)
+{
+    VitesseMax = CalculerVitesseMaxLancer(Objet);
+    VitesseMin = VitesseMax * PuissanceMinimale;          // 20 % par défaut
+    return Lerp(VitesseMin, VitesseMax, PuissanceLancer); // 0 → min, 1 → max
+}
+```
+Pourquoi cette formule :
+- **La masse compte toujours** (GDD §6.2, choix validé en T002) : le maximum est celui de l'objet. Exemples avec les valeurs par défaut (`LaunchImpulse` 15000, `MaxLaunchSpeed` 1500) : un objet de 5 kg va de 300 à 1500 cm/s ; la caisse de test de 25 kg va de 120 à 600 cm/s. Avec la formule « fraction de `MaxLaunchSpeed` » (l'autre option de la fiche), la molette aurait été sans effet sur une bonne partie de sa course pour un objet lourd (toute puissance au-dessus de 40 % donnerait 600 cm/s pour 25 kg), ce qui contredit « la molette allonge / raccourcit l'arc ».
+- **Puissance 1 = exactement le lancer direct de T002** (`Launch()`), donc rien de nouveau à régler : `LaunchImpulse` et `MaxLaunchSpeed` restent les deux seuls réglages de force.
+- `PuissanceMinimale` évite un lancer à vitesse nulle (l'objet tomberait à tes pieds, ce que fait déjà le simple lâcher).
+- `Clamp(PuissanceLancer, 0, 1)` dans la formule : ceinture de sécurité si une valeur hors bornes arrivait par un Blueprint (les bornes `ClampMin/ClampMax` ne protègent que la saisie dans les Détails).
+
+<a id="notion-lerp-clamp-sign"></a>
+> **Notion nouvelle — `FMath::Lerp`, `FMath::Clamp`, `FMath::Sign`**
+> - `FMath::Lerp(A, B, Alpha)` (« interpolation linéaire ») rend `A + (B − A) × Alpha` : Alpha = 0 → A, Alpha = 1 → B, Alpha = 0,5 → le milieu. Marche avec des nombres **et** des vecteurs (un point entre deux positions). Ici : une vitesse entre min et max, et (§2.6) un point sur un segment. ≠ [`VInterpTo`](#notion-vinterpto), qui rapproche une valeur de sa cible **au fil des images**.
+> - `FMath::Clamp(Valeur, Min, Max)` ramène une valeur dans un intervalle (en dessous de Min → Min, au-dessus de Max → Max).
+> - `FMath::Sign(Valeur)` rend −1, 0 ou +1 selon le signe.
+> Équivalents Blueprint : *Lerp*, *Clamp (float)*, *Sign (float)*. (Ajoutée à `doc/notions.md`.)
+
+#### 2.4 La molette : `AjusterPuissanceLancer(float ValeurMolette)`
+```cpp
+if (!bModeLancer || FMath::IsNearlyZero(ValeurMolette)) return;
+const float NouvellePuissance = FMath::Clamp(PuissanceLancer + FMath::Sign(ValeurMolette) * PasMolette, 0.f, 1.f);
+if (FMath::IsNearlyEqual(NouvellePuissance, PuissanceLancer)) return;   // déjà en butée
+PuissanceLancer = NouvellePuissance;
+OnPuissanceLancerChanged.Broadcast(PuissanceLancer);
+```
+- **Hors mode lancer, la molette ne fait rien** : elle reste libre pour d'autres usages plus tard.
+- On n'utilise que le **signe** de la valeur : un cran = un pas (0,1 par défaut, soit 10 crans de min à max), quelle que soit la souris ou le réglage de Windows.
+- Le delegate ne part que si la valeur a **vraiment** changé (pas à chaque cran en butée).
+
+<a id="notion-input-axis1d-molette"></a>
+> **Notion nouvelle — Input Action *Axis1D* sur la molette (*Mouse Wheel Axis*)**
+> Une Input Action n'est pas forcément un bouton (*Digital (bool)*) : avec le type de valeur **Axis1D (float)**, elle transporte un nombre. Sur la touche **Mouse Wheel Axis** (*Axe de la molette de la souris*), ce nombre vaut **+1** pour un cran vers l'avant et **−1** pour un cran vers l'arrière, pendant **une seule image** ; le reste du temps il vaut 0 et l'action ne se déclenche pas. Dans le graphe, on branche donc la sortie **Triggered** (déclenchée à chaque cran) et on lit la broche **Action Value** (le ±1). On ne met aucun déclencheur (*Trigger*) particulier : le comportement par défaut (« appuyé » = valeur non nulle) convient. Voir aussi [Input Action et IMC](editeur-contenu.md#notion-enhanced-input) et [Sorties d'un nœud d'Input Action](editeur-contenu.md#notion-evenements-input). (Ajoutée à `doc/notions.md`.)
+
+#### 2.5 La prédiction : `MettreAJourTrajectoire(ViewRotation)`
+Appelée **dans `UpdateHold`, branche Grab, seulement si `bModeLancer`**, juste après avoir déplacé la cible du Physics Handle : on réutilise le Tick qui existe déjà (aucun nouveau Tick), et hors mode lancer elle ne coûte rien. `ViewRotation` est celle que `UpdateHold` vient de lire : l'arc suit la caméra en direct.
+```cpp
+const FBoxSphereBounds& HeldBounds = HeldComponent->Bounds;
+FPredictProjectilePathParams Params(
+    FMath::Min(static_cast<float>(HeldBounds.BoxExtent.GetMin()), RayonPredictionMax), // rayon
+    HeldBounds.Origin,                                                               // départ
+    ViewRotation.Vector() * CalculerVitesseLancerVise(HeldComponent),                // vitesse
+    TempsMaxPrediction,                                                              // 3 s
+    HeldComponent->GetCollisionObjectType(),                                         // canal
+    GetOwner());                                                                     // ignorer le joueur
+Params.SimFrequency = FrequencePrediction;                                           // 30 par seconde
+Params.ActorsToIgnore.Add(HeldActor);                                                // ignorer l'objet
+const bool bImpact = UGameplayStatics::PredictProjectilePath(this, Params, Result);
+```
+Choix, paramètre par paramètre :
+- **Départ = centre de la boîte englobante** (`Bounds.Origin`, voir [Bounds](#notion-bounds)), pas l'origine du mesh : un objet lancé vole autour de son **centre de masse**, qui est proche du centre de la boîte ; l'origine peut être au pied de l'objet (pivot à la base).
+- **Vitesse = direction de la caméra × `CalculerVitesseLancerVise`** : exactement ce que `ReleaseGrab` donnera (§2.7).
+- **Rayon = plus petite demi-taille de l'objet, plafonnée à `RayonPredictionMax` (15 cm)** : pour une caisse posée à plat, c'est la demi-hauteur, donc la sphère glissée touche le sol quand le bas de la caisse le touche. Le plafond évite qu'un grand objet (une planche, un tapis roulé) « touche » un mur bien avant qu'il ne le fasse vraiment. Le *plus petit* côté plutôt que le rayon de la sphère englobante (qui est la demi-diagonale, bien plus grande) pour la même raison.
+- **Canal de collision = le type d'objet du composant tenu** (`GetCollisionObjectType()`, *PhysicsBody* pour le préréglage *PhysicsActor*) : la trajectoire s'arrête sur ce qui **bloque cet objet-là**, pas sur ce qui bloque la visée (le canal *Visibility* contient aussi des choses que l'objet traverse, et inversement).
+- **Ignorés** : le joueur (sa capsule serait touchée dès le départ) et l'objet lui-même (la sphère part de son centre).
+- **Gravité du monde** : `OverrideGravityZ` reste à 0, ce qui veut dire « prendre la gravité du niveau » (celle que la physique applique vraiment).
+- **3 s de vol simulé** au maximum : à 1500 cm/s ça couvre largement une pièce ; si rien n'est touché, l'arc s'arrête en l'air sans marqueur.
+- **30 pas par seconde** (`constexpr`, voir [constexpr](#notion-constexpr)) : un sweep par pas, donc au pire 90 petits sweeps par image en mode lancer, négligeable. Le moteur propose 20 par défaut ; 30 rend l'impact un peu plus précis sur les lancers rapides.
+
+<a id="notion-predictprojectilepath"></a>
+> **Notion nouvelle — `UGameplayStatics::PredictProjectilePath` (prédire une trajectoire balistique)**
+> Fonction du moteur qui **simule à l'avance** le vol d'un projectile soumis à la gravité, sans rien déplacer : à partir d'un point de départ et d'une vitesse, elle avance par petits pas de temps (`SimFrequency` pas par seconde), applique la gravité à chaque pas, et **glisse une sphère** (un [sweep](#notion-line-trace-sweep)) entre deux positions successives pour détecter le premier obstacle.
+> - Entrée : une structure `FPredictProjectilePathParams` (départ, vitesse, rayon de la sphère, durée maximale, canal de collision ou types d'objets, acteurs à ignorer, gravité imposée ou non, dessin de debug).
+> - Sortie : `FPredictProjectilePathResult` : `PathData` (la liste des points du vol, chacun avec position, vitesse et temps), `HitResult` (l'impact s'il y en a un : `ImpactPoint` = point de contact sur la surface, `ImpactNormal` = direction perpendiculaire à la surface), et la valeur de retour `true` s'il y a eu un impact.
+> - Le moteur sait dessiner la trajectoire lui-même (`DrawDebugType`) : **on ne s'en sert pas** (règle du projet : pas de dessin de debug en jeu), d'où le composant d'affichage (§2.6).
+> - Limite à connaître : c'est une sphère qui ne tourne pas et ne rebondit pas ; l'objet réel, lui, a sa vraie forme et peut rouler après l'impact. La prédiction montre **le premier point de contact**.
+> Équivalent Blueprint : nœud *Predict Projectile Path By TraceChannel* (ou *Predict Projectile Path (Advanced)*). (Ajoutée à `doc/notions.md`.)
+> Doc : [UGameplayStatics::PredictProjectilePath (API)](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/Kismet/UGameplayStatics/PredictProjectilePath).
+
+#### 2.6 L'affichage : `UTrajectoireLancerComponent` (dossier `Carry/`)
+**Pourquoi des instances plutôt que des Spline Meshes.** Les deux pistes de la fiche :
+- *Spline + Spline Mesh* : une courbe (`USplineComponent`) et un tube déformé le long de chaque morceau (`USplineMeshComponent`). Il faut **un composant par morceau**, à créer et détruire en jeu quand la longueur de l'arc change, et le tube se déforme mal sur les petits segments. Plus de code, plus de composants.
+- *Un `UInstancedStaticMeshComponent` (ISM)* : **un seul composant** qui dessine le même mesh à N positions. Changer l'arc = changer une liste de transformations. Le marqueur d'impact est simplement **une instance de plus**, aplatie. Code court, un seul appel de dessin.
+J'ai pris l'ISM. Le rendu est un pointillé de petites sphères (une ligne continue n'est pas demandée).
+
+<a id="notion-instanced-static-mesh"></a>
+> **Notion nouvelle — Instanced Static Mesh (`UInstancedStaticMeshComponent`, instances)**
+> Un composant Static Mesh normal dessine **un** mesh à **une** position. Un **Instanced Static Mesh** dessine le **même** mesh (même matériau) à **plusieurs** positions, appelées **instances**, chacune avec sa propre transformation (position, rotation, échelle). La carte graphique les dessine en une seule fois : 60 sphères coûtent à peu près le prix d'une. C'est la technique de la végétation (foliage), des clôtures, des briques…
+> - `AddInstance(Transform, bWorldSpace)` / `AddInstances(Liste, bRendreIndices, bWorldSpace, bNavigation)` : ajouter ; `bWorldSpace = true` = la transformation est donnée en coordonnées **monde** (sinon relatives au composant).
+> - `BatchUpdateInstancesTransforms(PremierIndex, Liste, bWorldSpace, bMarkRenderStateDirty, bTeleport)` : déplacer des instances existantes ; `bMarkRenderStateDirty = true` pour que l'image suivante les montre.
+> - `ClearInstances()` : tout effacer ; `GetInstanceCount()` : combien il y en a.
+> - Limites : toutes les instances partagent le mesh et le matériau ; le matériau doit autoriser **Utilisé avec des Instanced Static Meshes (Used with Instanced Static Meshes)** (case cochée automatiquement dans l'éditeur, à vérifier pour un jeu empaqueté).
+> Dans l'éditeur : **+ Ajouter → Instanced Static Mesh**, puis la liste **Instances** dans les Détails. (Ajoutée à `doc/notions.md`.)
+
+Le composant **hérite** de `UInstancedStaticMeshComponent` : c'est donc lui-même l'ISM, avec ses réglages habituels dans les Détails (**Static Mesh**, **Materials**), plus 5 réglages à lui (catégorie *Trajectoire*) : `EspacementPoints` (25 cm), `TaillePoint` (4 cm), `TailleMarqueur` (30 cm), `EpaisseurMarqueur` (1 cm), `NombrePointsMax` (64).
+
+**Constructeur** — tout ce qui fait de lui un affichage « pur » :
+- **Mesh par défaut = `/Engine/BasicShapes/Sphere`**, trouvé par `ConstructorHelpers::FObjectFinder` (notion ci-dessous) : l'arc s'affiche même si personne ne règle le mesh. Le **matériau** n'a pas de valeur par défaut en C++ : `M_TrajectoireLancer` n'existe pas encore (à créer, voir la fiche) ; en attendant, la sphère garde son matériau blanc opaque.
+- **Aucune collision** (`NoCollision`), pas d'événements de chevauchement, pas d'effet sur la navigation, **pas d'ombre**, mobilité *Movable*. Sans collision, l'arc ne bloque ni le joueur, ni la visée, ni la prédiction elle-même.
+- **Position, rotation et échelle absolues** (`SetUsingAbsoluteLocation/Rotation/Scale(true)`, notion ci-dessous) : le composant ne suit pas le personnage, ses instances sont des positions **monde** fixes. Sinon l'arc calculé à une image serait d'abord emporté par le déplacement du personnage avant d'être recalculé : il tremblerait quand on marche.
+
+<a id="notion-constructorhelpers"></a>
+> **Notion nouvelle — `ConstructorHelpers::FObjectFinder` (trouver un asset depuis un constructeur C++)**
+> Pour donner une valeur par défaut qui est un **asset** (mesh, matériau…) à un composant créé en C++, on le cherche par son **chemin** dans le constructeur :
+> ```cpp
+> static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+> if (SphereMesh.Succeeded()) { SetStaticMesh(SphereMesh.Object); }
+> ```
+> - Le chemin s'écrit `/Dossier/NomAsset.NomAsset` (`/Engine/...` = contenu du moteur, `/Game/...` = `Content/` du projet). On l'obtient dans le Content Browser : clic droit sur l'asset → **Copier la référence (Copy Reference)**.
+> - **Uniquement dans un constructeur** (le moteur refuse ailleurs) ; `static` pour ne chercher qu'une fois.
+> - Inconvénient : le chemin est écrit en dur ; si l'asset est déplacé, la recherche échoue (message dans le journal, `Succeeded()` faux). Réservé aux assets **du moteur** qui ne bougent jamais ; pour un asset du projet, on préfère un `UPROPERTY` réglé dans le Blueprint (D003).
+> (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-transform-absolue"></a>
+> **Notion nouvelle — Transformation absolue d'un composant (`SetUsingAbsoluteLocation/Rotation/Scale`)**
+> Normalement, un composant attaché à un parent a une position **relative** : quand le parent bouge, il suit. Avec la position **absolue**, le composant reste attaché (il est rangé sous son parent dans le panneau Composants) mais **ne suit plus** : sa position relative est lue comme une position monde. On peut faire de même pour la rotation et l'échelle, séparément. Usage classique : un bras de caméra qui ne tourne pas avec le personnage, ou ici des repères posés dans le monde. Dans l'éditeur : dans les **Détails** du composant, section **Transformation (Transform)**, petite flèche à côté de *Location* / *Rotation* / *Scale* → **Absolu (Absolute)** au lieu de **Relatif (Relative)**. (Ajoutée à `doc/notions.md`.)
+
+**`AfficherTrajectoire(Points, bImpact, PointImpact, NormaleImpact)`** :
+1. **Taille en cm → échelle** : `TailleMesh` = diamètre réel du mesh (`GetBounds()`, 100 cm pour la sphère du moteur) ; échelle d'un point = `TaillePoint / TailleMesh` (4/100 = 0,04). Si quelqu'un choisit un autre mesh, les tailles en cm restent justes.
+2. **Rééchantillonnage à pas de distance** : la prédiction rend un point par **pas de temps** ; quand l'objet va vite, ces points sont espacés, quand il ralentit au sommet de l'arc, ils se resserrent. Pour un pointillé régulier, on parcourt la ligne brisée et on pose une sphère tous les `EspacementPoints` cm :
+   ```cpp
+   float DistanceAvantProchainPoint = EspacementPoints;            // 1er point à 25 cm du départ (le départ est caché dans l'objet)
+   for (chaque segment Debut → Fin)
+   {
+       while (DistanceAvantProchainPoint <= LongueurSegment)       // le prochain point tombe dans ce segment
+       {
+           Position = Lerp(Debut, Fin, DistanceAvantProchainPoint / LongueurSegment);
+           ajouter une sphère à Position ;
+           DistanceAvantProchainPoint += EspacementPoints;
+       }
+       DistanceAvantProchainPoint -= LongueurSegment;              // le reste se reporte sur le segment suivant
+   }
+   ```
+   Un segment de longueur nulle ne pose aucun point (la condition est fausse d'emblée) : pas de division par zéro. Au plus `NombrePointsMax` points.
+3. **Marqueur** (s'il y a impact) : la même sphère aplatie en disque (`TailleMarqueur` × `TailleMarqueur` × `EpaisseurMarqueur`), son axe Z tourné vers la **normale** de la surface touchée (`FRotationMatrix::MakeFromZ(Normale)` : « la rotation dont l'axe Z pointe dans cette direction »), et décalée d'1 cm le long de la normale pour ne pas [scintiller avec le sol](editeur-contenu.md#notion-z-fighting). Couché sur un sol, debout contre un mur.
+4. **Mise à jour des instances** : si leur nombre n'a pas changé depuis l'image précédente (cas courant : on tourne la caméra), on les **déplace** (`BatchUpdateInstancesTransforms`) ; sinon on les **recrée** (`ClearInstances` + `AddInstances`). La liste de transformations est un membre réutilisé (`Reset()` garde la mémoire) : pas d'allocation à chaque image. Même chose côté `UInteractionComponent` pour la liste des points (`PointsTrajectoire`).
+
+**`Masquer()`** : `ClearInstances()` s'il y en a. Appelé par `DefinirModeLancer(false)`.
+
+Ajout dans `APersonnageNettoyeur` (constructeur), même schéma que le Physics Handle :
+```cpp
+TrajectoireLancer = CreateDefaultSubobject<UTrajectoireLancerComponent>(TEXT("TrajectoireLancer"));
+TrajectoireLancer->SetupAttachment(GetRootComponent());   // rangé sous la capsule (position absolue de toute façon)
+InteractionComponent->SetTrajectoireLancer(TrajectoireLancer);
+```
+`SetupAttachment` est obligatoire pour un composant de scène qui n'est pas la racine. Le nom `TrajectoireLancer` a été cherché dans `Content/` : aucun composant de Blueprint ne le porte déjà (un doublon de nom provoquerait une erreur de chargement de `BP_FirstPersonCharacter`). Le pointeur est `VisibleAnywhere` : `editeur-contenu` règle le matériau sur le composant hérité, dans `BP_FirstPersonCharacter`.
+
+#### 2.7 Le lancer : `ReleaseGrab()`
+```cpp
+if (bModeLancer)
+    if (UPrimitiveComponent* HeldComponent = GetObjetLancable())
+    {
+        GetViewPoint(ViewLocation, ViewRotation);
+        const FVector LaunchVelocity = ViewRotation.Vector() * CalculerVitesseLancerVise(HeldComponent);
+        RelacherObjet();                                   // mode coupé, handle libéré, OnHoldChanged(false)
+        HeldComponent->SetUseCCD(true);                    // comme T002 : pas de traversée de mur
+        HeldComponent->SetPhysicsLinearVelocity(LaunchVelocity);
+        return;
+    }
+RelacherObjet();                                           // simple lâcher, comme avant
+```
+- **Même direction, même vitesse, même point de départ** que la prédiction : c'est la condition du critère « retombe à moins de 50 cm du point montré ».
+- **On remplace la vitesse au lieu d'ajouter une impulsion** (différence volontaire avec `Launch()`, qui garde `AddImpulse` pour ne pas changer T002). Une impulsion **ajoute** une vitesse à celle que l'objet a déjà ; or un objet tenu bouge un peu (il rattrape la caméra, oscille au bout du ressort du Physics Handle). Cette petite vitesse en plus n'est pas dans la prédiction et décalerait le point de chute. `SetPhysicsLinearVelocity` **impose** la vitesse : l'objet part exactement comme prévu.
+- Mode lancer actif mais objet plus lançable (cas théorique) : on tombe dans le simple lâcher.
+- **Écarts restants** prédiction / réalité, faibles : l'objet réel n'est pas une sphère (un coin peut toucher un peu avant ou après), il peut **rouler ou rebondir** après l'impact (le marqueur montre le premier contact), et la physique applique un léger amortissement de l'air (*Linear Damping*, 0,01 par défaut, quelques cm sur un long lancer).
+
+<a id="notion-setphysicslinearvelocity"></a>
+> **Notion nouvelle — `SetPhysicsLinearVelocity` (imposer une vitesse) vs `AddImpulse` (ajouter une vitesse)**
+> `Composant->SetPhysicsLinearVelocity(Vitesse)` **remplace** la vitesse d'un objet simulé par `Vitesse` (cm/s), quelle que soit sa vitesse avant et quelle que soit sa masse. [`AddImpulse`](#notion-impulsion-addimpulse) **ajoute** un changement de vitesse à la vitesse actuelle. Le second est plus « physique » (un coup sur un objet déjà en mouvement), le premier plus **prévisible** : on sait exactement comment l'objet part, ce qu'il faut pour qu'il suive une trajectoire calculée à l'avance. Un 2e paramètre facultatif `bAddToCurrent = true` le ferait se comporter comme un ajout. Équivalent Blueprint : *Set Physics Linear Velocity*. (Ajoutée à `doc/notions.md`.)
+
+#### 2.8 Ce qui ne change pas
+- `Launch()` : même résultat qu'en T002 (mêmes conditions, vitesse = `CalculerVitesseMaxLancer` = l'ancienne formule, `AddImpulse`, CCD). Il reste appelable (le graphe actuel `IA_Lancer → Launch` continue de marcher tant que `editeur-contenu` ne l'a pas changé) ; en plus, il coupe le mode lancer s'il était actif (via `RelacherObjet`).
+- Hors mode lancer, `ReleaseGrab()` fait exactement ce qu'il faisait (son ancien corps est `RelacherObjet()`, plus la ligne qui coupe le mode, sans effet si le mode est déjà coupé).
+- Grab, Pull, visée, `OnHoldChanged`, `OnFocusChanged`, saut interdit pendant la tenue, nettoyage, preuves, score : inchangés.
+- **Prompt (`UWidgetInteraction`) non modifié** : il est masqué pendant la tenue, donc pendant tout le mode lancer ; l'arc lui-même montre la puissance (il s'allonge). Si le développeur veut un chiffre ou une jauge, les delegates `OnModeLancerChanged` / `OnPuissanceLancerChanged` et `PuissanceLancer` (lisible en Blueprint) suffisent pour un petit widget, sans toucher au C++.
+
+### 3. Configuration
+Aucune. `Nettoyeur.Build.cs` non modifié : `UGameplayStatics`, `UInstancedStaticMeshComponent`, `ConstructorHelpers` sont dans les modules `Engine` / `CoreUObject`, déjà en dépendance. Le sous-dossier `Carry/` n'a besoin d'aucun réglage : comme `Evidence/`, on l'inclut avec son chemin depuis la racine du module (`#include "Carry/TrajectoireLancerComponent.h"`).
+
+### 4. Étapes dans l'éditeur
+À faire par `editeur-contenu` (et `rendu` pour le matériau) — détail nœud par nœud dans `doc/taches/T002b-lancer-vise.md`, section « À faire par editeur-contenu » :
+1. `IA_PuissanceLancer` (Axis1D) sur **Mouse Wheel Axis** dans `IMC_Default`.
+2. Graphe de `BP_FirstPersonCharacter` : `IA_Lancer` **Started** → *Basculer Mode Lancer* (à la place de *Launch*) ; `IA_PuissanceLancer` **Triggered** → *Ajuster Puissance Lancer* (Action Value → Valeur Molette) ; `IA_Grab` **Completed** → *Release Grab* (déjà en place, à vérifier).
+3. `M_TrajectoireLancer` (translucide, non éclairé) assigné au composant hérité **TrajectoireLancer** de `BP_FirstPersonCharacter`.
+
+### 5. Compilation et tests
+- **Compilation : non faite** (éditeur ouvert, consigne de l'orchestrateur : pas de Build.bat). Ajout de classes, `UPROPERTY` et `UFUNCTION` ⇒ **Live Coding ne suffit pas** : fermer l'éditeur et compiler avec Build.bat (commande `CLAUDE.md` §7).
+- Vérifications faites sans compiler, dans les en-têtes du moteur installé (5.7) :
+  - `Kismet/GameplayStatics.h` : `static bool PredictProjectilePath(const UObject* WorldContextObject, const FPredictProjectilePathParams& PredictParams, FPredictProjectilePathResult& PredictResult)` ;
+  - `Kismet/GameplayStaticsTypes.h` : constructeur `FPredictProjectilePathParams(float InProjectileRadius, FVector InStartLocation, FVector InLaunchVelocity, float InMaxSimTime, ECollisionChannel InTraceChannel, AActor* ActorToIgnore = nullptr)`, membres `SimFrequency`, `ActorsToIgnore` (`TArray<TObjectPtr<AActor>>`), `OverrideGravityZ` (0 = gravité du monde, lu dans `GameplayStatics.cpp`) ; `FPredictProjectilePathResult::PathData` / `HitResult` ;
+  - `Components/InstancedStaticMeshComponent.h` : `AddInstances(const TArray<FTransform>&, bool, bool, bool)`, `BatchUpdateInstancesTransforms(int32, const TArray<FTransform>&, bool, bool, bool)`, `ClearInstances()`, `GetInstanceCount() const` ; la classe est `MinimalAPI` mais son constructeur et ses fonctions virtuelles sont exportés (`ENGINE_API`, vérifié aussi dans `InstancedStaticMeshComponent.generated.h`) : on peut en hériter depuis notre module ;
+  - `Components/PrimitiveComponent.h` : `SetPhysicsLinearVelocity(FVector NewVel, bool bAddToCurrent = false, FName BoneName = NAME_None)`, `GetCollisionObjectType() const`, `GetMass() const` ; `Engine/CollisionProfile.h` : `UCollisionProfile::NoCollision_ProfileName` ;
+  - pas de variable locale qui masque un membre hérité (les avertissements de masquage sont des erreurs dans Unreal) ;
+  - fichiers en UTF-8 sans BOM, fins de ligne CRLF.
+- **Tests en jeu : non réalisés** (compilation et assets nécessaires). Procédure pour `qa` dans la fiche.
+
+### 6. Git
+Branche `tache/T002b-lancer-vise`. **Aucun commit** de ma part (consigne de l'orchestrateur). Message proposé : `T002b: ajouter le mode lancer, la prédiction de trajectoire et son affichage par instances`.
+
+### 7. Résultat et points ouverts
+- Code écrit, **non compilé**, **non testé**.
+- Choix à valider par l'orchestrateur (proposition pour `decisions.md`) : vitesse visée = `Lerp(PuissanceMinimale × Vmax, Vmax, Puissance)` avec `Vmax` = vitesse max **de l'objet** (masse) ; lancer visé par **vitesse imposée** (`SetPhysicsLinearVelocity`) et non par impulsion ; affichage par **Instanced Static Mesh** (pas de spline) ; `Launch()` conservé comme lancer direct.
+- `Launch()` n'a plus d'usage prévu une fois le graphe changé ; je le garde (compatibilité, et utile pour un futur « lancer rapide »). À supprimer seulement sur décision.
+- Le matériau translucide doit cocher **Used with Instanced Static Meshes** (auto dans l'éditeur).
+- Risque de sensation : 64 points × 25 cm = 16 m d'arc maximum ; si un lancer à pleine puissance dépasse, l'arc s'arrête avant l'impact mais le marqueur reste affiché au bon endroit. Réglable (`NombrePointsMax`, `EspacementPoints`).
+
+### Correction après QA (R1) — l'objet tenu se décale en mode lancer — 2026-12-08
+
+> **Mise à jour orchestrateur (2026-12-08)** : compilé (`0b2fd89`, Build.bat Succeeded, 0 / 0) et validé par `qa` (tests o à v ; w et `stat unit` laissés au développeur). Les mentions « non faite / non faits » ci-dessous datent de l'écriture.
+
+
+**Problème (QA, réserve R1) :** en mode lancer, l'objet tenu reste au centre de la vue et l'arc part de son centre, dans l'axe de la caméra. Le début de l'arc est donc caché derrière l'objet ; pour un lancer court ou une visée vers le sol, l'arc **et** le disque sont entièrement masqués.
+
+**Décision du développeur :** décaler l'objet tenu en mode lancer, comme quand on arme un lancer (piste 2 du rapport QA). Pas de *Disable Depth Test* (l'arc se verrait à travers les murs).
+
+**Fichiers modifiés :** `Source/Nettoyeur/InteractionComponent.h` / `.cpp` uniquement. `TrajectoireLancerComponent.*` inchangé.
+
+**Implémentation :**
+```cpp
+// InteractionComponent.h — catégorie Interaction | Lancer vise
+UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise")
+FVector DecalageModeLancer = FVector(-40.f, 35.f, -35.f);   // repère caméra : X avant, Y droite, Z haut
+
+// InteractionComponent.cpp — UpdateHold, branche Grab
+FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
+if (bModeLancer)
+{
+    DesiredLocation += ViewRotation.RotateVector(DecalageModeLancer);
+}
+HeldTargetLocation = FMath::VInterpTo(HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
+```
+- Le décalage est donné **dans le repère de la caméra** (« 35 cm à droite de ce que je regarde »), pas dans celui du monde (« 35 cm vers l'est »). [`FRotator::RotateVector`](#notion-rotatevector-repere-local) le tourne selon l'orientation de la caméra pour obtenir un déplacement en coordonnées du monde, que l'on ajoute à la position de tenue normale. Quand le joueur tourne la tête, l'objet reste donc toujours en bas à droite de son écran.
+- **Pas de saut, ni à l'entrée ni à la sortie :** on ne change que la *cible* (`DesiredLocation`). Le [`VInterpTo`](#notion-vinterpto) déjà présent rapproche `HeldTargetLocation` de cette cible d'une fraction par image. À l'entrée du mode, l'objet glisse vers le bas à droite ; à l'annulation (2e clic droit), `bModeLancer` repasse à faux, la cible redevient la position normale et l'objet y revient de la même façon. Avec `HoldInterpSpeed` = 6, environ 95 % du trajet est fait en 0,5 s.
+- **Aucun Tick ni `DrawDebug` ajouté :** deux lignes dans `UpdateHold`, déjà appelé par le Tick existant. `Grab()` (position de départ de la saisie) n'est pas modifié : on ne peut pas être en mode lancer avant d'avoir saisi.
+
+**Valeurs choisies (−40, 35, −35) et pourquoi** (caméra du personnage : FOV 90°, écran 16:9 ; objet de test : cube de 40 cm, pivot à la base) :
+- **X = −40** : l'objet passe de 150 à **110 cm** devant la caméra, rapproché comme un bras qui arme. À 110 cm, le champ visible fait ±110 cm en largeur et environ ±62 cm en hauteur.
+- **Y = +35** : le cube occupe de 15 à 55 cm à droite de l'axe, soit de 8° à 27° à droite du centre (le bord de l'écran est à 45°). Le réticule est dégagé et l'objet reste bien visible.
+- **Z = −35** : le Physics Handle tient le **pivot** de l'objet. Pour `SM_Cube`, le pivot est à la base, donc le cube s'étend de −35 à +5 cm (de 18° sous le centre à 3° au-dessus). Pour un objet au pivot centré, il s'étendrait de −55 à −15 cm (de 27° à 8° sous le centre), encore dans l'écran (le bord bas est vers 29°). −30 (la valeur proposée) laissait le haut du cube de test à hauteur du réticule ; −35 dégage un peu mieux pour les deux types de pivot.
+- **Effet sur l'arc :** il part du centre du cube (≈ 35 cm à droite, 15 cm sous l'axe), **parallèlement** à l'axe de la caméra. À l'écran, une droite parallèle à l'axe de vue file vers le centre de l'écran (point de fuite) : l'arc sort donc du coin haut-gauche du cube vers le réticule, puis la gravité le courbe vers le bas. Pour une visée vers le sol, le disque tombe à gauche du cube et sous le réticule, là où rien ne le cache.
+- Réglable sans recompiler : `BP_FirstPersonCharacter` → composant **InteractionComponent** → **Détails** → *Interaction | Lancer vise* → **Decalage Mode Lancer** (X, Y, Z). Mettre (0, 0, 0) rend le comportement d'avant la correction.
+
+**Cohérence prédiction ↔ lancer (D017) : intacte.**
+- *Point de départ :* la prédiction part de `HeldComponent->Bounds.Origin`, c'est-à-dire la position **réelle** de l'objet à cette image (décalage compris, même pendant la transition) ; `ReleaseGrab` impose la vitesse au corps physique là où il se trouve. Les deux partent donc du même endroit, à une image près (la prédiction affichée date du dernier Tick, le lancer arrive à l'image suivante) : écart identique à celui d'avant la correction, de quelques centimètres seulement si l'on relâche pendant la transition.
+- *Vitesse :* toujours `ViewRotation.Vector() × CalculerVitesseLancerVise(...)` aux deux endroits. Rien n'a changé ici.
+
+**Direction : on garde celle de la caméra (choix le plus simple).** L'arc réel est donc **décalé parallèlement** d'environ 38 cm (√(35² + 15²) pour le cube de test) par rapport à un arc qui partirait de l'axe du réticule. Ce décalage est **constant** : il ne grandit pas avec la distance. Le point de chute est donc à ≈ 35 cm à droite de « l'axe du réticule ». Je ne corrige pas la direction pour la faire converger vers le réticule : le réticule n'a jamais indiqué le point de chute (la gravité fait tomber l'objet sous le réticule de toute façon). C'est **l'arc et son disque** qui indiquent où l'objet retombe, et ils disent vrai. Une direction convergente obligerait à choisir une « distance de référence » arbitraire (juste à cette distance, fausse ailleurs) et ferait dépendre la direction de la position de l'objet, sans rendre la prédiction plus exacte.
+
+**Risques / cas à surveiller :**
+- **Regard tout droit vers le bas :** dans le repère caméra, « Z = −35 » devient alors « 35 cm en arrière, vers le joueur ». L'objet, déjà poussé dans le sol par la tenue normale dans cette position, peut aussi toucher la capsule du joueur. Le Physics Handle n'atteint simplement pas sa cible (aucun plantage) ; à vérifier (test m de la fiche).
+- **Mur juste à droite :** l'objet décalé peut toucher le mur avant l'objet non décalé. Il reste bloqué contre le mur (comportement normal du Physics Handle) ; la prédiction part de sa position réelle, donc l'arc reste juste.
+
+**Notion nouvelle :**
+<a id="notion-rotatevector-repere-local"></a>
+> **Repère local et `FRotator::RotateVector`.** Un même décalage peut s'exprimer dans deux repères. Dans le **repère du monde**, les axes sont fixes (X, Y et Z du niveau). Dans un **repère local**, ici celui de la caméra, les axes suivent l'objet : X = devant lui, Y = à sa droite, Z = au-dessus de lui. `Rotation.RotateVector(V)` prend un vecteur `V` écrit dans le repère local d'un objet orienté par `Rotation` et rend le même vecteur dans le repère du monde. Exemple : caméra tournée vers l'est (Yaw = 90°), `RotateVector(FVector(0, 35, 0))` (« 35 cm à droite ») rend (−35, 0, 0) dans le monde, c'est-à-dire vers le sud, qui est bien à droite quand on regarde l'est. L'opération inverse s'appelle `UnrotateVector` (monde → local). `Rotation.Vector()`, utilisé depuis T002, est un cas particulier : c'est `RotateVector(FVector(1, 0, 0))`, la direction « devant ». (Ajoutée à `doc/notions.md`.)
+
+**Compilation :** non faite (éditeur ouvert, consigne de l'orchestrateur). Ajout d'une `UPROPERTY` ⇒ **Live Coding ne suffit pas** : fermer l'éditeur puis `Build.bat` (`CLAUDE.md` §7). Vérifié dans le moteur installé : `Core/Public/Math/Rotator.h`, `TVector<T> RotateVector(const TVector<T>& V) const` (FRotator = `TRotator<double>`, FVector = `TVector<double>`). Construction `FVector(-40.f, 35.f, -35.f)` : même forme que les `FVector(0.f, 0.f, 500.f)` déjà présents dans le fichier. Aucune variable locale ne masque un membre ; fichiers toujours en UTF-8, fins de ligne CRLF.
+
+**Tests :** non faits (pas de compilation). Cas ajoutés dans la fiche T002b, « À vérifier par qa », §1 bis.
+
+**Git :** aucun commit (consigne de l'orchestrateur). Message proposé : `T002b: décaler l'objet tenu en mode lancer pour dégager l'arc (réserve QA R1)`.
+
+### Changement de contrôles (D018) — 2026-12-09
+
+> **Ajout orchestrateur (2026-12-09)** : nouvelle fonction `RelacherPull()` (lâche seulement un objet tiré en Pull, `IsHoldingObject() && !bIsGrabbing`), à brancher sur *IA_Pull* Completed/Canceled à la place de *Release Grab* : sinon, relâcher R pendant qu'on porte en Grab lâchait l'objet (point ouvert 1 du rapport ci-dessous).
+
+
+**Problème :** sur le matériel du développeur, l'appui sur le clic droit n'est jamais transmis tant que le clic gauche est enfoncé (D018). Or les contrôles de T002b exigeaient justement « clic gauche maintenu (porter) puis clic droit (armer) ». Le développeur a choisi de nouveaux contrôles où aucun geste ne demande « gauche maintenu puis droit ».
+
+**Nouveaux contrôles :**
+| Geste | Effet |
+|---|---|
+| Clic gauche (appui) sans rien tenir | saisir la cible (Grab) ; l'objet **reste tenu sans maintenir** le bouton |
+| Clic gauche (appui), objet tenu en Grab, clic droit maintenu (mode lancer) | **lancer visé** (vitesse de l'arc affiché) |
+| Clic gauche (appui), objet tenu en Grab, hors mode lancer | simple lâcher |
+| Maintenir clic droit, objet tenu en Grab avec Launch | mode lancer : arc + molette |
+| Relâcher clic droit sans avoir lancé | sortie du mode lancer ; l'objet reste tenu (il revient en douceur au centre, R1) |
+| Molette | inchangée (`AjusterPuissanceLancer`, seulement en mode lancer) |
+| Relâcher clic gauche | **plus rien** (`IA_Grab` Completed / Canceled ne sont plus branchés) |
+
+**Fichiers modifiés :** `Source/Nettoyeur/InteractionComponent.h` / `.cpp` uniquement. `WidgetInteraction.*`, `PersonnageNettoyeur.*`, `TrajectoireLancerComponent.*` inchangés.
+
+**Implémentation : trois fonctions courtes, une par geste.** Chacune ne fait qu'**aiguiller** vers le code existant, qui ne change pas (formule de vitesse, prédiction, décalage R1, `RelacherObjet`, `DefinirModeLancer`).
+```cpp
+// Clic gauche (IA_Grab Started)
+void UInteractionComponent::ActionPrincipale()
+{
+    if (!IsHoldingObject()) { Grab(); return; }   // rien en main : saisir
+    if (!bIsGrabbing)       { return; }           // objet en Pull : ignoré (R le gère)
+    ReleaseGrab();                                // Grab : lance en mode lancer, lâche sinon
+}
+
+// Clic droit appuyé (IA_Lancer Started)
+void UInteractionComponent::EntrerModeLancer()
+{
+    if (GetObjetLancable()) { DefinirModeLancer(true); }
+}
+
+// Clic droit relâché (IA_Lancer Completed et Canceled)
+void UInteractionComponent::QuitterModeLancer()
+{
+    DefinirModeLancer(false);
+}
+```
+- **Pourquoi `ActionPrincipale` appelle `ReleaseGrab` et ne recopie pas le lancer :** `ReleaseGrab` sait déjà « lancer si le mode lancer est actif, lâcher sinon ». Le lancer garde donc **une seule** implémentation (D017 : la vitesse imposée est celle que montre l'arc).
+- **Pourquoi l'objet reste tenu sans maintenir :** il n'y a rien à coder. Le Physics Handle garde l'objet tant qu'on n'appelle pas `ReleaseComponent()`. Avant, c'était le fil `IA_Grab` **Completed → Release Grab** du graphe qui le lâchait au relâchement du bouton ; on supprime ce fil. Conséquence voulue : un Grab immédiatement suivi du relâchement du bouton ne lâche plus l'objet.
+- **Pourquoi `EntrerModeLancer` / `QuitterModeLancer` plutôt que `BasculerModeLancer` :** « maintenir » se traduit par deux événements distincts (*Started* à l'appui, *Completed* au relâchement). Une bascule (« inverse l'état ») appelée deux fois pourrait se désynchroniser du bouton : par exemple, si le mode a été coupé par un lancer pendant que le clic droit reste enfoncé, la bascule au relâchement **rallumerait** le mode. Deux fonctions à sens unique ne peuvent pas se tromper : au relâchement, le mode est coupé, quel que soit l'état.
+- **Pourquoi brancher aussi *Canceled* sur `QuitterModeLancer` :** *Canceled* part quand l'action est interrompue sans aboutir normalement (perte de focus de la fenêtre, changement de contexte d'entrée…). Sans ce fil, le mode lancer pourrait rester actif alors que le bouton n'est plus enfoncé. Voir la notion [Sorties d'un nœud d'Input Action](editeur-contenu.md#notion-evenements-input).
+
+**Cas limites (tous gérés sans code supplémentaire, par les gardes existantes) :**
+| Cas | Ce qui se passe | Où c'est garanti |
+|---|---|---|
+| Clic gauche sur rien, sans objet tenu | rien | `Grab()` sort si la cible n'autorise pas Grab ou ne simule pas la physique |
+| Clic gauche pendant un Pull (R maintenue) | **ignoré** : le Pull continue | `ActionPrincipale`, test `!bIsGrabbing`. Choix : le Pull « appartient » à R (il se termine en relâchant R, comme avant) ; le clic gauche ne doit pas le casser, ni le transformer en Grab |
+| Clic droit sans objet, en Pull, objet sans Launch, objet perdu | rien | `GetObjetLancable()` rend nullptr dans tous ces cas |
+| Clic droit relâché alors que le mode est déjà inactif (après un lancer, après un lâcher, ou jamais entré) | rien, aucune diffusion d'`OnModeLancerChanged` | `DefinirModeLancer` sort si l'état demandé est déjà l'état courant |
+| Clic droit appuyé deux fois de suite (sans *Completed* entre les deux) | rien de plus | `DefinirModeLancer(true)` ignore un mode déjà actif |
+| Objet perdu (détruit) pendant le mode lancer | mode coupé, arc effacé | `UpdateHold` / `MettreAJourTrajectoire` (inchangés) |
+| Clic droit maintenu **avant** de saisir, puis clic gauche | l'objet est saisi mais le mode lancer n'est **pas** actif (le *Started* du clic droit est passé quand rien n'était tenu) ; un nouveau clic gauche le lâcherait. Il faut relâcher puis réappuyer le clic droit pour armer | choix de simplicité (pas de mémoire de l'état du bouton) — voir « Points ouverts » |
+| Après un lancer, clic droit toujours maintenu, nouveau clic gauche | nouvelle saisie, hors mode lancer (même raison) | idem |
+
+**Prompt d'interaction : inchangé et toujours juste.** `WidgetInteraction` ne réagit qu'à `OnHoldChanged`, diffusé par `Grab()` (true) et par `RelacherObjet()` (false), lui-même appelé par le lâcher **et** par le lancer (`ReleaseGrab`). Ces deux fonctions ne changent pas, donc : prompt masqué dès la saisie et pendant toute la tenue (même sans maintenir le bouton), réapparition au lâcher ou au lancer. Entrer ou quitter le mode lancer ne diffuse pas `OnHoldChanged` : le prompt reste masqué pendant le mode lancer. Le texte « Clic gauche : Saisir » reste exact.
+
+**Fonctions conservées pour compatibilité (non supprimées, plus branchées par le graphe) :**
+- `Grab()` : toujours utilisée, appelée par `ActionPrincipale` ; plus branchée directement.
+- `ReleaseGrab()` : toujours utilisée, appelée par `ActionPrincipale` **et** par le bloc *IA_Pull* (Completed / Canceled), qui reste tel quel.
+- `BasculerModeLancer()` : **plus utilisée** par le graphe (remplacée par `EntrerModeLancer` / `QuitterModeLancer`).
+- `Launch()` : **plus utilisée** depuis la première partie de T002b (lancer direct pleine vitesse, gardé pour un futur usage ou un test).
+
+**Aucun Tick, aucun `DrawDebug` ajouté.** Les trois fonctions ne s'exécutent qu'à un événement d'entrée.
+
+**Notions :** aucune nouvelle. Les sorties *Started / Completed / Canceled* sont déjà expliquées dans [`editeur-contenu.md`](editeur-contenu.md#notion-evenements-input) ; `UFUNCTION(BlueprintCallable)` et les delegates l'ont été en T000 / T001.
+
+**Configuration :** aucune (aucun réglage nouveau, `IMC_Default` inchangé : `IA_Grab` reste sur le clic gauche, `IA_Lancer` sur le clic droit, `IA_PuissanceLancer` sur la molette).
+
+**Étapes dans l'éditeur :** graphe de `BP_FirstPersonCharacter` à remonter par le développeur ; procédure nœud par nœud dans la fiche T002b, section « Changement de contrôles (D018) — à faire par le développeur ».
+
+**Compilation :** non faite (éditeur ouvert, consigne de l'orchestrateur). Ajout de trois `UFUNCTION` ⇒ **Live Coding ne suffit pas** (les nœuds n'apparaîtraient pas dans le Blueprint) : fermer l'éditeur puis `Build.bat` (`CLAUDE.md` §7). Relecture : les trois fonctions sont déclarées dans la partie `public` du `.h` avec les mêmes macros que les fonctions voisines ; elles n'appellent que des membres existants (`IsHoldingObject`, `Grab`, `ReleaseGrab`, `GetObjetLancable`, `DefinirModeLancer`) avec leurs signatures exactes ; aucun include nouveau ; aucun nom en conflit avec un membre existant ; UTF-8, fins de ligne CRLF.
+
+**Tests :** non faits (pas de compilation). Cas ajoutés dans la fiche T002b, « À vérifier par qa », §1 ter.
+
+**Points ouverts :**
+1. **R pendant qu'on porte en Grab lâche l'objet (préexistant, devenu plus probable).** Le bloc *IA_Pull* appelle `Release Grab` au relâchement de R, sans distinguer Pull et Grab. Avant D018, il fallait maintenir le clic gauche pour porter, donc appuyer sur R en portant était rare ; maintenant que l'on porte « les mains libres », un appui sur R pendant le transport fait tomber l'objet. Correctif simple proposé (non fait, hors fiche) : une fonction `RelacherPull()` qui ne relâche que si `!bIsGrabbing`, branchée sur *IA_Pull* Completed / Canceled. Décision à l'orchestrateur.
+2. **Ordre « clic droit puis clic gauche » sans objet en main** (voir tableau) : le mode lancer ne s'arme pas après coup. Si le développeur veut qu'il s'arme, il faudrait mémoriser que le clic droit est enfoncé (un booléen mis à jour par `EntrerModeLancer` / `QuitterModeLancer`, relu par `Grab`). Non fait : la demande n'en parle pas.
+
+**Git :** aucun commit (consigne de l'orchestrateur). Message proposé : `T002b: passer aux contrôles D018 (porter sans maintenir, armer au clic droit maintenu)`.
+
+---
+
 ## T004 — Brancher le nettoyage existant sur l'intensité des preuves — 2026-12-08
 
 > **Mise à jour orchestrateur (2026-12-08)** : code initial compilé par l'orchestrateur (`b9c174f`, Build.bat Succeeded, 0 erreur / 0 avertissement), correction du prompt compilée (`169ad21`, Succeeded, 0 / 0). Testé par `qa` en deux sessions par MCP : **validé QA** (voir `doc/agents/qa.md`, QA T004). Les mentions « non compilé / non testé » ci-dessous datent de l'écriture du code.

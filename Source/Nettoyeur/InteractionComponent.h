@@ -7,12 +7,19 @@
 
 class UPhysicsHandleComponent;
 class UPrimitiveComponent;
+class UTrajectoireLancerComponent;
 
 /** Diffusé quand l'acteur visé change (NewFocus vaut nullptr quand on ne vise plus rien). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFocusChanged, AActor*, NewFocus);
 
 /** Diffusé quand le joueur commence (true) ou cesse (false) de tenir un objet (Pull ou Grab). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHoldChanged, bool, bIsHolding);
+
+/** Diffusé quand le mode lancer s'active (true) ou se coupe (false). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnModeLancerChanged, bool, bActif);
+
+/** Diffusé quand la puissance du lancer visé change (0 = minimum, 1 = maximum). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPuissanceLancerChanged, float, Puissance);
 
 /**
  * Seule source de la visée du joueur : un sweep par image désigne l'acteur visé
@@ -51,6 +58,42 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer", meta = (ClampMin = "0.0", ClampMax = "5000.0"))
     float MaxLaunchSpeed = 1500.f;
 
+    /**
+     * Puissance du lancer visé : 0 = vitesse minimale, 1 = vitesse maximale de l'objet tenu
+     * (voir CalculerVitesseLancerVise). Valeur de départ réglable ; la molette la change en jeu,
+     * et elle est conservée d'un lancer à l'autre.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float PuissanceLancer = 0.6f;
+
+    /** Vitesse à puissance 0, en fraction de la vitesse maximale de l'objet (0,2 = 20 %). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float PuissanceMinimale = 0.2f;
+
+    /** Variation de PuissanceLancer pour un cran de molette. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise", meta = (ClampMin = "0.01", ClampMax = "0.5"))
+    float PasMolette = 0.1f;
+
+    /** Durée de vol simulée par la prédiction de trajectoire (s). Au-delà, l'arc s'arrête en l'air. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise", meta = (ClampMin = "0.5", ClampMax = "10.0", Units = "s"))
+    float TempsMaxPrediction = 3.f;
+
+    /**
+     * Rayon maximal de la sphère glissée par la prédiction (cm). Le rayon réel est la plus petite
+     * demi-taille de l'objet tenu, plafonnée par cette valeur (un grand objet ne « touche » pas trop tôt).
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise", meta = (ClampMin = "0.0", ClampMax = "50.0", Units = "cm"))
+    float RayonPredictionMax = 15.f;
+
+    /**
+     * Décalage de l'objet tenu en mode lancer (cm), exprimé dans le repère de la caméra :
+     * X = vers l'avant, Y = vers la droite, Z = vers le haut. Il s'ajoute à la position de
+     * tenue normale (HoldDistance devant la caméra) : l'objet « s'arme » en bas à droite de
+     * l'écran et ne cache plus le début de l'arc. Transition lissée par HoldInterpSpeed.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Lancer vise")
+    FVector DecalageModeLancer = FVector(-40.f, 35.f, -35.f);
+
     /** Dessine la visée à chaque image (trait vert = touche, rouge = rien). Faux par défaut. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Debug")
     bool bAfficherDebug = false;
@@ -63,11 +106,26 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Interaction|Tenir")
     FOnHoldChanged OnHoldChanged;
 
+    /** Diffusé quand le mode lancer s'active ou se coupe (lancer, lâcher, objet perdu, annulation). */
+    UPROPERTY(BlueprintAssignable, Category = "Interaction|Lancer vise")
+    FOnModeLancerChanged OnModeLancerChanged;
+
+    /** Diffusé quand la molette change la puissance du lancer visé. */
+    UPROPERTY(BlueprintAssignable, Category = "Interaction|Lancer vise")
+    FOnPuissanceLancerChanged OnPuissanceLancerChanged;
+
     /**
      * Le Physics Handle est normalement donné par le constructeur du personnage.
      * Sinon, BeginPlay cherche un Physics Handle sur l'acteur propriétaire.
      */
     void SetPhysicsHandle(UPhysicsHandleComponent* InPhysicsHandle);
+
+    /**
+     * Affichage de la trajectoire, normalement donné par le constructeur du personnage.
+     * Sinon, BeginPlay le cherche sur l'acteur propriétaire. Sans lui, le lancer visé
+     * fonctionne mais aucun arc n'est dessiné.
+     */
+    void SetTrajectoireLancer(UTrajectoireLancerComponent* InTrajectoire);
 
     /** Acteur actuellement visé (nullptr si rien). */
     UFUNCTION(BlueprintPure, Category = "Interaction|Visee")
@@ -85,17 +143,71 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Interaction|Grab")
     void Grab();
 
-    /** Relâche simplement l'objet tenu (Pull ou Grab), sans impulsion de lancer. */
+    /**
+     * Relâche l'objet tenu (Pull ou Grab). En mode lancer, le relâchement LANCE l'objet
+     * à la vitesse du lancer visé (celle que montre la trajectoire) ; sinon simple lâcher.
+     */
     UFUNCTION(BlueprintCallable, Category = "Interaction|Tenir")
     void ReleaseGrab();
 
     /**
-     * Lance l'objet tenu en Grab si son profil autorise Launch : le relâche puis le pousse
-     * dans la direction de la caméra. Sans effet (l'objet reste tenu) si rien n'est tenu,
-     * si l'objet est tiré en Pull ou si son profil n'autorise pas Launch.
+     * Lancer direct, à pleine vitesse (comportement T002), sans passer par le mode lancer :
+     * relâche l'objet tenu en Grab puis le pousse dans la direction de la caméra.
+     * Sans effet (l'objet reste tenu) si rien n'est tenu, si l'objet est tiré en Pull
+     * ou si son profil n'autorise pas Launch. Plus branchée par le graphe depuis T002b.
      */
     UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer")
     void Launch();
+
+    /**
+     * Active le mode lancer (trajectoire affichée, relâcher = lancer) ou l'annule s'il est actif.
+     * N'active rien si aucun objet n'est tenu en Grab ou si son profil n'autorise pas Launch.
+     * Plus branchée par le graphe depuis D018 (remplacée par EntrerModeLancer / QuitterModeLancer).
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
+    void BasculerModeLancer();
+
+    /**
+     * Clic gauche (D018, appui seulement) :
+     * - rien n'est tenu → Grab (l'objet reste tenu sans maintenir le bouton) ;
+     * - objet tenu en Grab, mode lancer actif → lancer visé (ReleaseGrab) ;
+     * - objet tenu en Grab, hors mode lancer → simple lâcher (ReleaseGrab) ;
+     * - objet tiré en Pull (R maintenue) → rien : le Pull se termine en relâchant R.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Tenir")
+    void ActionPrincipale();
+
+    /**
+     * Clic droit appuyé (D018) : active le mode lancer si un objet est tenu en Grab et que
+     * son profil autorise Launch. Sans effet sinon, ou si le mode est déjà actif.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
+    void EntrerModeLancer();
+
+    /**
+     * Clic droit relâché (D018) : coupe le mode lancer ; l'objet reste tenu.
+     * Sans effet si le mode est déjà inactif (par exemple après un lancer).
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
+    void QuitterModeLancer();
+
+    /**
+     * Touche R relâchée (D018) : lâche l'objet SEULEMENT s'il est tiré en Pull.
+     * Un objet porté en Grab (qui ne demande plus de maintenir un bouton) reste en main.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Pull")
+    void RelacherPull();
+
+    /**
+     * Change la puissance du lancer visé d'un pas (PasMolette) dans le sens de ValeurMolette
+     * (> 0 = plus fort, < 0 = moins fort), bornée entre 0 et 1. Sans effet hors mode lancer.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
+    void AjusterPuissanceLancer(float ValeurMolette);
+
+    /** Vrai si le mode lancer est actif. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Lancer vise")
+    bool IsModeLancer() const;
 
     UFUNCTION(BlueprintPure, Category = "Interaction|Tenir")
     bool IsHoldingObject() const;
@@ -116,8 +228,17 @@ private:
     UPROPERTY()
     TObjectPtr<UPhysicsHandleComponent> PhysicsHandle = nullptr;
 
+    UPROPERTY()
+    TObjectPtr<UTrajectoireLancerComponent> TrajectoireLancer = nullptr;
+
     /** true = l'objet tenu l'a été par Grab ; false = par Pull, ou rien n'est tenu. */
     bool bIsGrabbing = false;
+
+    /** true = mode lancer actif : la trajectoire est affichée et relâcher lance l'objet. */
+    bool bModeLancer = false;
+
+    /** Points de la trajectoire prédite, gardés d'une image à l'autre pour éviter une allocation par image. */
+    TArray<FVector> PointsTrajectoire;
 
     FVector HeldTargetLocation = FVector::ZeroVector;
     FRotator HeldTargetRotation = FRotator::ZeroRotator;
@@ -140,4 +261,28 @@ private:
 
     /** Vrai si Actor a un profil d'interactions qui autorise Interaction. */
     static bool ActorAllows(const AActor* Actor, EInteractionType Interaction);
+
+    /**
+     * Relâchement commun (ancien corps de ReleaseGrab) : coupe le mode lancer, libère le
+     * Physics Handle et diffuse OnHoldChanged(false) si un objet était tenu.
+     */
+    void RelacherObjet();
+
+    /** Objet tenu en Grab dont le profil autorise Launch ; nullptr sinon. */
+    UPrimitiveComponent* GetObjetLancable() const;
+
+    /** Vitesse de départ maximale d'Objet (cm/s) : LaunchImpulse / masse, plafonnée par MaxLaunchSpeed. */
+    float CalculerVitesseMaxLancer(const UPrimitiveComponent* Objet) const;
+
+    /**
+     * Vitesse du lancer visé (cm/s) selon PuissanceLancer. Seule formule utilisée à la fois
+     * par la prédiction et par le lancer réel, pour qu'ils ne puissent pas diverger.
+     */
+    float CalculerVitesseLancerVise(const UPrimitiveComponent* Objet) const;
+
+    /** Change l'état du mode lancer ; cache la trajectoire et diffuse OnModeLancerChanged au changement. */
+    void DefinirModeLancer(bool bActif);
+
+    /** Prédit la chute de l'objet tenu et la fait afficher (mode lancer, appelé depuis UpdateHold). */
+    void MettreAJourTrajectoire(const FRotator& ViewRotation);
 };
