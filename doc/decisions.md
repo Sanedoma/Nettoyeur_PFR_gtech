@@ -205,3 +205,12 @@ Correctif de code accepté dans T011 (comme D035, D036). Les remarques 2 (housse
 ## D040 — Maison agrandie — 2026-12-13
 **Décision (développeur, mesures par l'orchestrateur) :** `L_Maison` est agrandie d'environ **25 %** (≈ 20 × 14 m au lieu de 16 × 11), portes intérieures à **120 cm** de large ; même organisation des pièces, mêmes ouvertures extérieures, même contenu. Chemin de ronde, cachettes, zones Dehors, murs invisibles et équilibrage sont refaits et revérifiés.
 **Raison :** pièces jugées étroites en test, surtout pour porter la housse.
+
+## D041 — Une release GitHub à chaque fin de sprint — 2026-12-14
+**Décision (développeur) :** chaque sprint se termine par une **release GitHub** du dépôt :
+- tag `sprint-XX` posé sur `master` une fois les branches validées mergées ;
+- notes de version en français : contenu du sprint, contrôles, limites connues ;
+- l'exécutable **Shipping** zippé en pièce jointe (`Nettoyeur-sprint-XX-win64.zip`).
+
+Créée avec `gh release create` par l'orchestrateur, **après l'accord explicite du développeur** (publication). Complète D023 et `doc/sprints/README.md`.
+**Raison :** garder une trace jouable et téléchargeable de chaque étape du projet.

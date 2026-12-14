@@ -175,6 +175,12 @@
 - **Tester un comportement physique en PIE sans manette** — téléporter un objet et lui donner une vitesse, `LaunchCharacter`, diffuser *OnClicked* d'un bouton ; ne remplace pas le test à la main → [explication](agents/editeur-contenu.md#notion-test-lancer-script)
 - **Ralentir le temps du jeu (`slomo`) et piloter le personnage par `AddMovementInput` pendant un test** — à 3 images/s un objet tenu oscille ; `slomo 0.25` rend la physique fiable sans rien enregistrer ; marcher par les vraies entrées plutôt que téléporter → [explication](agents/editeur-contenu.md#notion-slomo-pie)
 - **One File Per Actor (`__ExternalActors__`)** — un fichier par acteur placé dans le niveau → [explication](agents/editeur-contenu.md#notion-ofpa)
+- **Cook (cuisson du contenu)** — conversion des assets au format final de la plate-forme ; part des cartes à inclure et suit les références ; un asset non référencé n'est pas cuit → [explication](agents/editeur-contenu.md#notion-cook)
+- **Packaging et `BuildCookRun` (UAT)** — Build → Cook → Stage → Pak → Archive ; *Platforms → Windows → Package Project* ou `RunUAT.bat BuildCookRun` éditeur fermé → [explication](agents/editeur-contenu.md#notion-packaging-buildcookrun)
+- **Configurations Development et Shipping** — Development garde console, commandes de test et journal ; Shipping retire tout (`#if !UE_BUILD_SHIPPING`) → [explication](agents/editeur-contenu.md#notion-development-shipping)
+- **Fichiers pak (`.pak`, `.utoc`, `.ucas` / IoStore)** — le contenu cuit rangé dans quelques gros fichiers ; manifeste `Manifest_UFSFiles_Win64.txt` → [explication](agents/editeur-contenu.md#notion-pak-iostore)
+- **Staging et archive** — dossier `Windows/` prêt à lancer (lanceur, `Binaries`, `Content/Paks`, `Engine`) ; `-stagingdirectory` ou `-archive` → [explication](agents/editeur-contenu.md#notion-staging-archive)
+- **Journal de l'exécutable, carte en argument, `-ExecCmds`** — `Windows/Nettoyeur/Saved/Logs/Nettoyeur.log` en Development ; tester sans souris ; rien de cela en Shipping → [explication](agents/editeur-contenu.md#notion-log-executable)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 
 ## Blender et 3D

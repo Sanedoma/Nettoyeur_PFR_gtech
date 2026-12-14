@@ -4,6 +4,151 @@
 
 ---
 
+## QA T012 — Exécutable du Sprint 1 (Development et Shipping) — 2026-12-14
+**Verdict :** ✅ **Validé QA — en attente du développeur.** Tout ce qui peut être testé sans souris passe. Il reste au développeur les clics (Jouer, Retour au menu, Quitter) et une partie jouée à la main en **Shipping** (liste en fin d'entrée).
+- Testé sur la branche `tache/T012-executable`, HEAD `3aa409f`, arbre propre.
+- Les builds existants ont été utilisés tels quels : **rien n'a été reconstruit** et l'éditeur n'a pas été ouvert.
+- Chaque processus lancé a été fermé par son PID. À la fin, `tasklist` ne montre plus aucun processus `Nettoyeur` ni `Unreal`.
+
+### Compilation
+- Aucune compilation par la QA : pas de C++ modifié dans T012, et le disque n'a plus que 1,8 Go libres.
+- Le journal UAT de la Shipping (`%APPDATA%/Unreal Engine/AutomationTool/Logs/C+Program+Files+Epic+Games+UE_5.7/Log.txt`) contient :
+  - `Result: Succeeded` ;
+  - `Success - 0 error(s), 0 warning(s)` ;
+  - `BUILD SUCCESSFUL` ;
+  - `ExitCode=0`.
+- Le journal UAT de la Development a été écrasé par le build suivant. Son résultat est donc repris du journal `editeur-contenu`, et il est confirmé par le fait que l'exe fonctionne (voir plus bas).
+- **Cartes cuites** (manifeste `Manifest_UFSFiles_Win64.txt` des deux builds) : `L_MenuPrincipal.umap`, `L_Maison.umap` et `Engine/Maps/Entry.umap`. Ni `Lvl_FirstPerson` ni `L_Maison01`.
+
+### Relecture des réglages
+- **`Config/DefaultGame.ini`**, contenu conforme à la fiche :
+  - `ProjectName=Nettoyeur` et `Description=…` ;
+  - section `[/Script/UnrealEd.ProjectPackagingSettings]` : `BuildConfiguration=PPBC_Shipping` et `+MapsToCook` vers `L_MenuPrincipal` et `L_Maison` ;
+  - la ligne vide en tête du fichier a été retirée, sans effet.
+- **`Config/DefaultEngine.ini`** : `GameDefaultMap=/Game/Nettoyeur/Maps/L_MenuPrincipal.L_MenuPrincipal`, inchangé.
+- **`.gitignore`** :
+  - `git check-ignore -v Builds/Sprint01/Shipping/Windows/Nettoyeur.exe` renvoie `.gitignore:30:Builds/` ;
+  - `git check-ignore -v Build/Windows/FileOpenOrder/x.log` renvoie `.gitignore:32:Build/*/FileOpenOrder/` ;
+  - `git status` est propre alors que les builds sont présents (E11 OK).
+- **Périmètre** (`git diff 6fdbf79..3aa409f`) :
+  - fichiers de T012 : `.gitignore`, `Config/DefaultGame.ini`, la doc d'`editeur-contenu`, `doc/notions.md` et la fiche ;
+  - fichiers de l'orchestrateur : `doc/decisions.md` (D041), `doc/sprints/*` et `doc/00_etat-projet.md` ;
+  - aucun `.uasset`, `.umap` ni C++ ; rien dans `Saved/`, `Intermediate/` ni `Binaries/`.
+
+### Critères d'acceptation
+- [x] **Builds Development et Shipping réussis, sans erreur de cook ni de build ; avertissements listés.** Preuve : journal UAT Shipping (0 erreur, 0 avertissement) et journal `editeur-contenu` §4.3 pour la Development.
+- [ ] **La Shipping démarre sur le menu ; Jouer charge `L_Maison` avec HUD, chrono, réticule et tableau.**
+  - Démarrage vérifié : `Builds/Sprint01/Shipping/Windows/Nettoyeur.exe -windowed -ResX=1280 -ResY=720` lance le lanceur (PID 32936) et le jeu `Nettoyeur-Win64-Shipping.exe` (PID 36136, environ 1,4 Go de mémoire).
+  - Les deux processus sont toujours vivants au bout de 30 s. La fenêtre s'appelle « Nettoyeur » et affiche **NETTOYEUR / Jouer / Quitter** (capture).
+  - **Le clic sur Jouer en Shipping reste au développeur (E2).**
+  - En Development, la maison chargée par la carte passée en argument affiche bien le HUD et le tableau.
+- [ ] **Une mission complète se joue jusqu'au résultat (échec, réussite, fuite), puis retour au menu et Quitter.** Les quatre résultats sont prouvés en Development avec des commandes (tableau ci-dessous), avec les valeurs de l'éditeur. **Restent au développeur** :
+  - le retour au menu et Quitter ;
+  - une partie jouée à la main en Shipping.
+- [x] **Champ de vision visible (D038), matériaux et textes corrects.**
+  - Capture de la fuite (Development) : vue en 3e personne derrière le policier bleu, texte « La police inspecte… », zone jaune-orangé au sol devant lui.
+  - Murs, sol, meubles et sang ont leurs couleurs ; aucun damier gris.
+  - Les écrans de résultat affichent correctement les accents et le signe « ≤ » (« MISSION ÉCHOUÉE », « MISSION RÉUSSIE », « évacuées »).
+  - Les paks sont cuits à partir des mêmes assets en Shipping, mais l'affichage en Shipping n'a été vu que pour le menu (contrôle visuel dans E2 et E3).
+- [x] **Aucun crash ; aucune Error du jeu dans le log.**
+  - **Les 5 journaux Development de cette QA** ne contiennent aucune ligne `Warning` ni `Error`. Les seules lignes qui contiennent ces mots sont les 4 lignes normales `Failed to load 'aqProf.dll' / 'VtuneApi*.dll' / 'WinPixGpuCapturer.dll'`.
+  - **Shipping fermée proprement** : `CloseMainWindow()` (l'équivalent d'Alt+F4) a été envoyé au PID 36136. Le processus s'est arrêté en moins de 15 s et le lanceur s'est fermé avec lui.
+  - Aucun dossier `Crashes` n'existe, ni dans `Builds/Sprint01/`, ni dans `%LOCALAPPDATA%\Nettoyeur\Saved\`.
+  - `%LOCALAPPDATA%\CrashReportClient\Saved\Logs\` ne contient que des journaux de surveillance ordinaires de l'éditeur, écrits pendant les builds de 14:39 à 14:53 et terminés par `App/ExitCode:0`.
+  - Les 3 dossiers `UECC-Windows-*` de `%LOCALAPPDATA%\Nettoyeur\Saved\Config\CrashReportClient\` ne contiennent qu'un `.ini` de réglages (239 octets) chacun, créés au démarrage : ce ne sont pas des rapports de crash.
+  - Les fermetures par clic sur **Quitter** restent à vérifier (E9).
+- [x] **`Builds/` est ignoré par Git** (voir plus haut).
+- [ ] **Journal, notions et Fil pédagogique conformes.**
+  - Le journal et les 6 notions sont conformes (voir « Relecture documentation »).
+  - Le **Fil pédagogique** de la fiche est vide, ce qui est normal : il se remplit à la validation.
+- [ ] **Tag `sprint-01` et release GitHub.** Hors du périmètre de la QA : à faire après la validation et les merges, avec l'accord du développeur (D041).
+
+### Tests de l'exécutable Development (automatisés)
+Exe lancé : `Builds/Sprint01/Development/Windows/Nettoyeur/Binaries/Win64/Nettoyeur.exe /Game/Nettoyeur/Maps/L_Maison -log -windowed -ResX=1280 -ResY=720 -ExecCmds="…"`. Journal lu : `Windows/Nettoyeur/Saved/Logs/Nettoyeur.log`.
+
+| Cas | Commandes `-ExecCmds` | Résultat du journal | Attendu (éditeur, T011) |
+|---|---|---|---|
+| Données | `Nettoyeur.ListePreuves` | `Mission demarree : DA_Mission_Maison (Mission 1 — La maison), chrono 480 s, seuil 25.0 %` ; **13 preuves, Total maximal = 53.00** ; `Corps_Demembre` à 12 (surchargée) | identique |
+| Arrestation (E4) | `BugItGo 840 1125 100 0 90 0, Walk, Nettoyeur.Ronde.Vitesse 1, Nettoyeur.Mission.FinChrono` | `Policier_1 voit le joueur` après 58 s de ronde, `arrestation` 0,59 s plus tard ; `ECHEC \| Arrete \| 75.5 % \| Vues = 11 \| Restantes = 2` ; écran « MISSION ÉCHOUÉE — Tu as été arrêté par la police » (capture) | identique |
+| Fuite (E6) | `Nettoyeur.Ronde.Vitesse 1, Nettoyeur.Mission.Echapper` | `Le joueur s'echappe`, `Camera : la vue suit le policier Policier_1 (troisieme personne)`, `0 objet(s) emporte(s)` ; ronde de 69,3 s ; `ECHEC \| Echappe \| 75.5 % \| Vues = 11 \| Restantes = 2` ; capture en 3e personne avec la zone jaune | identique |
+| Échec par score, cachette 1 (E7) | `BugItGo 460 1320 100 0 90 0, Walk, Nettoyeur.Ronde.Vitesse 1, Nettoyeur.Mission.FinChrono` | aucun `voit le joueur` ; `ECHEC \| RondeTerminee \| 75.5 %` | identique |
+| Réussite approchée (E8) | `Nettoyeur.Housse ouvrir`, `Nettoyeur.TestRanger` sur `Corps_Demembre`, `Bras_Cuisine`, `Bras_SdB` et `Jambe_Chambre`, `Nettoyeur.Housse fermer`, `Nettoyeur.TestEvacuer Housse`, `Nettoyeur.TestEvacuer 0` (lampe), `Nettoyeur.TestEvacuer 1` (chaise), `BugItGo 1795 900 100 0 180 0`, `Walk`, `Nettoyeur.Ronde.Vitesse 2`, `Nettoyeur.Mission.FinChrono` | housse : 4 objets, 88 kg, facteur de vitesse 0,47 ; `Housse evacuee dehors : Housse, 4 preuve(s)` ; `SUCCES \| RondeTerminee \| 18.9 % \| Vues = 5 \| Restantes = 2 \| Evacuees = 6` ; écran « MISSION RÉUSSIE » (capture) | identique au 18,9 % « sans saignement » de T011 (Q9/Q11) |
+
+- La **réussite avec les vrais gestes** (porter, traîner, nettoyer les traces de saignement) **n'est pas automatisable**. Elle est seulement approchée ici avec les commandes de test, qui rangent sans faire saigner. La partie à la main reste au développeur (E8).
+- Note sans conséquence : `Nettoyeur.TestEvacuer 3` sur le corps déjà rangé répond `n'a pas de collision (deja evacue ?), rien a faire`. C'est normal : il faut évacuer la **housse**.
+
+### Taille et zip de la release
+- **Dossiers mesurés** (`du -sm`) : `Development/Windows` = **1 052 Mo**, `Shipping/Windows` = **723 Mo** (29 fichiers).
+- **Fichiers les plus gros de la Shipping** (en Mio) :
+  - `Nettoyeur-Windows.ucas` : 267,4 ;
+  - **`Nettoyeur-Win64-Shipping.pdb` : 219,6 (30 % du dossier)** ;
+  - `Nettoyeur-Win64-Shipping.exe` : 162,3 ;
+  - `DirectML.dll` : 17,7 ;
+  - `onnxruntime.dll` : 14,0 ;
+  - `.pak` : 10,6.
+- **Estimation du zip** `Nettoyeur-sprint-01-win64.zip` : chaque fichier a été compressé à la volée (deflate niveau 6, comme un zip), sans rien écrire sur le disque.
+  - **sans le `.pdb` : environ 360 Mo** ;
+  - **avec le `.pdb` : environ 420 Mo** (le `.pdb` compressé fait environ 60 Mo).
+  - La limite d'un fichier dans une release GitHub est de 2 Go : les deux tailles passent.
+- **Recommandation : exclure le `.pdb` du zip public**, et aussi les 3 `Manifest_*.txt` de la racine (inutiles au joueur).
+  - Le `.pdb` (symboles de débogage) ne sert pas au joueur et ajoute environ 60 Mo au téléchargement.
+  - En revanche, il faut le **garder en local** (hors Git, à côté du build ou dans une archive privée) : c'est lui qui permet de lire la pile d'appels d'un rapport de crash envoyé par un joueur pour **ce** build précis.
+  - Un `.pdb` reconstruit plus tard ne correspondra plus à l'exe.
+  - **Aucun zip n'a été créé** (disque à 1,8 Go libres).
+  - **Disque** : avant de zipper (environ 360 Mo écrits), vérifier la place libre. Si besoin, supprimer d'abord `Builds/Sprint01/Development` après la validation (1 Go).
+
+### Non-régression
+Les valeurs de l'éditeur (T011, D040) se retrouvent à l'identique dans l'exécutable :
+- 13 preuves, total 53 ;
+- 75,5 % dans les 3 échecs ;
+- 18,9 % pour la réussite par commandes ;
+- arrestation au centre de la chambre à vitesse 1 ;
+- cachette 1 jamais vue ;
+- ronde d'environ 69 à 71 s.
+
+### Cas limites testés
+- **Carte passée en argument à la Shipping** : elle est ignorée et le menu s'ouvre. C'est le comportement d'Unreal (constaté par `editeur-contenu`) ; non refait.
+- **Fermeture par Alt+F4 (WM_CLOSE) en Shipping** : sortie propre, le lanceur se ferme avec le jeu, aucun rapport de crash.
+- **Commande de test sur un objet déjà rangé** (`TestEvacuer` du corps dans la housse) : refus propre, en message `Display`, sans erreur.
+- **Non testés** (clics à la souris, laissés au développeur) :
+  - double clic sur Jouer ;
+  - Retour au menu puis rejouer (remise à zéro du niveau) ;
+  - Quitter depuis le menu.
+
+### Observation (non bloquante, à regarder en E3)
+- Dans la capture de la fuite, une **tache de sang vue en rasant** (au premier plan, en bas à gauche) a un **centre presque blanc** et des bords rouge sombre. Cela ressemble à un fort reflet spéculaire du matériau mouillé `M_TacheSang` sous la lumière de la pièce. Ce n'est pas un matériau manquant (pas de damier).
+- **À comparer avec l'éditeur, sous le même angle.**
+  - Si c'est pareil dans l'éditeur, ce n'est pas un défaut de l'exécutable : on peut éventuellement le signaler à `rendu` plus tard (rugosité).
+  - Si c'est différent, c'est un défaut T012, à renvoyer.
+
+### Relecture documentation
+- **Entrée T012 d'`editeur-contenu`** : conforme à `doc/CONVENTION.md`.
+  - Les sections 1 à 7 sont présentes.
+  - Chaque réglage a son chemin dans *Project Settings*, la ligne `.ini` correspondante, la valeur avant et après, et la raison.
+  - La commande `BuildCookRun` est expliquée option par option.
+  - Elle est retraduite en clics (*Platforms → Windows → Binary Configuration → Package Project*).
+  - L'écart `-stagingdirectory` est justifié.
+  - Durées, tailles et avertissements sont donnés, ainsi que les pièges (disque, dossier `Build/`, quel exe lancer, Shipping sans journal).
+  - Un débutant peut refaire le packaging avec cette entrée.
+- **`doc/notions.md`** : 6 notions ajoutées (cook, packaging/BuildCookRun, Development et Shipping, pak/IoStore, staging et archive, journal de l'exécutable). Leurs ancres `#notion-…` existent dans le journal.
+- **Écart d'unités, mineur** : le journal donne exe 170 Mo et `.pdb` 230 Mo pour la Shipping, en Mo décimaux. La mesure donne 162,3 et 219,6 Mio. Ce sont les mêmes fichiers dans deux unités différentes, donc pas d'erreur.
+- **Procédure E1 à E11 de la fiche** : claire et complète. Un point à confirmer par le développeur : la touche **`²`** ouvre-t-elle bien la console de la Development sur son clavier AZERTY ? Non vérifiable sans clavier.
+
+### Procédure de validation pour le développeur
+À faire en **Shipping** (`Builds/Sprint01/Shipping/Windows/Nettoyeur.exe`). Ce qui est **absolument** à vérifier, parce que la QA ne pouvait pas le faire :
+1. **E1 et E2** : double-clic sur l'exe, le menu s'affiche, puis **clic sur Jouer**. La maison se charge avec le HUD, le chrono 08:00 qui descend, le réticule, la ceinture et le tableau (accents corrects).
+2. **E3** : faire le tour des pièces. Pas de matériau gris, pas d'objet qui flotte. Regarder la tache de sang de l'entrée et du salon en rasant (observation ci-dessus), et comparer avec l'éditeur si elle paraît blanche.
+3. **Contrôles** : souris et clavier en Shipping. Porter (clic droit maintenu), lancer (clic gauche), R, E, F, G, 1 à 4, molette. Tester aussi Échap (que fait-il en Shipping ?) et Alt+Entrée.
+4. **E6, fuite** : bouton S'échapper, vue en 3e personne avec la zone jaune, résultat **ÉCHEC — échappé, 75,5 %**. Puis **Retour au menu**.
+5. **E5** : **Jouer** à nouveau. La partie doit être neuve (chrono 08:00, corps et objets à leur place, aucun reste de la partie précédente).
+6. **E8, réussite à la main** : le scénario de la fiche T011, cachette 1, attendre la fin du chrono (8 min en Shipping). Résultat : **RÉUSSITE < 25 %**. Puis Retour au menu.
+7. **E4 ou E7, un échec à la main** : arrestation dans la chambre, ou cachette 1 sans rien faire. Il faut attendre 8 min en Shipping. Pour aller plus vite, faire ce test en Development avec `Nettoyeur.Mission.FinChrono` dans la console (`²`).
+8. **E9** : après chaque fin, **Retour au menu** puis **Quitter**. La fenêtre se ferme, aucune fenêtre « crashed », et le processus disparaît du Gestionnaire des tâches.
+9. **Plein écran** : lancer une fois sans `-windowed` (double-clic simple). La résolution doit être correcte, l'interface lisible, et Alt+Tab doit fonctionner.
+10. Si quelque chose cloche, refaire le même test en Development et joindre `Builds/Sprint01/Development/Windows/Nettoyeur/Saved/Logs/Nettoyeur.log`.
+
+---
+
 ## QA T011 (revérification n° 2 : D036 à D040) — La maison (greybox) — 2026-12-14
 **Verdict :** ❌ **Renvoyé à l'orchestrateur** (corrections de documentation et d'équilibrage du scénario, aucun défaut de code bloquant).
 - Tout le code nouveau (D036, D037, D038, D039) fonctionne avec les vraies liaisons de touches.

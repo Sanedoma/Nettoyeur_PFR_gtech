@@ -6,7 +6,7 @@
 Un **sprint** est une période de travail qui a :
 1. **Un objectif** en une phrase (ex. « jouer une mission complète dans la maison »).
 2. **Un backlog de sprint** : la liste des tâches (`T0XX` code, `A0XX` art), chacune avec sa fiche dans `doc/taches/`.
-3. **Une définition de « terminé »** : à la fin, on produit un **exécutable Windows jouable** (`.exe`), testé par le développeur.
+3. **Une définition de « terminé »** : à la fin, on produit un **exécutable Windows jouable** (`.exe`), testé par le développeur, et on publie une **release GitHub** du sprint (D041) : tag `sprint-XX` sur `master` après les merges, notes de version (contenu du sprint, contrôles, limites connues) et l'exécutable Shipping zippé en pièce jointe.
 4. **Un journal** : ce qui a été fait, chaque jour où ça avance, et ce qui a changé de plan.
 5. **Une rétrospective** : ce qui a marché, ce qui a coincé, ce qu'on change au sprint suivant.
 

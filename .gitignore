@@ -25,3 +25,8 @@ Thumbs.db
 
 # Brouillons du cours (hors GitHub, D023)
 cours/
+
+# Executables construits (T012) : jamais versionnes
+Builds/
+# Journaux d'ordre de lecture produits par le cook (T012)
+Build/*/FileOpenOrder/

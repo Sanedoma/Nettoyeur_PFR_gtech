@@ -4,6 +4,144 @@
 
 ---
 
+## T012 — Exécutable du Sprint 1 (packaging Development et Shipping) — 2026-12-14
+
+**Objectif :** transformer le projet en un **jeu Windows autonome** (`Nettoyeur.exe`) qu'on lance sans Unreal : menu principal → maison → mission → résultat → menu → Quitter. Deux versions : **Development** (pour tester, console active) et **Shipping** (le livrable du sprint).
+**Étape du GDD :** fin du Sprint 1 (D023, D024) — aucune fonctionnalité nouvelle.
+**Branche :** `tache/T012-executable` (non changée, **aucun commit** : l'orchestrateur commite). Aucun C++ touché, aucun asset modifié.
+
+> Tout a été fait **éditeur fermé**, en ligne de commande (PowerShell). Chaque réglage est retraduit en clics dans *Project Settings* (§3), et la commande de packaging en clics dans le menu *Platforms* (§4.2).
+
+### 1. Fichiers créés / modifiés
+- `Config/DefaultGame.ini` — **modifié** : nom et description du projet ; réglages de packaging (configuration de build, cartes à inclure).
+- `.gitignore` — **modifié** : `Builds/` (les exécutables ne sont jamais versionnés) et `Build/*/FileOpenOrder/` (journaux produits par le cook, voir §7).
+- `Config/DefaultEngine.ini` — **vérifié, non modifié** : `GameDefaultMap=/Game/Nettoyeur/Maps/L_MenuPrincipal.L_MenuPrincipal` (réglé en T007).
+- **Produits, non versionnés** : `Builds/Sprint01/Development/Windows/` et `Builds/Sprint01/Shipping/Windows/` (les deux exécutables) ; `Saved/Cooked/Windows/` (contenu cuit, dossier de travail du moteur).
+- Doc : cette entrée, `doc/notions.md` (6 notions), `doc/taches/T012-executable.md` (réalisation, procédure de test, statut).
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Tous les réglages ci-dessous sont dans `Config/DefaultGame.ini`. Dans l'éditeur, on les fait par **Modifier (Edit) → Paramètres du projet (Project Settings)** ; l'éditeur écrit lui-même ces lignes dans le `.ini`.
+
+| Réglage dans l'éditeur | Ligne du `.ini` | Avant → après | Pourquoi |
+|---|---|---|---|
+| *Projet (Project) → Description → À propos (About) → Nom du projet (Project Name)* | `[/Script/EngineSettings.GeneralProjectSettings]` `ProjectName=Nettoyeur` | vide → **Nettoyeur** | Nom du jeu (fiche : « Nettoyeur ») |
+| *Projet → Description → À propos → Description* | même section, `Description=Nettoyeur - simulation FPS : nettoyer une scene de crime avant l'inspection (Sprint 1)` | vide → ce texte | Description courte du jeu (sans accents pour rester en ASCII dans le `.ini`) |
+| *Projet → Packaging → Projet (Project) → Configuration de build (Build Configuration)* | `[/Script/UnrealEd.ProjectPackagingSettings]` `BuildConfiguration=PPBC_Shipping` | Development (défaut) → **Shipping** | La version livrée est la Shipping ; c'est la configuration utilisée par *Platforms → Windows → Package Project*. Pour une Development, voir §4.2 |
+| *Projet → Packaging → Packaging → (flèche ▾ des options avancées) → Liste des cartes à inclure dans un build packagé (List of maps to include in a packaged build)* : bouton **+** deux fois, puis les « … » de chaque ligne pour choisir la carte | `+MapsToCook=(FilePath="/Game/Nettoyeur/Maps/L_MenuPrincipal")` et `+MapsToCook=(FilePath="/Game/Nettoyeur/Maps/L_Maison")` | liste vide → **2 cartes** | Liste vide = le cook prend **toutes** les cartes du projet, y compris `Lvl_FirstPerson` et `L_Maison01` (niveaux de test). Avec la liste, seules ces deux cartes et ce qu'elles référencent sont cuites |
+| *Projet → Cartes et modes (Maps & Modes) → Carte par défaut du jeu (Game Default Map)* | `DefaultEngine.ini`, `GameDefaultMap=…L_MenuPrincipal` | inchangé | Le jeu démarre sur le menu (T007) |
+
+Pas d'icône ni d'écran de démarrage personnalisés (valeurs par défaut, comme le dit la fiche). Le **dossier de sortie** n'est pas un réglage du projet : dans l'éditeur, *Package Project* le demande à chaque fois (§4.2) ; en ligne de commande, c'est l'option `-stagingdirectory`.
+
+### 4. Étapes
+
+#### 4.1 Avant de packager
+1. **Fermer l'éditeur Unreal** (le cook ouvre le projet dans un éditeur sans fenêtre, `UnrealEditor-Cmd.exe` ; deux éditeurs sur les mêmes fichiers peuvent se gêner). Vérifier dans PowerShell : `Get-Process UnrealEditor` ne renvoie rien.
+2. Vérifier la **place disque** : il faut compter **≈ 5 Go libres** pour les deux builds (voir §7, piège 1).
+
+#### 4.2 Packager — ligne de commande (ce qui a été fait) et équivalent dans l'éditeur
+Commande lancée dans **PowerShell** (pas Git Bash : l'espace de « Program Files » le fait échouer), depuis n'importe quel dossier :
+
+```powershell
+$p = "C:/Users/ouz_s/Documents/Unreal Projects/Nettoyeur_PFR_gtech"
+& "C:/Program Files/Epic Games/UE_5.7/Engine/Build/BatchFiles/RunUAT.bat" BuildCookRun `
+  -project="$p/Nettoyeur.uproject" -target=Nettoyeur -platform=Win64 `
+  -clientconfig=Development `
+  -build -cook -stage -pak `
+  -stagingdirectory="$p/Builds/Sprint01/Development" `
+  -noP4 -utf8output -unattended -nocompileeditor
+```
+Pour la Shipping : la même commande avec `-clientconfig=Shipping` et `-stagingdirectory="$p/Builds/Sprint01/Shipping"`.
+
+Ce que veut dire chaque option ([notion BuildCookRun](#notion-packaging-buildcookrun)) :
+- `RunUAT.bat BuildCookRun` : lance l'**Unreal Automation Tool**, le programme qui enchaîne toutes les étapes du packaging.
+- `-project` : le `.uproject` ; `-target=Nettoyeur` : la cible **jeu** (`Source/Nettoyeur.Target.cs`), pas la cible éditeur ; `-platform=Win64` : Windows 64 bits.
+- `-clientconfig=Development|Shipping` : la [configuration](#notion-development-shipping).
+- `-build` : compile le C++ du jeu ; `-cook` : [cuit](#notion-cook) le contenu ; `-stage` : copie tout ce qu'il faut pour jouer dans un dossier ([staging](#notion-staging-archive)) ; `-pak` : range le contenu dans des [fichiers pak](#notion-pak-iostore).
+- `-stagingdirectory` : où écrire le jeu prêt à lancer (le jeu est dans le sous-dossier `Windows/`).
+- `-noP4` : pas de Perforce (on utilise Git) ; `-utf8output` : journal lisible avec les accents ; `-unattended` : aucune fenêtre de question ; `-nocompileeditor` : ne recompile pas l'éditeur (il est déjà à jour, le cook s'en sert tel quel).
+- **Écart avec la consigne** : la consigne proposait `-archive -archivedirectory=…`. L'archive est une **copie** du dossier de staging (par défaut `Saved/StagedBuilds/`) ; avec seulement 8 Go libres sur `C:`, j'ai écrit le staging **directement** dans `Builds/Sprint01/<Config>` : on obtient exactement le même dossier `Windows/`, sans copie en double (≈ 1,8 Go économisés) et sans rien écrire dans `Saved/StagedBuilds`.
+
+**Équivalent dans l'éditeur** (ce que le développeur fera la prochaine fois) :
+1. Barre d'outils du haut → menu **Plates-formes (Platforms)** → **Windows** → **Configuration binaire (Binary Configuration)** → **Development** (ou **Shipping**).
+2. Même menu → **Windows** → **Packager le projet (Package Project)**.
+3. Dans la fenêtre de choix de dossier, créer/choisir `Builds/Sprint01/Development` (ou `…/Shipping`) → **Sélectionner un dossier**.
+4. Une notification « Packaging project for Windows… » apparaît en bas à droite ; **Afficher le journal (Show Output Log)** pour suivre. À la fin : « Packaging complete » (ou « Packaging failed » + le message dans l'Output Log, catégorie `UATHelper`).
+5. Le jeu est dans `Builds/Sprint01/<Config>/Windows/`.
+
+#### 4.3 Résultats des deux builds
+| | Development | Shipping |
+|---|---|---|
+| Durée totale | **6 min 03 s** | **1 min 04 s** |
+| Compilation du C++ du jeu | 95 s (9 actions) | 36 s (fichiers intermédiaires Shipping déjà présents) |
+| Cook | 260 s — **593 paquets**, `Success - 0 error(s), 0 warning(s)` | 20 s — 593 paquets, 0 erreur, 0 avertissement (les shaders étaient déjà dans le cache, voir [cook](#notion-cook)) |
+| Stage + pak | ≈ 8 s | ≈ 6 s |
+| Taille du dossier `Windows/` | **≈ 1,05 Go** | **≈ 723 Mo** |
+| dont exe / symboles `.pdb` | `Nettoyeur.exe` 316 Mo / `Nettoyeur.pdb` 356 Mo | `Nettoyeur-Win64-Shipping.exe` 170 Mo / `.pdb` 230 Mo |
+| dont contenu (paks) | ≈ 280 Mo (`Nettoyeur-Windows.ucas` 267 Mo + `.pak` 10,6 Mo + `.utoc` + `global.*`) | ≈ 282 Mo (`.ucas` 280 Mo) |
+
+**Avertissements :** aucun, ni à la compilation, ni au cook (`0 error(s), 0 warning(s)` dans les deux cas). Aucun asset référencé manquant, aucun asset non cuit signalé.
+
+**Cartes cuites** (manifeste `Manifest_UFSFiles_Win64.txt` dans `Windows/`) : `L_MenuPrincipal.umap`, `L_Maison.umap` et `Engine/Maps/Entry.umap` (petite carte vide du moteur, toujours incluse). **Pas** de `Lvl_FirstPerson` ni de `L_Maison01`. 128 fichiers de `Content/Nettoyeur` sont inclus. Des assets de `Content/FirstPerson` le sont aussi (`BP_FirstPersonCharacter`, `BP_FirstPersonGameMode`, `ABP_FP_Copy`, etc.) : c'est normal, le personnage du jeu hérite du template First Person et `GlobalDefaultGameMode` pointe sur `BP_FirstPersonGameMode`.
+
+### 5. Compilation et tests
+- **Compilation :** par `BuildCookRun -build` (ci-dessus) → `Result: Succeeded` pour Development et Shipping.
+- **Lancement Development (automatisé, éditeur fermé)** — l'exe lancé est `Builds/Sprint01/Development/Windows/Nettoyeur/Binaries/Win64/Nettoyeur.exe` (le vrai jeu ; `Windows/Nettoyeur.exe` n'est qu'un petit lanceur qui démarre celui-ci). Après chaque essai, le processus a été fermé par son PID. Journal de l'exe : `Builds/Sprint01/Development/Windows/Nettoyeur/Saved/Logs/Nettoyeur.log` ([notion](#notion-log-executable)).
+  1. `Nettoyeur.exe -log -windowed -ResX=1280 -ResY=720` → `LoadMap: /Game/Nettoyeur/Maps/L_MenuPrincipal` en 0,06 s ; fenêtre « NETTOYEUR / Jouer / Quitter » (capture vérifiée). Le processus est vivant au bout de 25 s.
+  2. `Nettoyeur.exe /Game/Nettoyeur/Maps/L_Maison -log -windowed -ResX=1280 -ResY=720 -ExecCmds="Nettoyeur.ListePreuves, Nettoyeur.Ronde.Vitesse 5, Nettoyeur.Mission.Echapper"` (la carte en premier argument court-circuite le menu ; `-ExecCmds` tape des commandes console au démarrage) → `Mission demarree : DA_Mission_Maison (Mission 1 — La maison), chrono 480 s, seuil 25.0 %` ; **13 preuves, Total maximal = 53.00**, `Corps_Demembre` 12 (surchargée), aucune évacuée ; `Le joueur s'echappe`, `Camera : la vue suit le policier Policier_1 (troisieme personne)`, `0 objet(s) emporte(s)` ; ronde complète (arrêts 0, 3, 4, 6, 8, 10, 12, 14, 16, 19) ; `ECHEC | Raison = Echappe | Score final = 75.5 % | Vues = 11 | Restantes = 2` — **identique à l'éditeur** (T011 Q15).
+  3. Même lancement avec `-ExecCmds="Nettoyeur.Ronde.Vitesse 2, Nettoyeur.Mission.Duree 3"` (le joueur reste au point de départ, dans l'entrée) → `Fin du chrono : la police arrive`, `Policier_1 voit le joueur`, `arrestation`, `ECHEC | Raison = Arrete | 75.5 %`.
+  4. Captures d'écran : la maison est éclairée, matériaux corrects (murs, sol, sang, policier bleu), tableau de mission lisible avec accents, chrono 07:54, réticule, ceinture 1–4 et « Poids : 0.0 kg » ; pendant la ronde, vue en 3e personne derrière le policier, texte « La police inspecte… », **zone jaune-orangé translucide du champ de vision visible au sol** (D038), y compris par la fenêtre. Aucun matériau gris à damier.
+  - Dans les 4 journaux : **aucune ligne Warning ni Error**. Les seules lignes « Failed to load 'aqProf.dll' / 'VtuneApi.dll' / 'WinPixGpuCapturer.dll' » sont normales : la Development cherche des outils de profilage facultatifs qui ne sont pas installés.
+- **Lancement Shipping** — `Builds/Sprint01/Shipping/Windows/Nettoyeur.exe -windowed -ResX=1280 -ResY=720` : deux processus (`Nettoyeur` = lanceur, `Nettoyeur-Win64-Shipping` ≈ 1 Go de mémoire), toujours vivants au bout de 25 s, fenêtre titrée « Nettoyeur » avec le menu (capture). **Pas de journal** : en Shipping le log est désactivé (aucun dossier `Saved/Logs`, ni dans le build ni dans `%LOCALAPPDATA%\Nettoyeur`) ; `-log` ouvre une console qui reste vide. Lancée avec `/Game/Nettoyeur/Maps/L_Maison` en argument, la Shipping **ignore la carte** et ouvre le menu : c'est voulu par Unreal (on ne peut pas sauter le menu d'un jeu livré). Les deux processus ont été fermés par leur PID.
+- **Non testé par moi (à faire par la QA et le développeur, procédure dans la fiche) :** le clic sur **Jouer** et **Quitter**, **Retour au menu**, une partie jouée à la main (réussite, échec, fuite) — dans les deux versions. Je n'ai pas simulé la souris sur le bureau du développeur.
+
+### 6. Git
+- Aucun commit (l'orchestrateur commite). `git status` : ` M .gitignore`, ` M Config/DefaultGame.ini`. `Builds/` et `Build/Windows/FileOpenOrder/` n'apparaissent plus (vérifié avec `git check-ignore -v Builds/x` → `.gitignore:30:Builds/`).
+- Aucun `.uasset` ni `.umap` modifié par le packaging.
+
+### 7. Résultat et points ouverts
+**Pièges rencontrés (pour le Fil pédagogique)**
+1. **La place disque.** Il restait 8,1 Go sur `C:` au départ, **2,3 Go** à la fin. Le packaging écrit à plusieurs endroits : le contenu cuit (`Saved/Cooked`, ≈ 670 Mo), les fichiers de compilation (`Intermediate/Build/Win64/x64/Nettoyeur/`, ≈ 3,8 Go pour Development + Shipping), les binaires du jeu dans `Binaries/Win64` du projet, puis les builds (1,05 Go + 723 Mo). C'est pour ça que j'ai écrit le staging directement dans `Builds/` au lieu d'archiver une copie. **Avant un prochain packaging, il faut libérer de la place** (par exemple supprimer l'ancien `Builds/Sprint01/Development` une fois testé, ou vider le dossier temporaire Windows, ≈ 10 Go).
+2. **Un dossier `Build/` (sans s) apparaît** à la racine après le cook : `Build/Windows/FileOpenOrder/*.log` (l'ordre dans lequel les fichiers ont été lus, pour optimiser les paks). Ce sont des journaux régénérés à chaque cook : ignorés par Git. Attention, `Build/` peut aussi contenir des fichiers à versionner (icône du jeu) : on n'ignore que `FileOpenOrder`.
+3. **Quel exe lancer ?** `Windows/Nettoyeur.exe` (à la racine du build) est le lanceur à donner au joueur ; le vrai jeu est `Windows/Nettoyeur/Binaries/Win64/Nettoyeur.exe` (Development) ou `Nettoyeur-Win64-Shipping.exe` (Shipping). Les deux marchent ; le lanceur ajoute un second processus.
+4. **La Shipping n'écrit pas de journal et ignore la console** : pour diagnostiquer un problème, on reproduit dans la Development.
+5. **Le premier cook est long** (≈ 4 min, surtout la compilation des shaders), le second très court (20 s) : les shaders compilés sont gardés dans le cache (DDC) et réutilisés.
+
+**Gestes clés :** fermer l'éditeur → *Project Settings → Packaging* (liste des cartes) → *Platforms → Windows → Package Project* (ou `RunUAT BuildCookRun`) → lancer `Windows/Nettoyeur.exe` → lire `Saved/Logs/Nettoyeur.log` du build (Development).
+
+**Points ouverts pour l'orchestrateur**
+- Place disque très faible (2,3 Go) : à signaler au développeur avant tout autre build ou import.
+- `BuildConfiguration` est réglé sur **Shipping** : un *Package Project* depuis l'éditeur fera une Shipping tant qu'on ne change pas *Binary Configuration*.
+- Le bouton **Jouer**, le retour au menu et Quitter n'ont été vérifiés que par lecture du journal (Development) et capture (menu, maison, ronde) ; la partie jouée à la main reste à faire par la QA.
+
+<a id="notion-cook"></a>
+> **Notion nouvelle — Cook (cuisson du contenu)**
+> Dans l'éditeur, les assets (`.uasset`, `.umap`) sont dans un format **pour l'édition** : ils gardent tout ce qu'il faut pour être modifiés, et les shaders des matériaux sont compilés à la volée. Un jeu livré n'a pas d'éditeur : il faut **convertir** chaque asset dans le format final de la plate-forme (Windows ici) — textures compressées pour la carte graphique, shaders compilés pour DirectX, données d'éditeur retirées. C'est le **cook**. Le cooker part des **cartes à inclure** (*List of maps to include*) et suit toutes les références (dures et « soft », comme le `TSoftObjectPtr` du niveau dans `WidgetMenuPrincipal`), plus les assets chargés au démarrage par le C++ (les `ConstructorHelpers` vers `/Engine/BasicShapes`). Un asset que rien ne référence n'est **pas** cuit : c'est la cause n°1 des « matériaux gris » ou objets manquants en exécutable (ex. un asset chargé par une chaîne de caractères calculée). Résultat dans `Saved/Cooked/Windows/`. Le premier cook est long (compilation de tous les shaders) ; les suivants réutilisent le cache (DDC).
+
+<a id="notion-packaging-buildcookrun"></a>
+> **Notion nouvelle — Packaging et `BuildCookRun` (Unreal Automation Tool)**
+> **Packager**, c'est fabriquer le dossier du jeu autonome. Unreal enchaîne : **Build** (compiler le C++ de la cible *jeu*, sans l'éditeur) → **Cook** (convertir le contenu) → **Stage** (rassembler exe, DLL et contenu dans un dossier) → **Pak** (empaqueter le contenu) → éventuellement **Archive** (copier le résultat ailleurs). Dans l'éditeur, *Platforms → Windows → Package Project* lance tout ; en coulisse il appelle le programme **UAT** (`Engine/Build/BatchFiles/RunUAT.bat`) avec la commande `BuildCookRun`. On peut l'appeler soi-même (éditeur fermé) : c'est reproductible, on voit le journal complet et on choisit chaque étape par une option (`-build -cook -stage -pak`).
+
+<a id="notion-development-shipping"></a>
+> **Notion nouvelle — Configurations Development et Shipping**
+> Le même code est compilé de plusieurs façons. **Development** : optimisé mais garde la console (`~`), les commandes de test (`Nettoyeur.*`), le journal `Saved/Logs`, les vérifications (`check`) : on s'en sert pour tester l'exécutable. **Shipping** : la version qu'on livre ; tout ce qui sert au développeur est retiré (pas de console, pas de commandes, pas de journal, pas de carte passée en argument), l'exe est plus petit (170 Mo contre 316 Mo ici) et un peu plus rapide. Dans notre code, les commandes console sont entourées de `#if !UE_BUILD_SHIPPING` : elles n'existent tout simplement pas en Shipping. Il existe aussi *DebugGame* (débogage du code du jeu) et *Test*, inutilisés ici.
+
+<a id="notion-pak-iostore"></a>
+> **Notion nouvelle — Fichiers pak (`.pak`, `.utoc`, `.ucas`)**
+> Au lieu de livrer des milliers de petits fichiers cuits, Unreal les range dans quelques **gros fichiers** dans `Windows/Nettoyeur/Content/Paks/` : c'est plus rapide à lire et plus propre. Depuis UE 5, la plupart du contenu va dans le format **IoStore** : `.ucas` (les données, 267–280 Mo ici) et `.utoc` (la table des matières qui dit où est chaque asset) ; le petit `.pak` (≈ 11 Mo) garde les fichiers qui ne sont pas des assets (`.ini`, polices, etc.) ; `global.utoc/.ucas` contient les données partagées. La liste lisible de ce qui est dedans est dans `Windows/Manifest_UFSFiles_Win64.txt`.
+
+<a id="notion-staging-archive"></a>
+> **Notion nouvelle — Staging et archive**
+> Le **staging** (mise en place) copie dans un dossier tout ce qu'il faut pour lancer le jeu, avec l'arborescence finale : `Windows/Nettoyeur.exe` (lanceur), `Windows/Nettoyeur/Binaries/Win64/` (le vrai exe et ses DLL), `Windows/Nettoyeur/Content/Paks/` (le contenu), `Windows/Engine/` (DLL et fichiers du moteur). Par défaut ce dossier est `Saved/StagedBuilds/` ; l'**archive** (`-archive -archivedirectory=…`) en fait ensuite une copie à l'endroit voulu. On peut aussi écrire le staging directement où on veut avec `-stagingdirectory=…` (fait ici pour économiser la place). Ce dossier `Windows/` se copie tel quel sur un autre PC : c'est le jeu.
+
+<a id="notion-log-executable"></a>
+> **Notion nouvelle — Journal de l'exécutable, carte en argument et `-ExecCmds`**
+> Un exe **Development** écrit son journal dans son propre dossier : `Windows/Nettoyeur/Saved/Logs/Nettoyeur.log` (et pas dans le `Saved/` du projet) ; `-log` ouvre en plus une console qui l'affiche en direct. Options utiles au lancement : `-windowed -ResX=1280 -ResY=720` (fenêtre au lieu du plein écran) ; un chemin de carte en premier argument (`/Game/Nettoyeur/Maps/L_Maison`) pour démarrer directement dessus ; `-ExecCmds="cmd1, cmd2"` pour taper des commandes console dès le démarrage (ex. `Nettoyeur.Mission.Echapper`). Ça permet de tester sans souris et de lire le résultat dans le journal. En **Shipping**, rien de tout ça : pas de journal, pas de commandes, la carte en argument est ignorée.
+
+---
+
 ## T011 — D040 maison agrandie, D038 matériau du champ de vision, D037 vérification de la housse — 2026-12-13
 
 **Objectif :** (1) donner au champ de vision des policiers (D038, code `gameplay-cpp`) son matériau ; (2) vérifier que la housse posée dans `L_Maison` est bien intangible et portée (D037) ; (3) agrandir la maison d'environ 25 % avec des portes de 120 cm (D040), puis refaire et revérifier tout ce qui dépend des cotes : chemin de ronde, cachettes, zones Dehors, murs invisibles, couteau masqué, équilibrage ; (4) tester en jeu D037, D038, D039 dans la nouvelle maison.

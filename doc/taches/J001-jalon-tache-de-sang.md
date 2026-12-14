@@ -1,6 +1,6 @@
 # J001 — Jalon : tache de sang animée, nettoyable (Blender → Unreal par MCP)
 
-**Statut :** Validé QA — en attente du développeur (2026-11-16 ; compte rendu en cours par l'orchestrateur, voir `doc/agents/qa.md` § QA J001)
+**Statut :** ✅ Validé par le développeur (confirmé le 2026-12-14, à la clôture du Sprint 1), après QA (2026-11-16, voir `doc/agents/qa.md` § QA J001). Mergé avec la chaîne D011.
 **Pistes :** Art + Code + Intégration
 **Agents :** `blender-modelisation` (mesh + textures + aperçu animé dans Blender) ‖ `gameplay-cpp` (animation de la progression) → `editeur-contenu` + `rendu` (import, matériau, Blueprint, niveau, **par MCP Unreal**) → `qa` → orchestrateur (compte rendu)
 **Branche :** `tache/J001-tache-de-sang`, créée depuis `tache/T002-lancer-objet` (et non `master`) : l'éditeur ouvert et la DLL compilée correspondent à T002 ; T002 est en pause et sera mergée avant J001.
