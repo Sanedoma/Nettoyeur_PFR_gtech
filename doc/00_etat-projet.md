@@ -72,11 +72,11 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11) ← `tache/T011-maison` (✅ 2026-12-14). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11) ← `tache/T011-maison` (✅ 2026-12-14) ← `tache/T012-executable` (en cours). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-Aucune (T011 validée le 2026-12-14). Prochaine : **T012** — exécutable du sprint.
+**T012** — Exécutable du sprint (branche `tache/T012-executable`, depuis T011). Fiche `doc/taches/T012-executable.md`.
 
 ## Sprint en cours
 **Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.
@@ -101,6 +101,6 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T009 | Corps et housse | ✅ Validé (2026-12-10), non mergé (D011) |
 | T010 | Ronde de police | ✅ Validé (2026-12-11), non mergé (D011) |
 | T011 | La maison (greybox) + D035–D040 | ✅ Validé (2026-12-14), non mergé (D011) |
-| T012 | Exécutable du sprint (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
+| T012 | Exécutable du sprint | En cours |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |
