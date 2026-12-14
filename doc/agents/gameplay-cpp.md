@@ -4,6 +4,278 @@
 
 ---
 
+## T006 — Outils en main et inventaire (ceinture) (code) — 2026-12-09
+
+> **Ajout orchestrateur (2026-12-09) — teinte de l'outil souillé.** Le développeur a constaté que l'éponge se salit bien (log) mais que rien ne le montre. Ajout dans `AOutil` :
+> - Remarque QA D3 : la couleur de départ de `BasicShapeMaterial` est un gris à 0,9, pas un blanc pur.
+> - `CouleurSouillure` (rouge foncé par défaut) et `NomParametreCouleur` (« Color », le paramètre de `BasicShapeMaterial`), réglables dans le Blueprint de l'outil, catégorie *Outil | Souillure* ;
+> - `MettreAJourTeinte()`, appelée après chaque souillure : au premier appel, `CreateAndSetMaterialInstanceDynamic(0)` remplace le matériau partagé par une copie propre à l'outil ([MID](#notion-mid)) et lit la couleur d'origine avec `GetVectorParameterValue` (Warning unique si le paramètre manque) ; ensuite `SetVectorParameterValue` avec `FMath::Lerp(CouleurOrigine, CouleurSouillure, Intensite)` ([Lerp](#notion-lerp-clamp-sign)). La couleur passe donc de la couleur d'origine du matériau (gris clair à 0,9) au rouge foncé en 4 essuyages de sang (0,25 par essuyage, éponge comme serpillière).
+> - **Pourquoi une copie du matériau :** `BasicShapeMaterial` est partagé par beaucoup de formes ; le teinter directement rougirait tout le niveau.
+> - Apparence seulement (GDD §5.2) : la donnée reste l'intensité de la preuve.
+> - Équivalent manuel : dans un Blueprint, nœud *Create Dynamic Material Instance* (Element Index 0) puis *Set Vector Parameter Value* (Parameter Name `Color`) avec un *Lerp (LinearColor)*.
+
+> **Correction orchestrateur (2026-12-09) — QA T006, P2 : outil lâché qui traverse le sol.** Sur 3 lâchers, l'éponge a traversé 2 fois la dalle de 10 cm (chute d'environ 1,3 m, objet petit, pas de physique de 1/30 s). Deux changements :
+> - `AOutil` (constructeur) : `MeshOutil->BodyInstance.bUseCCD = true`. **CCD** (*Continuous Collision Detection*, détection de collision continue) : au lieu de regarder seulement où est l'objet à chaque pas de physique, le moteur vérifie aussi le trajet entre deux pas ; un objet rapide ne peut plus « sauter » par-dessus un mur fin. Coût un peu plus élevé, négligeable pour quelques outils. Équivalent manuel : Blueprint de l'outil → composant *MeshOutil* → *Physics* → (options avancées) **Use CCD** ✓.
+> - `UInventaireComponent::LacherOutilEnMain` : l'outil est **posé sur le sol** au lieu d'être lâché à hauteur des yeux — un tracé de rayon vers le bas (500 cm) trouve le sol sous le point de dépôt, et l'outil est placé à `sol + demi-hauteur + 1 cm`. La demi-hauteur vient des dimensions du mesh (`GetStaticMesh()->GetBounds().BoxExtent` × échelle). Un outil plus haut que large (la serpillière) est **couché** (Pitch 90) : remarque QA C1.
+> - **Piège pour le fil pédagogique :** la physique ne voit le monde qu'image par image ; un objet petit et rapide peut passer « entre deux images » à travers un sol. Réponses classiques : CCD, sols plus épais, ou ne pas faire tomber de haut.
+
+> **Correction orchestrateur (2026-12-09) — QA T006, P2-bis : lâcher en regardant vers le bas.** Le point de dépôt suivait le regard ; vers le bas, il tombait contre la capsule du joueur (rayon 34 cm), la physique séparait violemment les deux corps et l'éponge était éjectée hors du niveau. `LacherOutilEnMain` est réécrite :
+> 1. **Seul le cap (Yaw) compte** : l'outil est posé *devant* le joueur, à plat, quel que soit le regard.
+> 2. **Distance minimale** = rayon de la capsule (`GetSimpleCollisionRadius`) + demi-longueur de l'outil vers l'avant + 10 cm ; la serpillière est couchée **en travers** (Pitch 90, Yaw + 90) pour que son grand côté ne pointe pas vers le joueur.
+> 3. Un mur plus proche fait reculer le point de dépôt devant lui ; un tracé vers le bas pose l'outil **sur** le sol (P2).
+> 4. **Vérification de place libre** : `OverlapBlockingTestByProfile` avec la boîte de l'outil (profil *PhysicsActor*, joueur **non** ignoré) à sa place finale. Si la place est prise (mur trop près, meuble, autre outil, joueur), **l'outil reste en main** et la barre affiche « Pas de place pour poser l'outil ici ».
+> <a id="notion-overlap-test"></a>
+> - **Notion — test de chevauchement (*overlap test*)** : au lieu de tirer un rayon (une ligne), on demande au moteur « si je mettais cette forme (boîte, sphère, capsule) ici, toucherait-elle quelque chose de bloquant ? ». C'est la bonne question avant de faire apparaître ou poser un objet. Équivalent Blueprint : *Box Overlap Actors* ou *Box Trace* sur place.
+> - **Piège pour le fil pédagogique** : on avait testé le lâcher en regardant devant, pas vers le bas. Un bon test essaie aussi les cas extrêmes (regard aux pieds, au plafond, collé à un mur).
+> - Remarque QA D2 : la phrase « si la progression a changé » du §2.4 est juste — le test est fait dans `ComposantNettoyage.cpp` (`FMath::IsNearlyEqual(Progression, ProgressionAvant)` → `return` avant `Souiller()`).
+
+> **Correction orchestrateur (2026-12-09) — QA T006, P3 : un outil coincé sous le joueur explose.** Un objet léger (0,2 à 2 kg) coincé sous le bord de la capsule du personnage était projeté à 20–80 m/s, et une pile d'outils sans amortissement tournait sans fin jusque sous le joueur. Fonction `ReglerPhysiqueAuSol` (dans `Outil.cpp`, appelée au `BeginPlay` et dans `Poser`) :
+> - `SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)` : le joueur **traverse** les outils au sol au lieu de les écraser ; la visée (canal *Visibility*) les trouve toujours. Équivalent manuel : composant *MeshOutil* → *Collision Presets* = **Custom** → ligne **Pawn** = **Ignore**.
+> - `CanCharacterStepUpOn = ECB_No` : le personnage ne tente pas de monter dessus (*Can Character Step Up On* = No).
+> - `SetLinearDamping(0.5)` et `SetAngularDamping(2.0)` : l'**amortissement** freine le déplacement et la rotation (une sorte de frottement de l'air), donc un outil qui roule finit par s'arrêter. Équivalent manuel : *Physics* → *Linear Damping* / *Angular Damping*.
+> - **Piège pour le fil pédagogique :** la physique d'un personnage (capsule poussée par le code de déplacement) et celle des petits objets ne s'entendent pas bien ; dans beaucoup de jeux, les petits objets ignorent le joueur, ou le joueur les pousse avec une force limitée.
+> - Le test de place libre du lâcher (P2-bis) utilise le **profil** *PhysicsActor*, qui bloque toujours le Pawn : il continue donc de refuser de poser un outil dans le joueur.
+
+
+
+
+
+**Objectif :** les outils deviennent des objets physiques qu'on ramasse (F), qu'on choisit (1–4, molette), qu'on tient devant la caméra et qu'on lâche (G) ; une ceinture de 4 emplacements s'affiche en bas de l'écran ; le poids porté ralentit la marche ; **nettoyer exige l'outil compatible** avec le type de preuve ; un outil souillable qui essuie du sang devient lui-même une preuve créée par le joueur.
+**Étape du GDD :** §6 (outils), §4.6 ; `doc/design/deroulement-mission.md` (« une action n'est proposée qu'avec le bon outil en main ») ; D021.
+**Branche :** `tache/T006-outils-inventaire`
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Outils/ToolDataAsset.h` — **créé** — `UToolDataAsset` (Data Asset d'un outil) : `NomAffiche`, `Icone`, `Poids`, `ProgressionParEssuyage`, `bDevientSouille`, `TypePreuveSouillure`, `IntensiteSouillureParEssuyage`, et `GetNomOutil()`. Pas de `.cpp` (que des données).
+- `Source/Nettoyeur/Outils/Outil.h` / `.cpp` — **créés** — `AOutil` (acteur outil : mesh physique racine, profil [Ramasser], `DonneesOutil`, décalage en main) et l'enum `EEtatOutil` (AuSol, Range, EnMain). Fonctions `Ranger`, `PrendreEnMain`, `Poser`, `Souiller`.
+- `Source/Nettoyeur/Outils/InventaireComponent.h` / `.cpp` — **créés** — `UInventaireComponent` (la ceinture), la catégorie de log `LogOutils`, les événements `OnInventaireChange` / `OnMessageInventaire`, la formule de vitesse, et deux commandes console : `Nettoyeur.Inventaire`, `Nettoyeur.TestDonnerOutil`.
+- `Source/Nettoyeur/Outils/WidgetCeinture.h` / `.cpp` — **créés** — `UWidgetCeinture`, parent C++ de `WBP_Ceinture` : construit une case par emplacement, surligne l'outil en main, affiche le poids et les messages.
+- `Source/Nettoyeur/Evidence/EvidenceTypeDataAsset.h` — **modifié** — champ `OutilsCompatibles` (le champ reporté par T005).
+- `Source/Nettoyeur/ComposantNettoyage.h` / `.cpp` — **modifiés** — règles `EstOutilCompatible` et `DecrireOutilsRequis` ; `TenterNettoyage` vérifie l'outil, utilise son efficacité et salit l'outil sur du sang ; le composant trouve la ceinture au BeginPlay.
+- `Source/Nettoyeur/PreuveNettoyable.h` / `.cpp` — **modifiés** — `EssuyerAvecProgression(Quantite)` ; `Essuyer()` l'appelle avec la valeur de la preuve (comportement T004 identique).
+- `Source/Nettoyeur/PersonnageNettoyeur.h` / `.cpp` — **modifiés** — composant `Inventaire` ; propriétés des Input Actions des outils ; `SetupPlayerInputComponent` (F, G, 1–4, molette) ; `UtiliserMolette` (aiguillage) ; création de la barre (`ClasseWidgetCeinture`, `BeginPlay`, `NotifyControllerChanged`, `EndPlay`).
+- `Source/Nettoyeur/WidgetInteraction.h` / `.cpp` — **modifiés** — ligne Wipe selon l'outil en main (« E : Nettoyer (Éponge) » ou « Il faut : Éponge ou Serpillière »), ligne Ramasser avec le nom de l'outil ou « ceinture pleine », abonnement à `OnInventaireChange`, texte réglable `TexteOutilRequis`, entrée par défaut `Ramasser`.
+- `Source/Nettoyeur/InteractionTypes.h` — **modifié (hors liste de la fiche, signalé)** — valeur `Ramasser` ajoutée **à la fin** de `EInteractionType`.
+- `Source/Nettoyeur/Nettoyeur.Build.cs` — **modifié** — `Slate` et `SlateCore` en dépendances privées (voir §3).
+- **Non modifiés :** `InteractionComponent.*` (aucune ligne : voir §2.5), `Evidence/EvidenceComponent.*`, `Evidence/EvidenceSubsystem.*`, `Carry/*`, aucun `.uasset`.
+- Docs : cette entrée, `doc/notions.md` (10 notions), `doc/taches/T006-outils-inventaire.md` (statut, procédure éditeur A–H, tests Q1–Q12).
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+DA_Outil_Eponge (UToolDataAsset)   <── DonneesOutil ──  BP_Outil_Eponge (AOutil)  [profil : Ramasser]
+   Poids, ProgressionParEssuyage, souillure                      ^ Ranger / PrendreEnMain / Poser
+                                                                 |
+APersonnageNettoyeur ── F, G, 1-4, molette (C++) ──> UInventaireComponent  (Emplacements[4], IndexEnMain)
+        |                                                |  OnInventaireChange ──> UWidgetCeinture (barre)
+        |                                                |                    └──> UWidgetInteraction (prompt)
+        └─ UInteractionComponent (visée, Grab/Pull) ─ OnHoldChanged(true) ──> RangerOutilEnMain
+UComposantNettoyage::TenterNettoyage (E)
+   preuve visée ─> EstOutilCompatible(preuve, outil en main) ─> EssuyerAvecProgression(efficacité de l'outil)
+                                                            └─> famille Sang ? AOutil::Souiller()
+DA_TypePreuve_Sang.OutilsCompatibles = [Éponge, Serpillière]   (vide = mains nues acceptées)
+```
+Le score (`UEvidenceSubsystem`) n'a pas changé d'une ligne : un outil souillé est une preuve comme les autres (un `UEvidenceComponent` de plus dans le registre).
+
+#### 2.2 Le Data Asset `UToolDataAsset`
+Même schéma que `UEvidenceTypeDataAsset` (T005) : voir [Data Asset](#notion-data-asset). Un fichier par **sorte** d'outil ; chaque exemplaire posé dans le niveau pointe vers lui.
+- `Poids` sert deux fois : la charge de la ceinture (vitesse) et la **masse physique** de l'outil posé (`SetMassOverrideInKg` au BeginPlay d'`AOutil`) — une seule valeur à régler ([masse imposée](editeur-contenu.md#notion-masse-override)).
+- `ProgressionParEssuyage` **remplace**, pour cet outil, la valeur de la preuve : une serpillière à 0,5 nettoie en 2 passes, une éponge à 0,25 en 4.
+- `IntensiteSouillureParEssuyage` n'était pas dans la liste de la fiche : il faut bien un pas pour « une intensité qui augmente avec chaque essuyage ». Le ranger dans le DA permet qu'une serpillière se salisse plus vite qu'une éponge si on le veut.
+- `GetNomOutil()` est écrite directement dans le `.h` (`{ return ...; }`) : fonction d'une ligne qui ne lit que les champs de la classe. Si `NomAffiche` est vide, elle rend le nom de l'asset : un oubli de réglage reste lisible.
+- `EditCondition = "bDevientSouille"` grise les deux champs de souillure pour le chiffon ([EditCondition](#notion-editcondition)).
+
+#### 2.3 La compatibilité dans le type de preuve
+```cpp
+UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Type de preuve|Outils")
+TArray<TObjectPtr<UToolDataAsset>> OutilsCompatibles;
+```
+La règle vit dans **le type de preuve** (« le sang se nettoie à l'éponge ou à la serpillière ») et non dans l'outil : quand on ajoutera une preuve, on règle un seul DA. `class UToolDataAsset;` suffit dans le `.h` ([déclaration anticipée](#notion-declaration-anticipee)).
+
+La règle elle-même est une fonction `static` de `UComposantNettoyage` ([fonction static](#notion-static-membre)), utilisée par l'appui sur E **et** par le prompt, comme `TrouverPreuveEssuyable` en T001 :
+```cpp
+bool UComposantNettoyage::EstOutilCompatible(const APreuveNettoyable* Preuve, const UToolDataAsset* Outil)
+{
+    // pas de type -> vrai (mains nues, comme T004)
+    // on parcourt la liste : une case remplie = un outil est requis ; si c'est Outil -> vrai
+    // aucune case remplie (liste vide) -> vrai : aucun outil requis
+}
+```
+- **Préserver T004** : une preuve **sans type**, ou dont le type a une liste vide, se nettoie à mains nues (`Outil == nullptr`) **et** avec n'importe quel outil.
+- Une case vide dans la liste (oubli de réglage) est ignorée : elle ne rend pas la preuve impossible à nettoyer.
+- `Compatible.Get() == Outil` : on compare les **adresses** des Data Assets. Deux éponges du niveau pointent vers le même `DA_Outil_Eponge`, donc la même adresse.
+- `DecrireOutilsRequis` construit « Éponge ou Serpillière » avec `FText::Join` ([FText](#notion-ftext-loctext)) ; le séparateur `" ou "` est un `NSLOCTEXT` ([NSLOCTEXT](#notion-nsloctext)), donc traduisible.
+
+#### 2.4 `TenterNettoyage` filtré par l'outil
+Ordre des vérifications (touche E) :
+1. `TrouverPreuveEssuyable(cible)` — profil Wipe, preuve active avec de l'intensité (inchangé).
+2. Outil en main lu dans la ceinture (`Inventaire->GetOutilEnMain()`, `nullptr` = mains vides). Si `!EstOutilCompatible` → **return** : E ne fait rien, le prompt dit déjà ce qu'il faut.
+3. `Quantite = outil ? outil->ProgressionParEssuyage : preuve->ProgressionParEssuyage`, puis `Preuve->EssuyerAvecProgression(Quantite)`.
+4. Si la progression a changé **et** que la preuve est de famille `Sang` et qu'un outil est en main → `Outil->Souiller()`. Un appui « dans le vide » (preuve déjà neutralisée) ne salit donc pas l'outil.
+
+`APreuveNettoyable::Essuyer()` garde sa signature (elle est `BlueprintCallable`) et appelle `EssuyerAvecProgression(ProgressionParEssuyage)`. Une `UFUNCTION` ne peut pas être **surchargée** (deux fonctions de même nom avec des paramètres différents) : la réflexion identifie les fonctions par leur seul nom, d'où le nom distinct.
+
+#### 2.5 Le ramassage dans le système d'interaction — choix et justification
+Le système existant (T001) : **une** visée (`UInteractionComponent`, sweep par image → `CurrentFocus`), un **profil** par objet (`UInteractionProfileComponent`, liste d'`EInteractionType`), et un **prompt** qui affiche une ligne par interaction autorisée par le profil (`UWidgetInteraction`, table `TextesInteractions`).
+
+**Choix : une nouvelle valeur `Ramasser` dans `EInteractionType`**, que le constructeur d'`AOutil` met dans son profil.
+- La touche F appelle `UInventaireComponent::RamasserOutilVise()`, qui lit **la même visée** (`GetCurrentFocus`) et **la même règle** (`CanFocusPerform(Ramasser)`), puis `Cast<AOutil>`. Pas de deuxième rayon, pas de deuxième système de prompt.
+- Le prompt affiche la ligne « F : Ramasser » sans code nouveau (boucle générique) ; le seul ajout est le **nom de l'outil** entre parenthèses, et « ceinture pleine » quand il n'y a plus de place.
+- Rejeté : un « profil spécial outil » détecté par `Cast<AOutil>` dans le prompt (doublon du système de profils) ; réutiliser `Grab` (l'outil ne se porte pas au Physics Handle, il va dans la ceinture ; et le clic droit est déjà pris par D019).
+- La valeur est ajoutée **à la fin** de l'enum : les valeurs existantes gardent leur numéro, rien ne change pour les profils déjà réglés dans les Blueprints.
+
+**Saisir range l'outil (D021, point 8)** : `UInteractionComponent` diffuse déjà `OnHoldChanged(true)` quand un Grab ou un Pull **réussit**. La ceinture s'y abonne au BeginPlay et appelle `RangerOutilEnMain()`. `InteractionComponent.*` n'a donc **pas été modifié** : il n'a pas besoin de connaître la ceinture, et Grab / Pull / Lancer (D019) restent exactement ceux validés. Le refus inverse (pas de ramassage ni de changement d'outil en portant un objet) est dans la ceinture : `MainsOccupees()` lit `IsHoldingObject()`.
+
+#### 2.6 `AOutil` : trois états, une seule racine
+```
+AuSol  : physique oui, collision oui, visible   — Poser(position, rotation)
+Range  : physique non, collision non, caché     — Ranger(camera)         attaché à la caméra
+EnMain : physique non, collision non, visible   — PrendreEnMain(camera)  attaché à la caméra, au DecalageEnMain
+```
+- Le **mesh est la racine** (comme `APreuveNettoyable`) : c'est lui qui simule au sol, et c'est lui qu'on attache. Constructeur : préréglage `PhysicsActor` (bloque aussi le canal Visibility, donc la visée le trouve) et `SetSimulatePhysics(true)`.
+- `AttacherA(Support)` : **d'abord** `SetSimulatePhysics(false)` (un corps simulé n'obéit pas à son parent), puis `SetActorEnableCollision(false)` (l'outil en main ne pousse pas le joueur et ne bloque pas la visée), puis `AttachToComponent(caméra, SnapToTargetNotIncludingScale)` et enfin la position **relative** `DecalageEnMain` / `RotationEnMain`. Voir [Attacher un acteur](#notion-attacher-acteur).
+- Rangé, l'outil reste attaché à la caméra mais caché : il voyage avec le joueur, et sa preuve de souillure aussi.
+- `Poser` : `DetachFromActor(KeepWorldTransform)`, téléportation au point de dépôt (`ETeleportType::TeleportPhysics` : pas de vitesse déduite du saut de position), visible, **collision puis physique** (un corps simulé a besoin de sa collision), vitesses remises à zéro ([SetPhysicsLinearVelocity](#notion-setphysicslinearvelocity)).
+- `DecalageEnMain` est sur l'acteur (réglable par Blueprint d'outil) : une serpillière d'un mètre ne se tient pas comme une éponge.
+- Sans `DonneesOutil`, un Warning le dit au BeginPlay ; l'outil se ramasse quand même et se comporte comme les mains (efficacité de la preuve, pas de souillure).
+
+#### 2.7 L'outil souillé : un composant ajouté à l'outil lui-même
+Au premier essuyage de sang, `AOutil::Souiller()` **ajoute un `UEvidenceComponent` à l'outil** (méthode de l'étape 4b de `CreerPreuve`, voir [composant à l'exécution](#notion-composant-execution)) :
+1. `NewObject<UEvidenceComponent>(this, TEXT("PreuveSouillure"))` ;
+2. réglages **avant** l'enregistrement : `bCreeParJoueur = true`, `Intensite = IntensiteSouillureParEssuyage`, `DefinirTypePreuve(TypePreuveSouillure)` ;
+3. `AddInstanceComponent` puis `RegisterComponent` → son BeginPlay recopie le type (gravité 3) et l'inscrit au registre → le score est recalculé.
+Ensuite, à chaque essuyage de sang : `DefinirIntensite(Intensite + pas)` (bornée à 1 par le composant), qui prévient le registre.
+
+**Pourquoi pas `CreerPreuve`** (pourtant « toute preuve créée en jeu passe par CreerPreuve », D020) : `CreerPreuve` **fait apparaître un nouvel acteur** (`ClasseAApparaitre`). Ici la preuve **est** l'outil : avec le composant sur l'outil, elle le suit partout (ceinture, sol, et plus tard contenant T009 ou van T015, qui chercheront le `UEvidenceComponent` de l'objet rangé), et `Nettoyeur.ListePreuves joueur` affiche le nom de l'outil. Un acteur marqueur attaché à l'outil aurait demandé un Blueprint de plus, et les contenants ne l'auraient pas trouvé. `EvidenceSubsystem.cpp` n'étant pas dans le périmètre, l'étape 4b est reproduite (6 lignes) ; **proposition à l'orchestrateur** : une petite fonction `UEvidenceSubsystem::AjouterPreuveA(Acteur, Type, bJoueur)` partagée par `CreerPreuve` et `Souiller` (et nuance à D020).
+
+**Pourquoi pas un composant prévu dès le constructeur** : il s'enregistrerait au BeginPlay comme preuve **active d'intensité 1** — le score compterait un outil propre comme une preuve. Le registre n'a pas d'état « pas encore une preuve ».
+
+**Famille proposée pour `DA_TypePreuve_OutilSouille` : Sang** (gravité 3, Directe, classe vide, aucun outil compatible). C'est du sang sur un objet ; la lampe UV (T013) et le rinçage (T012) testeront la famille. Aucun risque de boucle : seul un `APreuveNettoyable` s'essuie, pas un outil.
+
+#### 2.8 `UInventaireComponent` : la ceinture
+- `Emplacements` : `TArray<TObjectPtr<AOutil>>` de taille `NombreEmplacements` (créé au BeginPlay par `Init(nullptr, N)`), `nullptr` = case libre ; `IndexEnMain` (`INDEX_NONE` = −1 = mains vides). `Find(nullptr)` donne le premier emplacement libre ([TArray](#notion-tarray)).
+- `Ramasser(Outil)` refuse (false) : outil invalide ou pas au sol, déjà dans la ceinture, mains occupées, **ceinture pleine** (diffuse `OnMessageInventaire(TexteCeinturePleine)` et écrit une ligne `Display` dans `LogOutils` ; l'outil reste au sol). Sinon : case libre, `Outil->Ranger(caméra)`, diffusion.
+- `SelectionnerEmplacement(Index)` : emplacement vide **ou** déjà en main → mains vides (seule façon de libérer les mains sans saisir un objet : « appuyer deux fois sur 1 range l'éponge ») ; sinon l'outil de la case passe en main. `ChangerOutilEnMain` range l'ancien puis montre le nouveau.
+- `SelectionSuivante/Precedente` : prochain emplacement **occupé** dans le sens voulu, en boucle :
+  ```cpp
+  const int32 Index = ((Depart + Pas * Decalage) % Nombre + Nombre) % Nombre;
+  ```
+  `%` (modulo) donne le reste de la division : `5 % 4 = 1`, donc après la case 3 on revient à la case 0. En C++, `-1 % 4` vaut **−1** (le signe suit le nombre divisé) ; ajouter `Nombre` puis refaire `% Nombre` ramène tout résultat dans 0…`Nombre`−1. Mains vides : on part « avant la première case » (Suivante → premier outil) ou « après la dernière » (Précédente → dernier outil).
+- `LacherOutilEnMain` : point de dépôt `DistanceLacher` (70 cm) devant les **yeux** (`GetActorEyesViewPoint` : pour un pawn, position des yeux et rotation du contrôleur, voir [point de vue](#notion-player-view-point)). Un Line Trace vers ce point ([Line Trace](#notion-line-trace-sweep)) : si un mur est plus près, l'outil est posé 15 cm avant le mur pour ne pas passer au travers.
+- `GererChangementTenue(true)` → `RangerOutilEnMain()` (voir 2.5). Abonnement `AddUniqueDynamic` au BeginPlay, `RemoveDynamic` à l'EndPlay ([abonnement C++](#notion-adddynamic-endplay)).
+- `OublierOutilsDetruits()` vide une case dont l'outil a été détruit ([IsValid](#notion-isvalid)) : aucune action ne plante si un outil disparaît.
+- **Support des outils** : la `UCameraComponent` du personnage (trouvée par `FindComponentByClass`), sinon la racine.
+
+**Vitesse** — appliquée après chaque changement (`NotifierChangement` → `MettreAJourVitesse` puis `OnInventaireChange.Broadcast()`) :
+```
+MaxWalkSpeed = VitesseBase × (1 − ReductionVitesseMax × Min(PoidsTotal / PoidsDeReference, 1))
+ex. base 600, réf. 5 kg, −30 % : éponge 0,3 + serpillière 2 = 2,3 kg → charge 0,46 → 600 × 0,862 = 517,2 cm/s
+    10 kg → charge plafonnée à 1 → 420 cm/s (jamais moins)
+```
+`VitesseBase` est **lue** sur le Character Movement au BeginPlay (valeur réglée dans le Blueprint du personnage) au lieu d'être recopiée : une seule source. Elle est visible (grisée) sur l'instance en jeu ([VisibleInstanceOnly](#notion-visibleinstanceonly-units)). Voir [Character Movement](#notion-character-movement). Limite : si une autre mécanique change `MaxWalkSpeed` plus tard (accroupi, course), il faudra combiner les deux (point ouvert).
+
+#### 2.9 Les entrées liées en C++ — choix et justification
+Les blocs existants (Grab, Lancer, Pull, Essuyer) sont des nœuds *EnhancedInputAction* du graphe de `BP_FirstPersonCharacter`. Pour F, G, 1–4 et la molette, j'ai choisi une **liaison en C++** dans `APersonnageNettoyeur::SetupPlayerInputComponent` ([notion](#notion-entrees-cpp)) :
+- **pas de graphe à monter à la main** (les graphes ne se scriptent pas de façon fiable, CLAUDE.md §6) : `editeur-contenu` n'a qu'à remplir des cases de Class Defaults (faisable par MCP) ;
+- l'erreur « Triggered au lieu de Started » est impossible : `ETriggerEvent::Started` est écrit dans le code ;
+- les 4 touches d'emplacement passent par **une seule** fonction, avec le numéro en « charge utile » ;
+- les liaisons C++ et les nœuds du graphe **coexistent** sur le même composant d'entrée : rien ne change pour les blocs existants.
+Seule action dans le graphe : **supprimer le bloc molette** (*IA_PuissanceLancer → Ajuster Puissance Lancer*). Sinon, en lancer armé, la puissance changerait de deux pas par cran (graphe **et** C++).
+
+**Aiguillage de la molette** (point 7) — une seule fonction, `APersonnageNettoyeur::UtiliserMolette(float)`, `BlueprintCallable` :
+```cpp
+if (InteractionComponent && InteractionComponent->IsModeLancer())
+    InteractionComponent->AjusterPuissanceLancer(ValeurMolette);    // T002b inchangée
+else if (Inventaire)
+    ValeurMolette > 0 ? SelectionPrecedente() : SelectionSuivante(); // cran vers le haut = précédent
+```
+Elle est dans le personnage parce que c'est lui qui possède les deux composants ; `AjusterPuissanceLancer` reste disponible telle quelle. Pendant un port **non armé**, la ceinture refuse elle-même le changement (mains occupées).
+
+#### 2.10 La barre : `UWidgetCeinture`, construite en C++
+- Trois éléments facultatifs du Concepteur (`BindWidgetOptional`, [notion](#notion-bindwidget)) : `BoiteCases` (Horizontal Box), `TextePoids`, `TexteMessage`.
+- `ConstruireCases(N)` crée **dans le C++** une case par emplacement : `Border` (fond coloré) › `SizeBox` (64 × 64) › `Overlay` (empile) › `Image` (icône) + `Text` (nom) + `Text` (numéro). Voir [widgets en C++](#notion-widget-cpp). Avantage : l'éditeur n'a que 3 éléments à poser au lieu d'une douzaine, et changer `NombreEmplacements` change la barre sans retoucher le Concepteur.
+- `Rafraichir()` (à chaque `OnInventaireChange`) : fond `CouleurCaseActive` pour l'outil en main ; icône si le DA en a une, sinon le nom (la piste art n'a pas encore d'icônes) ; poids avec une décimale (`FText::FormatNamed` + `FNumberFormattingOptions`, [notion](#notion-ftext-format)).
+- Message « ceinture pleine » : affiché puis effacé par une **minuterie** de 2,5 s ([minuterie](#notion-timer)). Un nouveau message relance la même minuterie.
+- **Création par le personnage** : `ClasseWidgetCeinture` (Class Defaults) ; `CreerWidgetCeinture()` est appelée au `BeginPlay` et à `NotifyControllerChanged` (la première des deux où un `PlayerController` **local** contrôle le personnage la crée ; les suivantes ne font rien) ; `DefinirInventaire` est appelé **avant** `AddToViewport` ; `EndPlay` retire la barre. Voir [CreateWidget en C++](#notion-createwidget-cpp). Pas de nœuds *Create Widget* à ajouter au graphe.
+
+#### 2.11 Le prompt (`UWidgetInteraction`)
+Dans la boucle sur `TextesInteractions` :
+- **Wipe** (preuve essuyable visée) : mauvais outil ou mains vides alors qu'un outil est requis → `FText::FormatNamed(TexteOutilRequis, "Outils", DecrireOutilsRequis(...))` = « Il faut : Éponge ou Serpillière » ; outil compatible en main → « E : Nettoyer (Éponge) » (`FText::Format("{0} ({1})")`) ; mains nues acceptées → « E : Nettoyer » comme avant. La barre de progression reste visible dans les trois cas.
+- **Ramasser** (outil visé) : ceinture pleine → `Inventaire->TexteCeinturePleine` (même texte que le message : une seule source) ; sinon « F : Ramasser (Éponge) ».
+- Abonnement à `OnInventaireChange` : changer d'outil en visant une tache met la ligne à jour sans bouger la souris.
+- La nouvelle entrée `Ramasser` du constructeur **n'arrive pas** dans `WBP_Interaction` : sa table a été modifiée dans le Blueprint (D019), donc le Blueprint garde **toute** sa table ([valeur surchargée](editeur-contenu.md#notion-valeur-surchargee)). `editeur-contenu` l'ajoute à la main (fiche, étape F).
+
+#### 2.12 Commandes console (hors Shipping)
+Dans `InventaireComponent.cpp`, sur le modèle de T003/T005 ([commande console](#notion-commande-console), [namespace anonyme](#notion-namespace-anonyme) ; noms vérifiés uniques dans `Source/`) :
+- `Nettoyeur.Inventaire` → `UInventaireComponent::LoguerEtat()` : `Inventaire : 2/4 emplacement(s) | En main = [1] BP_Outil_Eponge | Poids = 2.30 kg (reference 5.00 kg) | Vitesse = 517.2 cm/s (base 600.0, reduction 13.8 %)`, puis une ligne par case avec nom, poids et `Souillure=0.50` / `non`.
+- `Nettoyeur.TestDonnerOutil <chemin du BP>` : transforme le chemin du Blueprint en chemin de sa **classe générée** (`.../BP_Outil_Eponge.BP_Outil_Eponge_C`), `LoadClass<AOutil>` ([notion](#notion-classe-blueprint-c)), `SpawnActor` 1 m devant les yeux ([SpawnActor](#notion-spawnactor-differe)), puis `Ramasser` (qui peut refuser : l'outil reste alors au sol).
+
+<a id="notion-entrees-cpp"></a>
+> **Notion nouvelle — Lier des entrées en C++ (`SetupPlayerInputComponent`, `UEnhancedInputComponent::BindAction`, `ETriggerEvent`, charge utile, `FInputActionValue`)**
+> Quand un `PlayerController` prend le contrôle d'un pawn, le moteur crée son composant d'entrée et appelle `SetupPlayerInputComponent(PlayerInputComponent)` : c'est l'équivalent C++ des nœuds rouges *EnhancedInputAction IA_X* du graphe. Avec Enhanced Input (réglé dans `DefaultInput.ini`), ce composant est un `UEnhancedInputComponent` : on le `Cast` ([Cast](#notion-cast)) puis on écrit `Entrees->BindAction(IA, ETriggerEvent::Started, this, &AMaClasse::MaFonction);`. `ETriggerEvent` correspond aux broches du nœud ([sorties d'un nœud d'Input Action](editeur-contenu.md#notion-evenements-input)) : `Started` (une fois à l'appui), `Triggered` (à chaque image tant que c'est actif — bon pour un axe comme la molette), `Completed`… La fonction liée a la forme `void F()` ou `void F(const FInputActionValue& Valeur)` ; `Valeur.Get<float>()` lit la valeur d'un axe 1D (+1 / −1 pour la molette). **Charge utile** : `BindAction(IA, Started, this, &AMaClasse::Entree, Index)` passe en plus `Index` à `void Entree(int32 Index)` — une seule fonction pour quatre touches. L'Input Action elle-même est une `UPROPERTY(EditAnywhere) TObjectPtr<UInputAction>` remplie dans les Class Defaults du Blueprint. Les liaisons C++ et celles du graphe **coexistent** : une même action liée aux deux endroits se déclenche deux fois. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-attacher-acteur"></a>
+> **Notion nouvelle — Attacher un acteur (`AttachToComponent`, `FAttachmentTransformRules`, `DetachFromActor`, position relative, `SetActorHiddenInGame`, `SetActorEnableCollision`)**
+> Attacher un acteur à un composant (ex. la caméra) le fait **suivre** ce composant : sa racine a alors une position **relative** au parent (`SetRelativeLocationAndRotation`, exprimée dans le repère du parent : X avant, Y droite, Z haut pour une caméra). Les règles disent quoi faire de la position au moment de l'attache : `SnapToTargetNotIncludingScale` = se coller sur le parent (position et rotation du parent, échelle gardée), `KeepWorldTransform` = rester où l'on est. `DetachFromActor(FDetachmentTransformRules::KeepWorldTransform)` défait l'attache sans faire bouger l'objet. Piège : un composant qui **simule la physique** n'obéit plus à son parent ; il faut `SetSimulatePhysics(false)` avant d'attacher. `SetActorHiddenInGame(true)` cache tous les composants de l'acteur en jeu, `SetActorEnableCollision(false)` coupe toutes ses collisions (traces comprises) ; les réglages de collision de chaque composant sont gardés et reviennent avec `SetActorEnableCollision(true)`. Équivalent Blueprint : nœuds *Attach Actor To Component*, *Detach From Actor*, *Set Actor Hidden In Game*, *Set Actor Enable Collision*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-character-movement"></a>
+> **Notion nouvelle — Character Movement (`UCharacterMovementComponent`, `MaxWalkSpeed`)**
+> Un `ACharacter` est déplacé par son composant **Character Movement** (créé par la classe `ACharacter`, visible dans le panneau Composants du Blueprint). Il porte les réglages de marche : `MaxWalkSpeed` est la vitesse maximale au sol, en cm/s (*Max Walk Speed* dans les Détails, catégorie *Character Movement: Walking*). On l'obtient en C++ par `Personnage->GetCharacterMovement()` et on peut changer `MaxWalkSpeed` en jeu : l'effet est immédiat. Équivalent Blueprint : *Get Character Movement* → *Set Max Walk Speed*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-timer"></a>
+> **Notion nouvelle — Minuterie (`FTimerManager::SetTimer`, `FTimerHandle`, `ClearTimer`)**
+> Pour faire quelque chose « dans 2,5 secondes » sans `Tick`, on le demande au **gestionnaire de minuteries** du monde : `GetWorld()->GetTimerManager().SetTimer(Poignee, this, &UMaClasse::MaFonction, 2.5f, false);`. `false` = une seule fois (`true` = répéter). La **poignée** (`FTimerHandle`, gardée en membre) désigne la minuterie : rappeler `SetTimer` avec la même poignée la **redémarre** au lieu d'en créer une seconde, et `ClearTimer(Poignee)` l'annule (à faire quand l'objet disparaît, ex. `NativeDestruct`). La fonction appelée n'a pas besoin d'être une `UFUNCTION`. Équivalent Blueprint : *Set Timer by Function Name* / *Set Timer by Event*, *Clear and Invalidate Timer by Handle*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-widget-cpp"></a>
+> **Notion nouvelle — Construire des widgets en C++ (`WidgetTree->ConstructWidget`, slots, `FMargin`, `FSlateFontInfo`)**
+> Le Concepteur d'un Widget Blueprint n'est qu'un arbre de widgets (`WidgetTree`). Le C++ peut y ajouter des éléments en jeu : `WidgetTree->ConstructWidget<UBorder>()` crée un *Border* comme si on le glissait depuis la Palette. On le range ensuite dans un panneau : `Boite->AddChildToHorizontalBox(Widget)` (ou `Overlay->AddChildToOverlay`, `Border->SetContent`) rend un **slot**, l'objet qui porte les réglages de *placement* dans le parent (marges `SetPadding(FMargin(...))`, alignements `HAlign_Center`, `VAlign_Top`…) — ce sont les réglages de la section *Slot* des Détails. `ClearChildren()` vide un panneau. La police d'un texte est une structure `FSlateFontInfo` : on la copie (`GetFont()`), on change `Size`, on la remet (`SetFont`). Ces types viennent des modules Slate / SlateCore, d'où leur ajout au `.Build.cs`. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-createwidget-cpp"></a>
+> **Notion nouvelle — Créer et afficher un widget en C++ (`CreateWidget`, `AddToViewport`, `RemoveFromParent`, `IsLocalController`, `NotifyControllerChanged`)**
+> `CreateWidget<UMaClasse>(PlayerController, Classe)` = nœud *Create Widget* (avec *Owning Player*) ; la classe vient d'une propriété `TSubclassOf<UWidgetCeinture>` ([TSubclassOf](#notion-tsubclassof)) remplie avec le Widget Blueprint. `AddToViewport()` = *Add to Viewport* (c'est là que `NativeConstruct` s'exécute) ; `RemoveFromParent()` retire le widget de l'écran. Seul un contrôleur **local** a un écran (`IsLocalController()`). Le pawn ne sait pas toujours au `BeginPlay` s'il est déjà contrôlé : `NotifyControllerChanged()` est une fonction virtuelle d'`APawn` appelée **à chaque changement de contrôleur** (prise de contrôle, abandon) ; on y crée le widget si ce n'est pas déjà fait. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-ftext-format"></a>
+> **Notion nouvelle — `FText::Format`, `FText::FormatNamed`, `FNumberFormattingOptions`**
+> Pour fabriquer un texte traduisible avec des valeurs : `FText::Format(LOCTEXT("Cle", "{0} ({1})"), TexteA, TexteB)` remplace `{0}`, `{1}` dans l'ordre ; `FText::FormatNamed(Format, TEXT("Outils"), Liste)` remplace `{Outils}` par son nom — plus lisible dans un texte réglable par le développeur (« Il faut : {Outils} »). `FText::AsNumber(2.3f, &Options)` écrit un nombre **selon la langue** (« 2,3 » en français) ; `FNumberFormattingOptions` fixe le nombre de décimales (`MinimumFractionalDigits` / `MaximumFractionalDigits`). Équivalent Blueprint : nœud *Format Text*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-classe-blueprint-c"></a>
+> **Notion nouvelle — Classe générée d'un Blueprint (`_C`) et `LoadClass`**
+> Un fichier Blueprint (`BP_Outil_Eponge`) contient l'asset `UBlueprint` (le graphe, pour l'éditeur) **et** la classe qu'il produit, nommée avec le suffixe `_C` : `/Game/Nettoyeur/Outils/BP_Outil_Eponge.BP_Outil_Eponge_C`. C'est cette classe qu'on fait apparaître. `LoadClass<AOutil>(nullptr, Chemin, {}, LOAD_NoWarn)` la charge et rend `nullptr` si elle n'existe pas **ou** n'hérite pas d'`AOutil` (sécurité gratuite). Voir aussi [chemin d'un asset](#notion-loadobject). (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-chemins-include"></a>
+> **Notion nouvelle — Chemins d'`#include` dans un sous-dossier du module**
+> `#include "X.h"` cherche d'abord **à côté du fichier qui l'écrit**, puis dans les dossiers donnés au compilateur (`/I`). Pour le module `Nettoyeur`, UBT donne `Source/` (vérifié dans les fichiers `.rsp` d'`Intermediate`), **pas** `Source/Nettoyeur/`. Conséquences : un fichier à la racine du module écrit `"Evidence/EvidenceComponent.h"` (relatif à lui) ; un fichier de `Outils/` écrit `"InventaireComponent.h"` pour un voisin, mais `"Nettoyeur/Evidence/EvidenceComponent.h"` pour un autre dossier (trouvé via `Source/`). Écrire `"Evidence/..."` depuis `Outils/` ne compilerait pas. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-dependance-liaison"></a>
+> **Notion nouvelle — Dépendance de module : inclure ≠ lier**
+> Utiliser un type d'un autre module demande deux choses : trouver son `.h` (chemins d'include) et, si l'on appelle une de ses fonctions compilées, **lier** sa bibliothèque (`.lib`). UBT ne lie **que** les modules listés dans *notre* `.Build.cs` (vérifié : `UnrealEditor-Nettoyeur.dll.rsp` ne contient ni Slate ni SlateCore, alors qu'UMG en dépend). Un en-tête peut donc se compiler puis échouer à l'édition de liens (erreur `LNK2019 unresolved external symbol`). Règle : tout module dont on utilise directement des types va dans `PublicDependencyModuleNames` (si nos `.h` publics l'exposent) ou `PrivateDependencyModuleNames` (seulement nos `.cpp`). Voir [Module et .Build.cs](#notion-modules-build-cs). (Ajoutée à `doc/notions.md`.)
+
+### 3. Configuration
+- `Source/Nettoyeur/Nettoyeur.Build.cs` : `PrivateDependencyModuleNames` `{ }` → `{ "Slate", "SlateCore" }` (le commentaire « Uncomment if you are using Slate UI » du modèle est retiré). Raison : `UWidgetCeinture` manipule `FSlateFontInfo`, `ETextJustify`, `EHorizontalAlignment`, `FSlateColor` (modules SlateCore / Slate) ; sans eux l'édition de liens peut échouer (notion ci-dessus). Privé : aucun `.h` du module n'expose ces types.
+- Aucun `.ini` modifié. `DefaultInput.ini` contient déjà `DefaultInputComponentClass=/Script/EnhancedInput.EnhancedInputComponent` (nécessaire au `Cast` de `SetupPlayerInputComponent`).
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi (éditeur ouvert, assets hors de mon périmètre). La procédure pas à pas pour `editeur-contenu` est dans la fiche `doc/taches/T006-outils-inventaire.md`, section « Procédure éditeur » (A : DA outils ; B : BP outils ; C : `DA_TypePreuve_OutilSouille` et compatibilités ; D : IA et `IMC_Default`, dont les touches AZERTY `&é"'` ; E : Class Defaults de `BP_FirstPersonCharacter` et **suppression du bloc molette** ; F : ligne Ramasser de `WBP_Interaction` ; G : `WBP_Ceinture` ; H : outils posés dans `Lvl_FirstPerson`).
+
+### 5. Compilation et tests
+- **Compilation : non faite** — l'éditeur est ouvert (Live Coding bloque Build.bat) et la tâche ajoute des classes, des `UPROPERTY` / `UFUNCTION`, une valeur d'enum et modifie `Build.cs` : il faut **fermer l'éditeur** et lancer Build.bat (`CLAUDE.md` §7). Relecture faite : chemins d'include (vérifiés dans les `.rsp`), signatures UE 5.7 vérifiées dans les en-têtes du moteur (`BindAction` avec charge utile, `LoadClass(FStringView)`, `NotifyControllerChanged`, `SetMassOverrideInKg`, `UTextBlock::GetFont`, `WidgetTree->ConstructWidget`, `FSlateFontInfo::Size` en `float`), `.generated.h` en dernier include de chaque `.h`, aucune surcharge de `UFUNCTION`.
+- **Risques de compilation relevés** : (1) `BindAction(..., &APersonnageNettoyeur::EntreeEmplacement, Index)` — forme à charge utile, type `int32` déduit ; (2) `TArray<TObjectPtr<UToolDataAsset>>` avec une classe seulement annoncée dans `EvidenceTypeDataAsset.h` (inclus par plusieurs `.cpp`) ; (3) `Units = "kg"` (méta d'affichage, sans effet sur la compilation).
+- **Tests : non faits** (code non compilé, assets à créer). Procédure Q1–Q12 avec valeurs attendues dans la fiche.
+
+### 6. Git
+- Aucun commit (consigne de l'orchestrateur : il compile puis commite). Message proposé : `T006: ajouter les outils, la ceinture et le nettoyage filtré par l'outil (code, avant compilation)`.
+
+### 7. Résultat et points ouverts
+- Code complet des points 1 à 11, **non compilé, non testé** au moment de l'écriture. *(Mise à jour orchestrateur : compilé `c1cb991`, Build.bat Succeeded 0/0 ; QA T006 dans `doc/agents/qa.md`.)*
+- **Hors liste** : `InteractionTypes.h` (valeur `Ramasser`) et, pour `editeur-contenu`, `WBP_Interaction` (ligne Ramasser).
+- **Propositions pour `decisions.md`** : (a) famille Sang pour `DA_TypePreuve_OutilSouille` ; (b) nuance à D020 — une preuve qui **est** un objet existant (outil souillé) s'ajoute comme composant à cet objet, pas par `CreerPreuve` ; factoriser l'étape 4b dans le registre à la prochaine tâche qui touche `EvidenceSubsystem` ; (c) entrées des nouvelles mécaniques liées en C++ dans `APersonnageNettoyeur` (le graphe garde les blocs existants).
+- **À vérifier en jeu** : les touches du haut en AZERTY (`&é"'`) ; si Unreal reçoit autre chose, ajuster les mappings (fiche D.3).
+- `MaxWalkSpeed` est maintenant écrit par la ceinture : une future mécanique de vitesse (accroupi, course) devra passer par une formule commune.
+- L'outil tenu en main est un acteur normal : il peut traverser un mur proche de la caméra (pas de rendu « première personne » dédié) ; sans importance tant que la piste art n'a pas livré les bras.
+- `Essuyer()` (mains nues) reste disponible en Blueprint ; seul `TenterNettoyage` applique la règle des outils.
+
+---
+
 ## T005 — Types de preuve en données (code) — 2026-12-09
 
 > **Mise à jour orchestrateur (2026-12-09)** : compilé par Build.bat éditeur fermé (Succeeded, 0 erreur / 0 avertissement, commit `1885270`) ; Data Assets créés par `editeur-contenu` (`4298d21`) ; validé QA (voir `doc/agents/qa.md`, « QA T005 »). Les mentions « non compilé / non testé » ci-dessous sont périmées.

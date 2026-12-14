@@ -112,18 +112,25 @@ void APreuveNettoyable::Tick(float DeltaSeconds)
 
 void APreuveNettoyable::Essuyer()
 {
+    // Essuyage a mains nues (T004) : la valeur propre de la preuve.
+    EssuyerAvecProgression(ProgressionParEssuyage);
+}
+
+void APreuveNettoyable::EssuyerAvecProgression(float Quantite)
+{
     // Preuve deja neutralisee (des le dernier essuyage, meme pendant l'animation),
     // masquee, invalide ou a intensite 0 : un appui de plus ne fait rien.
+    // (Quantite <= 0 est aussi ignoree par ReduireIntensite.)
     if (!PeutEtreEssuyee())
     {
         return;
     }
 
-    // 1. La DONNEE change tout de suite : intensite - ProgressionParEssuyage,
+    // 1. La DONNEE change tout de suite : intensite - Quantite,
     //    Neutralisee a 0 (regle portee par UEvidenceComponent), registre prevenu.
     // 2. L'APPARENCE suit : ReduireIntensite diffuse OnEvidenceChanged,
     //    recu par GererChangementPreuve, qui lance l'animation.
-    ComposantPreuve->ReduireIntensite(ProgressionParEssuyage);
+    ComposantPreuve->ReduireIntensite(Quantite);
 }
 
 float APreuveNettoyable::GetProgressionNettoyage() const

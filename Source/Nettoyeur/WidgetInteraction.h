@@ -8,6 +8,7 @@
 class AActor;
 class UEvidenceComponent;
 class UInteractionComponent;
+class UInventaireComponent;
 class UProgressBar;
 class UTextBlock;
 
@@ -23,6 +24,9 @@ class UTextBlock;
  * ligne Wipe, visibilité et remplissage de la barre restent à jour même si la visée
  * ne bouge pas. La fonction Blueprint MettreAJourProgression (appelée par le
  * personnage sur OnProgressionNettoyageChanged) écrit ensuite la même valeur.
+ * T006 : la ligne Wipe dépend aussi de l'outil en main (« E : Nettoyer (Éponge) »
+ * ou « Il faut : Éponge ou Serpillière »), la ligne Ramasser montre le nom de
+ * l'outil visé ou « ceinture pleine » ; le prompt suit aussi OnInventaireChange.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget
@@ -38,6 +42,13 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Prompt")
 	TMap<EInteractionType, FText> TextesInteractions;
+
+	/**
+	 * Ligne affichée à la place de « E : Nettoyer » quand l'outil en main ne convient
+	 * pas à la preuve visée (ou mains vides) ; {Outils} = noms des outils compatibles.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Prompt")
+	FText TexteOutilRequis;
 
 protected:
 	/** Texte du prompt (élément « TexteInteraction » du Concepteur, obligatoire). */
@@ -55,6 +66,14 @@ private:
 	/** Composant de visée du pawn propriétaire, trouvé au NativeConstruct. */
 	UPROPERTY(Transient)
 	TObjectPtr<UInteractionComponent> ComposantInteraction;
+
+	/** Ceinture du pawn propriétaire (outil en main), trouvée au NativeConstruct. Facultative. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInventaireComponent> Inventaire;
+
+	/** Abonné à UInventaireComponent::OnInventaireChange : l'outil en main change la ligne Wipe. */
+	UFUNCTION()
+	void GererChangementInventaire();
 
 	/** Abonné à UInteractionComponent::OnFocusChanged. */
 	UFUNCTION()

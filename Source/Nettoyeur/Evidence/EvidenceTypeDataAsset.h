@@ -6,6 +6,7 @@
 #include "EvidenceTypeDataAsset.generated.h"
 
 class AActor;
+class UToolDataAsset;
 
 /**
  * Type de preuve (T005, catalogue des preuves §3) : description d'une famille
@@ -15,7 +16,7 @@ class AActor;
  * Donnee seulement : aucun code ici. Un UEvidenceComponent qui pointe vers ce
  * type en recopie la famille, le nom, la gravite et la visibilite au debut de
  * la partie ; UEvidenceSubsystem::CreerPreuve fait apparaitre ClasseAApparaitre.
- * Les outils compatibles arriveront en T006 (avec la classe outil).
+ * T006 : OutilsCompatibles dit quels outils permettent de nettoyer ce type.
  */
 UCLASS(BlueprintType)
 class NETTOYEUR_API UEvidenceTypeDataAsset : public UPrimaryDataAsset
@@ -53,4 +54,13 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Type de preuve|Creation en jeu")
 	TSubclassOf<AActor> ClasseAApparaitre;
+
+	/**
+	 * Outils qui permettent de nettoyer ce type de preuve (T006), ex. Sang :
+	 * Eponge, Serpillere. LISTE VIDE = aucun outil requis : on nettoie a mains
+	 * nues (comme une preuve sans type). Regle lue par
+	 * UComposantNettoyage::EstOutilCompatible.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Type de preuve|Outils")
+	TArray<TObjectPtr<UToolDataAsset>> OutilsCompatibles;
 };

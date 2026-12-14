@@ -4,6 +4,517 @@
 
 ---
 
+## QA T006 — Outils en main et ceinture — 2026-12-09
+
+### 3e re-vérification (HEAD `b4981b6` + Live Coding) — 2026-12-09
+**Verdict :** ✅ **Validé QA** — P3 et D5 corrigés, P2-bis et non-régression conformes. En attente de la validation du développeur.
+
+#### Conditions
+- Branche `tache/T006-outils-inventaire`, HEAD `b4981b6`. Aucun commit, aucun changement de branche, aucune correction, aucun asset enregistré.
+- Éditeur ouvert, MCP Unreal. Une session de PIE (`editor_request_begin_play()` / `editor_request_end_play()`), environ 3 images/s.
+- **Pendant le PIE**, uniquement :
+  - les commandes console `Nettoyeur.ListePreuves joueur` et `Nettoyeur.Score` ;
+  - `set_control_rotation` et la téléportation du pawn (`set_actor_location`, avec balayage) ;
+  - des fonctions de jeu (`Ramasser`, `SelectionnerEmplacement`, `LacherOutilEnMain`, `LoguerEtat`, `Grab`, `ReleaseGrab`, `Pull`, `RelacherPull`) et des getters (réponses de collision, `BodyInstance`, vitesses, focus) ;
+  - l'injection d'entrées, une par appel : `IA_LacherOutil` (G), `IA_RamasserOutil` (F), `IA_Move`, `IA_Lancer`, `IA_PuissanceLancer` (±1), `IA_Essuyer` (E).
+- Aucun delegate Python, aucun `set_editor_property`.
+- **État final** : `get_dirty_content_packages` = [] et `get_dirty_map_packages` = [] ; `git status` propre.
+
+#### Compilation
+- Pas de recompilation de ma part. **Live Coding vérifié dans `Saved/Logs/Nettoyeur.log`** :
+  - `Outil.cpp` modifié à 17:06:37 (heure locale), commit `b4981b6` à 17:06:54 ;
+  - `Starting Live Coding compile` à 17:09:10, `UnrealEditor-Nettoyeur.patch_1`, `Reload/Re-instancing Complete: 1 package changed … 69 functions remapped`, **`Live coding succeeded`** à 17:09:23. Le patch est postérieur à la modification ✅.
+- Preuve que le patch tourne : les réglages lus en jeu sont les nouveaux (ci-dessous). Live Coding suffit : aucun `.h` modifié.
+
+#### Réglages physiques des outils (lus en jeu)
+| Moment | Outil | Réponse canal Pawn | *Can Character Step Up On* | Amort. linéaire | Amort. angulaire | Visibility | PhysicsBody | CCD | Masse |
+|---|---|---|---|---|---|---|---|---|---|
+| Au départ (posés dans le niveau) | Chiffon, Éponge, Serpillière | **Ignore** | **No** | **0,5** | **2,0** | Block | — | — | — |
+| Après un lâcher (`Poser`) | Chiffon | Ignore | No | 0,5 | 2,0 | Block | Block | vrai | 0,2 kg |
+| | Éponge | Ignore | No | 0,5 | 2,0 | Block | Block | vrai | 0,3 kg |
+| | Serpillière | Ignore | No | 0,5 | 2,0 | Block | Block | vrai | 2,0 kg |
+
+Collision `QueryAndPhysics` dans tous les cas ✅.
+
+#### P3 — outil sous la capsule du joueur : ✅ corrigé
+- **Repro A (pile)**, joueur en (0 ; 0), regard horizontal : G éponge, G chiffon, G serpillière (G injecté) → pile en x 70 (bas 210, 215, 218).
+  1. **Pile laissée seule** : elle s'écroule. La serpillière roule vers le joueur (w jusqu'à 281 °/s, v ≤ 38 cm/s), passe **sous** la capsule (x 29,5 → 19,8 → 11,6 cm de l'axe du joueur) et **s'arrête** en ~45 s de jeu (position figée à x 11,6). Le chiffon s'arrête à x 52. **Joueur : (0 ; 0 ; 308,3), vitesse 0, pendant toute la durée.** Vitesse max d'un outil : **38 cm/s**.
+  2. **Pile reconstruite puis traversée** en marchant (`IA_Move` plein régime, 600 cm/s) : le joueur passe à travers sans aucune perturbation (z constant 308,3), la pile n'est pas touchée par le joueur. Elle s'écroule ensuite d'elle-même : pointe serpillière **35 cm/s** (w 895 °/s, elle roule), chiffon **47 cm/s** ; tout est immobile **~15 s** plus tard (v ≤ 0,4 cm/s).
+- **Repro B (joueur arrêté sur un outil)** :
+  - téléporté **exactement sur** la serpillière (27 ; 1) : serpillière v ≤ 1,7 cm/s, position inchangée (26,9 ; 1,2) ; joueur immobile ✅ ;
+  - téléporté sur l'éponge (70 ; 0) : éponge v 0 ✅ ;
+  - **marche lente** (`IA_Move` 0,2 → 120 cm/s) depuis x −40 : le joueur s'arrête sur la serpillière (x 25,3), puis continue et s'arrête au-dessus de l'éponge (x 65,3). Serpillière v ≤ 2,2 cm/s, chiffon et éponge immobiles, **joueur jamais soulevé** (z 308,3 constant, pas de montée sur l'outil).
+- **Ramassables après coup (F injecté)** : le chiffon (visé à 52 cm), puis la serpillière restée sous les pieds du joueur — il faut reculer de 55 cm pour la voir (au pitch −70, limite de la caméra, on ne voit pas sous soi : normal). Focus `BP_Outil_Serpillere` puis F → rangée dans la ceinture ✅. Tous les outils restent visibles (`IsVisible`), simulés, dans la maison.
+- Aucune vitesse d'outil > 300 cm/s sur toute la session (max relevé 47 cm/s), aucun déplacement non commandé du joueur.
+- **Observation O1 (non bloquante)** : après l'arrêt, le chiffon (0,2 kg, très plat) garde une micro-dérive (x +0,4 cm et yaw −0,6° en 45 s) et le moteur rapporte une vitesse figée (4,1 cm/s ; 120 °/s) qui ne correspond pas à son mouvement réel. Invisible à l'œil ; à surveiller si un jour on mesure « objet immobile » par sa vitesse.
+- **Observation O2 (non bloquante)** : la pile écroulée met ~15 s à s'immobiliser (la serpillière, cylindre, roule) : bien mieux qu'avant (sans fin), mais pas instantané. L'empilement au lâcher (remarque C5) reste possible ; il ne pose plus de problème depuis que le joueur ignore les outils.
+
+#### P2-bis — lâcher (rejoué rapidement) : ✅
+| Outil | Regard | Résultat |
+|---|---|---|
+| Éponge | pitch −89 (limité à −70 par la caméra), cap 0 | (70 ; 0), bas 210,0, à plat, v 0,1 |
+| Serpillière | pitch 0, cap 90 | (0 ; 69,9), **en travers**, bas 209,9, v 5 |
+| Chiffon | pitch +60, cap 180 | (−70 ; 0), bas 210,0, à plat, v 0,4 |
+
+- Joueur jamais déplacé (0 ; 0 ; 308,3).
+- **Mur** : collé (joueur x 1615, écart ~1 cm) → **refus**, l'éponge reste en main, log `Lacher refuse : pas de place pour poser BP_Outil_Eponge ici (il reste en main).` ; à 30 cm (x 1586) → posée en x 1634,2, bas 0,0 (identique à la 2e re-vérification). Le test de place utilise le **profil** *PhysicsActor*, pas les réponses de l'outil : il détecte toujours le joueur ✅.
+
+#### Non-régression
+- **Grab + lancer** : caisse `BP_ObjetGrab_Test1` (200 ; −150) visée, `Grab` → outil en main rangé (1 → **−1**). `IA_Lancer` → `IsModeLancer` vrai. `IA_PuissanceLancer` +1 → **0,7**, −1 → **0,6** (un pas par cran). `ReleaseGrab` → caisse lancée à (732 ; 95 ; −704) cm/s, mode lancer terminé ✅ (même ordre de grandeur qu'avant).
+- **Molette hors lancer** : +1 → emplacement 2, −1 → 0 ; `PuissanceLancer` reste 0,6 ✅.
+- **Pull** sur `BP_ObjetPull_Test` avec l'éponge en main : `PhysicsHandle` tient le `StaticMesh` du cube, outil rangé (−1) ; `RelacherPull` → plus rien de tenu ✅.
+- **Ceinture** : `LoguerEtat` → 3/4, 2,50 kg, 510 cm/s (base 600, −15 %) ✅.
+- **Nettoyage filtré** sur `BP_TacheSang_1` (focus confirmé) : mains vides, E injecté 2 fois → intensité reste **1,0** ; éponge, E → **0,75** ✅.
+- **Souillure + teinte** : log `Outil souille : BP_Outil_Eponge devient une preuve (type DA_TypePreuve_OutilSouille, origine Joueur, intensite 0.25)` ; `ListePreuves joueur` = 1 ; score **80,4 %** (4 preuves) ; MID `Color` = (0,7625 ; 0,675 ; 0,675) ✅, identiques aux QA précédentes.
+- **Log** (session PIE, hors `LogPython`) : **aucun Warning ni Error**.
+- Note de méthode : la 1re injection de G sur la serpillière n'a pas été prise (même artefact d'injection à 3 images/s qu'avant) ; la réinjection a marché.
+
+#### Relecture code (`c45aa7a..HEAD -- Source`)
+- `ReglerPhysiqueAuSol` (espace de noms anonyme dans `Outil.cpp`) : courte, commentée (quoi et pourquoi), pointeur vérifié, pas de Tick ni de debug, pas de doublon (Grep : aucune fonction équivalente). ✅
+- Appelée au `BeginPlay` (outils posés dans le niveau) **et** dans `Poser`, avant `SetSimulatePhysics` : les valeurs sont bien appliquées dans les deux cas (lues en jeu). ✅
+- Effet de bord assumé et documenté : le joueur ne pousse plus les outils. À garder en tête pour plus tard : **tout** Pawn ignorera les outils (futurs PNJ/inspecteur). Non bloquant aujourd'hui.
+- Remarque mineure **C7** : les valeurs 0,5 / 2,0 sont en dur dans le `.cpp` ; si on veut les régler par outil plus tard, elles iraient dans `UToolDataAsset` (`EditAnywhere`). Pas nécessaire tant qu'un seul jeu de valeurs suffit (GDD §10.2).
+
+#### Relecture documentation
+- **D5** ✅ : `doc/notions.md` contient « Test de chevauchement (`OverlapBlockingTestByProfile`, *Box Overlap*) » avec le lien `agents/gameplay-cpp.md#notion-overlap-test`, et l'ancre `<a id="notion-overlap-test"></a>` est bien dans le journal.
+- Entrée P3 du journal `gameplay-cpp` : explique quoi, comment, pourquoi ; donne pour chaque ligne l'équivalent manuel (*Collision Presets* Custom → Pawn = Ignore, *Can Character Step Up On*, *Linear/Angular Damping*) et un piège pédagogique. ✅
+- Remarque mineure **D6** : la 2e notion ajoutée (« Réponse de collision par canal … amortissement ») recoupe deux notions déjà indexées (lignes 25 *Canaux de collision* et 98 *Collision personnalisée*) et son lien n'a pas d'ancre. Il suffirait de la réduire à « amortissement linéaire et angulaire » avec une ancre `notion-amortissement`. Non bloquant.
+
+#### Procédure de validation pour le développeur
+1. Lance le jeu. Ramasse les 3 outils (F), puis, sans bouger, pose-les **au même endroit** : 1 puis G, 2 puis G, 3 puis G. Attends 20 secondes : la pile tombe, peut rouler un peu, puis **tout s'arrête**. Tu ne dois **jamais** être poussé ni secoué.
+2. Marche **à travers** les outils au sol, puis arrête-toi **dessus** : tu les traverses (c'est voulu : le joueur ignore les petits outils), rien ne s'envole, tu ne montes pas dessus.
+3. Recule d'un pas, vise chaque outil : le prompt apparaît et F le reprend.
+4. **Lâcher** : regarde tes pieds, droit devant, puis le plafond, et appuie sur G : l'outil se pose devant toi à ~70 cm (la serpillière en travers). Colle-toi à un mur et appuie sur G : l'outil **reste en main** et le message « Pas de place pour poser l'outil ici » s'affiche (pas vu par la QA).
+5. **Caisse** : clic droit maintenu sur une caisse, clic gauche pour armer, un cran de molette → l'arc bouge d'un pas ; relâche → la caisse est lancée. Pull sur le gros cube : inchangé.
+6. Si tout est bon : valide la tâche (merge par l'orchestrateur après ton accord).
+
+---
+
+### 2e re-vérification (HEAD `c45aa7a` + Live Coding) — 2026-12-09
+**Verdict :** ❌ **Renvoyé à `gameplay-cpp`** pour **P3** (nouveau défaut) et **D5** (doc). R1 et P2-bis sont corrigés.
+
+#### Conditions
+- Branche `tache/T006-outils-inventaire`, HEAD `c45aa7a`. Je n'ai fait aucun commit, aucun changement de branche, aucune correction, et je n'ai enregistré aucun asset.
+- Éditeur ouvert, MCP Unreal. Une session de PIE, lancée et arrêtée avec `editor_request_begin_play()` / `editor_request_end_play()`. Le jeu tournait à environ 3 images/s (fenêtre en arrière-plan).
+- **Pendant le PIE**, je n'ai utilisé que :
+  - les commandes `Nettoyeur.ListePreuves joueur` et `Nettoyeur.Score` ;
+  - `set_control_rotation` et la téléportation du pawn (`set_actor_location`, une fois avec balayage, *sweep*, pour s'arrêter au contact d'un outil) ;
+  - des fonctions de jeu (`Ramasser`, `SelectionnerEmplacement`, `LacherOutilEnMain`, `LoguerEtat`, `Grab`, `ReleaseGrab`, `Pull`, `RelacherPull`) et des getters ;
+  - l'injection d'entrées, une par appel : `IA_Emplacement3`, `IA_LacherOutil` (G), `IA_Move`, `IA_Lancer`, `IA_PuissanceLancer` (±1), `IA_Essuyer` (E).
+- Aucun delegate Python, aucun `set_editor_property`. Hors PIE : export T3D de `BP_FirstPersonCharacter` (lecture seule) et lecture binaire du `.uasset`.
+- **État final** : `get_dirty_content_packages` = [] et `get_dirty_map_packages` = [] ; `git status` : seul `BP_FirstPersonCharacter.uasset` est modifié (par le développeur, R1).
+
+#### Compilation
+- Pas de recompilation de ma part. **Live Coding vérifié dans `Saved/Logs/Nettoyeur.log`** :
+  - `InventaireComponent.cpp` modifié à 16:52:33 (heure locale), commit `c45aa7a` à 16:52:59 ;
+  - `Starting Live Coding compile` à 16:55:09, `Reload/Re-instancing Complete: 1 package changed, 14 classes unchanged … 69 functions remapped`, puis **`Live coding succeeded`** à 16:55:20 (`UnrealEditor-Nettoyeur.patch_0`).
+- Preuve que le patch tourne : le message `Lacher refuse : pas de place pour poser … ici (il reste en main).` (nouveau code) apparaît dans le log, et les distances de pose suivent la nouvelle formule.
+- Rappel : Live Coding convient ici, car seul un corps de fonction a changé (aucun `.h`).
+
+#### R1 — nœuds orphelins : ✅ corrigé (dans l'asset enregistré)
+- Le log montre l'ouverture de `BP_FirstPersonCharacter` à 16:54:32 et son **enregistrement à 16:54:44** (`Saving Package`).
+- **Fichier enregistré** (`Content/…/BP_FirstPersonCharacter.uasset`, 16:54:44) : **0** occurrence de `AjusterPuissanceLancer`. La version commitée (`HEAD`, extraite de LFS) en contient **1**. Le nœud est donc bien supprimé de ce qui sera commité.
+- Les 8 nœuds *EnhancedInputAction* restants : Essuyer, Grab, Jump, Lancer, Look, MouseLook, Move, Pull. Aucun `IA_PuissanceLancer`.
+- ⚠ Piège de méthode (pour les prochaines QA) : l'export T3D **en mémoire** liste encore `K2Node_CallFunction_10` et `K2Node_VariableGet_8`. Un nœud supprimé dans l'éditeur reste en mémoire tant que l'historique d'annulation (Ctrl+Z) le garde ; il n'est plus dans le graphe et n'est pas enregistré. C'est le fichier sur disque qui fait foi.
+
+#### P2-bis — lâcher : ✅ corrigé
+Sol de la maison : dessus à z = **210**. Capsule du joueur : rayon 34. Mesure : position, bas de la boîte, rotation et vitesse de l'outil, relues à l'appel suivant (≥ 1 image après le lâcher), et position du joueur.
+
+| Outil (joueur en) | Pitch −89 | −70 | −45 | 0 | +60 |
+|---|---|---|---|---|---|
+| Éponge (0 ; 0) | 70 cm, bas 210,0, v 0 | idem | idem | idem (v 0,1) | idem (v 0,1) |
+| Serpillière (−150 ; −150) | 70 cm, **en travers** (P90 Y90), bas 209,4–209,6, v ≤ 3 | idem | idem | idem (v 33 à la 1re image = chute de 2 cm, puis ≤ 5) | idem |
+| Chiffon (−100 ; 150), cap 90° | 70 cm, bas 210,0, v 0,3–0,4 | idem | idem | idem | idem |
+
+- Dans les 15 cas : outil visible (`IsVisible` vrai), physique active, **re-ramassé** à chaque fois, joueur **déplacé de 0,0 cm**. La serpillière bascule ensuite doucement sur son flanc (rotation 68–77°, elle n'est pas un pavé) et reste à 69 cm.
+- **G par l'entrée réelle** (`IA_Emplacement3` puis `IA_LacherOutil`), pitch −80 : serpillière posée à 70 cm, en travers, bas 210,0.
+- **Mur** (`StaticMeshActor_68`, face à x = 1650,2, sol extérieur z = 0) :
+
+  | Cas | Résultat |
+  |---|---|
+  | Écart capsule–mur **30 cm** (joueur x 1586), éponge | posée à x 1634,2 (48 cm du joueur, 10 cm du mur), bas 0,0, v 0 ✅ |
+  | 30 cm, serpillière | posée à x 1638,2, en travers, puis bas −0,3, v ≤ 5 ✅ |
+  | 30 cm, chiffon | 1er essai : **refusé** (la serpillière occupait la place) ; après l'avoir ramassée : posé à x 1630,2 ✅ |
+  | Écart **80 cm** (joueur x 1536), les 3 outils | posés à 70 cm, sur le sol, v ≤ 6 ✅ |
+  | **Collé au mur** (écart 1 cm, joueur x 1615), éponge puis serpillière | **refus propre** : l'outil reste en main (`GetOutilEnMain` inchangé), log `Display` `Lacher refuse : pas de place pour poser BP_Outil_Eponge ici (il reste en main).` ✅ |
+
+- **Le message à l'écran** (« Pas de place pour poser l'outil ici ») n'a pas pu être vu : je ne branche pas de delegate et la capture ne montre que la vue de l'éditeur. → à vérifier par le développeur (procédure, point 2.4).
+- **Deux lâchers au même endroit** : éponge puis chiffon → le chiffon se pose **sur** l'éponge (bas 215 = dessus de l'éponge), pas d'imbrication ✅. Avec la serpillière en 3e, voir P3.
+- **Marcher sur un outil** : en passant (`IA_Move` injecté), le joueur enjambe la serpillière couchée sans problème (125 cm parcourus, outil déplacé de 3 cm) ✅.
+
+#### P3 — un outil sous le bord de la capsule part en vrille et secoue le joueur : ❌ (nouveau, bloquant)
+- **Repro A (pile)**, joueur en (0 ; 0), regard horizontal : G éponge, puis G chiffon, puis G serpillière, au même endroit.
+  1. Le code empile : chiffon sur l'éponge, serpillière sur le chiffon (z 220). La pile tient quelques images.
+  2. La pile s'écroule. La serpillière (cylindre couché) **tourne sur elle-même sans s'arrêter** (vitesse ~48 cm/s pendant plus de 10 images) et roule vers le joueur. Le chiffon tourne sur sa tranche comme une pièce.
+  3. Quand la serpillière arrive **sous le bord de la capsule** (17–23 cm de l'axe du joueur), sa vitesse passe à **2 282 puis 2 588 cm/s**. Le joueur est secoué (z 308 → 292 → 332). La serpillière est projetée à z 368, puis jusqu'en (157 ; 795), **hors de la maison** ; le chiffon atteint **7 936 cm/s**.
+  - Reproduit **2 fois**. La 1re fois, le joueur a été **déplacé de 5,4 m** (de (0 ; 0) à (209 ; −496)), sans aucune entrée de ma part.
+- **Repro B (joueur arrêté sur un outil)**, sans pile : serpillière posée par G, puis le joueur avance avec balayage et s'arrête au contact (x 43,8, outil à 12 cm de son axe) → serpillière à **447, 1 069, 1 658, 2 013 cm/s**, joueur soulevé à z 338 ; elle finit **à 6 m, hors de la maison**. Même chose avec l'éponge (x 49,7) : **3 480 cm/s** à l'image suivante (la même vitesse que l'éjection P2-bis).
+- **Cause probable** :
+  - le *Character Movement* pousse et appuie sur les objets physiques sous ses pieds (poids du joueur appliqué à la « base ») ; un outil de 0,2 à 2 kg, coincé entre le sol et une capsule de ~100 kg, est expulsé par le solveur ;
+  - **amortissement angulaire = 0** sur les 3 outils (amortissement linéaire 0,01) : rien ne freine la rotation, la serpillière et le chiffon ne s'arrêtent pas et dérivent sous le joueur ;
+  - le tracé vers le sol de `LacherOutilEnMain` touche l'outil déjà posé et **empile** (choix assumé ? ce n'est pas écrit dans la fiche), ce qui crée des piles instables.
+- Ce défaut n'est **pas** introduit par `c45aa7a` (P2-bis est bien corrigé). Il vient de la physique des outils (T006). Mais il fait échouer « deux lâchers au même endroit, joueur non déplacé », et un joueur qui s'arrête sur une serpillière peut la perdre hors du niveau. Une éponge souillée perdue reste une preuve qui compte (R2).
+- **Pistes, au choix de `gameplay-cpp`** (aucune n'est testée) :
+  - donner un **amortissement angulaire** aux outils (ex. 1 à 2) et un peu d'amortissement linéaire ;
+  - empêcher le joueur de « monter » sur un outil : `CanCharacterStepUpOn = ECB_No` sur `MeshOutil` ;
+  - et/ou couper l'appui du joueur sur les petits objets : réponse du canal *Pawn* de l'outil, ou réglages *Physics Interaction* du *Character Movement* (`StandingDownwardForceScale`, `bEnablePhysicsInteraction`) ;
+  - au lâcher, refuser de poser sur un autre outil (le tracé vers le sol touche un `AOutil` → place prise) au lieu d'empiler.
+
+#### Non-régression (rapide)
+- **Molette en lancer armé** : caisse `BP_ObjetGrab_Test1` saisie (`Grab`, l'outil en main passe de 2 à **−1**), `IA_Lancer` injecté → `IsModeLancer` vrai. `IA_PuissanceLancer` : 0,6 → **0,7** (+1) → **0,8** (+1) → **0,7** (−1). Un pas par cran ✅. `ReleaseGrab` lance la caisse (694 ; 0 ; −936) cm/s, le mode lancer se termine.
+- **Hors lancer armé**, la molette change d'outil (0 → 2 → 1 → 2) ; `PuissanceLancer` ne bouge pas ✅.
+- **Ceinture** : `LoguerEtat` → 3/4 emplacements, poids 2,50 kg, vitesse 510 cm/s (base 600) ✅.
+- **Nettoyage filtré** sur `BP_TacheSang_1` (visée confirmée par `GetCurrentFocus`) : éponge → **1,0 → 0,75** ; mains vides → reste **0,75** ✅.
+- **Souillure et teinte** : log `Outil souille : BP_Outil_Eponge devient une preuve (… intensite 0.25)`, `ListePreuves joueur` = 1, score **80,4 %**, MID `Color` = (0,7625 ; 0,675 ; 0,675) ✅.
+- **Pull** sur `BP_ObjetPull_Test` avec l'éponge en main : tenu, outil rangé (0 → −1), `RelacherPull` lâche ✅.
+- **Log** (session PIE, hors `LogPython`) : aucun Warning ni Error du jeu. Les 3 Warnings `… doit avoir 'Simulate Physics' activé si vous souhaitez GetMass` (16:01:01) viennent de **mon** appel `GetMass` sur des outils rangés : artefact de test.
+- Note : un appui sur une touche d'emplacement déjà active **range** l'outil (bascule). C'est cohérent avec la fiche, mais à savoir en test.
+
+#### Relecture code (`c644485..HEAD -- Source`)
+- `LacherOutilEnMain` : lisible, commentée, pointeurs vérifiés (`Monde`, `MeshOutil`, `GetStaticMesh()`), pas de Tick ni de debug. ✅
+  - Cap seul, distance mini `rayon + demi-longueur + 10`, serpillière Pitch 90 / Yaw + 90 : vérifié en jeu (en travers, 70 cm).
+  - Mur : la trace part du centre du joueur à hauteur des yeux jusqu'au **bout** de l'outil, recul `DemiDevant + Marge` : vérifié (10 cm du mur).
+  - Test de place : `Dist2D < rayon + demi-longueur` **ou** `OverlapBlockingTestByProfile(PhysicsActor)` avec la boîte réduite de 1 cm, joueur non ignoré. Le refus garde l'outil en main, log `Display` et message. ✅
+  - `#include "Engine/CollisionProfile.h"` ajouté au bon endroit (ordre alphabétique). ✅
+- Remarque **C5** : le tracé vers le sol (canal *Visibility*) touche aussi les outils déjà posés → empilement (voir P3).
+- Remarque **C6** (mineure) : la boîte du test de place est celle du mesh (`GetBounds`), pas la collision simple. Pour un cylindre c'est un peu plus grand : prudent, donc acceptable.
+
+#### Relecture documentation
+- **D2** : ✅ **retiré**. Le test existe bien dans `ComposantNettoyage.cpp` (ligne 163, `FMath::IsNearlyEqual(Progression, ProgressionAvant)` → `return` avant `Souiller()`), et il existait déjà en `199bdda`. **Ma remarque D2 de la 1re QA était fausse** ; la phrase du journal est juste.
+- **D3** : ✅ journal (« de la couleur d'origine du matériau (gris clair à 0,9) au rouge foncé ») et fiche corrigés. Détail : la fiche dit encore « le chiffon reste blanc » (il reste gris clair) ; c'est cosmétique.
+- Entrée P2-bis du journal `gameplay-cpp` : explique quoi, comment et pourquoi, la notion de test de chevauchement, l'équivalent Blueprint (*Box Overlap Actors*) et le piège pédagogique. ✅
+- **D5** ❌ : la notion « **test de chevauchement** (*overlap test*) » est expliquée dans le journal mais **n'est pas ajoutée à `doc/notions.md`** (CONVENTION). Il faut aussi une ancre `notion-…` dans le journal pour le lien.
+- La fiche (statut, « Test du développeur ») est à jour pour R1 et P2-bis.
+
+#### Procédure de validation pour le développeur (après correction de P3)
+1. **Lâcher (G)** avec chaque outil (1, 2, 3 pour choisir) : regarde tes pieds, droit devant, puis le plafond, et appuie sur G. L'outil doit se poser **devant toi, à environ 70 cm, à plat**. La serpillière doit être **couchée en travers**. F doit la reprendre.
+2. **Mur** :
+   1. colle-toi à un mur et appuie sur G : l'outil **reste en main** ;
+   2. le message « Pas de place pour poser l'outil ici » s'affiche dans la barre (je n'ai pas pu le voir) ;
+   3. recule d'un pas (environ 30 cm) et appuie sur G : l'outil se pose entre toi et le mur.
+3. **P3** :
+   1. pose l'éponge, le chiffon puis la serpillière **au même endroit** sans bouger, et attends 10 secondes : rien ne doit tourner sans fin, ni partir vers toi, ni te pousser ;
+   2. pose la serpillière, puis avance lentement jusqu'à avoir un pied dessus et arrête-toi : tu ne dois pas être secoué, et la serpillière ne doit pas s'envoler.
+4. **Molette** : clic droit maintenu sur une caisse, clic gauche pour armer, un cran de molette → l'arc bouge d'**un** pas. Hors lancer, la molette change d'outil.
+
+---
+
+### Re-vérification (HEAD `c644485`) — 2026-12-09
+**Verdict :** ❌ **Renvoyé à `gameplay-cpp`** (P2 seulement, sous une nouvelle forme : P2-bis). P1 est corrigé.
+
+#### Conditions
+- Branche `tache/T006-outils-inventaire`, HEAD `c644485`. Je n'ai fait aucun commit, aucun changement de branche, aucune correction, et je n'ai enregistré aucun asset.
+- Éditeur ouvert, MCP Unreal. Une session de PIE, lancée et arrêtée avec `editor_request_begin_play()` / `editor_request_end_play()`. Le jeu tournait à environ 3 images/s (fenêtre en arrière-plan).
+- **Pendant le PIE**, je n'ai utilisé que :
+  - les commandes `Nettoyeur.TestDonnerOutil`, `Nettoyeur.Score` et `Nettoyeur.ListePreuves joueur` ;
+  - `set_control_rotation` et la téléportation du pawn ;
+  - des fonctions de jeu (`Ramasser`, `Grab`, `ReleaseGrab`, `Pull`, `RelacherPull`) et des getters ;
+  - l'injection d'entrées (`inject_input_vector_for_action`, une par appel) : `IA_RamasserOutil`, `IA_LacherOutil`, `IA_Emplacement1..3`, `IA_Lancer`, `IA_PuissanceLancer` (±1), `IA_Essuyer`.
+- Je n'ai utilisé aucun delegate Python et aucun `set_editor_property`.
+- Hors PIE : export T3D de `BP_FirstPersonCharacter`, en lecture seule, vers le dossier temporaire.
+- **État final** : `get_dirty_content_packages` = [] et `get_dirty_map_packages` = [].
+
+#### Compilation
+- Pas de recompilation de ma part. Celle de l'orchestrateur sur `797685c` a réussi (Build.bat, Succeeded).
+- L'éditeur charge la nouvelle version : `BodyInstance.bUseCCD` est lu **vrai** sur les 3 outils en PIE.
+
+#### P1 — molette en lancer armé : ✅ corrigé
+- **Export T3D du graphe** :
+  - aucune occurrence de `IA_PuissanceLancer`. Il reste 8 nœuds *EnhancedInputAction* : Essuyer, Grab, Jump, Lancer, Look, MouseLook, Move, Pull ;
+  - ⚠ **remarque R1 (non bloquante)** : il reste **deux nœuds orphelins**, `K2Node_CallFunction_10` = **`AjusterPuissanceLancer`** (position 4960 ; −1600) et `K2Node_VariableGet_8` (*Interaction Component*, position 4592 ; −1456) :
+    - `execute` et `then` ne sont reliés à rien, `ValeurMolette` vaut 0 ;
+    - seule la broche *Target* est reliée, au Get ;
+    - le nœud ne peut donc jamais s'exécuter : **aucun effet en jeu**, mais c'est un reste à supprimer (geste E.3, point 2).
+- **En PIE**, caisse saisie (`Grab`) puis lancer armé avec `IA_Lancer` (`IsModeLancer` = vrai) :
+
+  | Injection `IA_PuissanceLancer` | `PuissanceLancer` |
+  |---|---|
+  | départ | 0,6 |
+  | +1 | **0,7** |
+  | +1 | **0,8** |
+  | −1 | **0,7** |
+
+  Un cran donne exactement un pas de 0,1. L'outil en main ne change pas (index −1, il est rangé par le Grab).
+- `ReleaseGrab` lance la caisse (vitesse (751 ; 0 ; −858) cm/s, vers le bas car je visais le sol), et le mode lancer se termine.
+- **Hors lancer armé**, la molette change d'outil : −1 → emplacement 0, −1 → 1, +1 → 0. `PuissanceLancer` ne bouge pas.
+
+#### P2 — outil lâché : ❌ corrigé pour le regard horizontal ou vers le haut, **pas pour le regard vers le bas** (P2-bis)
+Sol de la maison : `StaticMeshActor_59`, une dalle de z 200 à **210**, de −350 à 350 en x et en y. Autour, le sol extérieur `Floor_0` est à z = 0. Capsule du joueur : rayon 34, demi-hauteur 96.
+
+| # | Outil | Regard | Résultat (bas de l'outil, sol = 210) | |
+|---|---|---|---|---|
+| 1 | Éponge | horizontal (pitch 0) | posée à 70 cm, z 212,5, bas **210,0**, à plat, immobile ; re-ramassée par F injecté | ✅ |
+| 2 | Éponge | bas (pitch −45) | posée à 49,5 cm, bas **210,0** ; re-ramassée | ✅ |
+| 3 | Éponge | bas (pitch −60) | posée à 35 cm, bas **210,0** ; re-ramassée | ✅ |
+| 4 | Serpillière | horizontal | **couchée** (Pitch 90), bas **210,0** ; elle roule ensuite d'environ 30 cm (y −100 → −70), comme C2 | ✅ |
+| 5 | Chiffon | horizontal, près d'un mur (joueur à x 1590 sur le sol extérieur, mur `StaticMeshActor_67` à x 1667) | posé à x 1653,7, devant le mur, sur `Floor_0` (bas 0,0) | ✅ |
+| 6 | Chiffon | haut (pitch +60) | posé à 35 cm, à plat, bas **210,0** | ✅ |
+| 7 | Éponge | même point que le 6 | posée **sur** le chiffon (bas 212,0 = haut du chiffon) : empilée, pas imbriquée | ✅ |
+| 8 | **Éponge** | **bas (pitch −70)**, joueur en (0 ; 0) | **éjectée** : 1 image après le lâcher, vitesse **3 477 cm/s**, elle part en l'air (z 457, puis 1 693), **sort de la maison et du sol** et tombe sans fin (z −17 000, puis −107 000). **Outil perdu.** Reproduit 2 fois, à l'identique. | ❌ |
+| 9 | **Serpillière** | **bas (pitch −70)**, joueur en (−150 ; −150) | elle repart à 802 cm/s, le **joueur est poussé** (z 316, x −150 → −186), puis elle se coince **dans la dalle** : centre z 198,5, bornes 195,6 → 201,4 (sous le dessus du sol, 210), immobile. Visée depuis au-dessus : la visée touche le sol, **pas ramassable**. | ❌ |
+
+- **Ce qui est corrigé** : la pose au sol par tracé vers le bas, la demi-hauteur lue sur le mesh (échelle de l'acteur = échelle du mesh racine, donc juste), la serpillière couchée et le CCD. Les chutes de 1,3 m de la première QA ne se produisent plus.
+- **P2-bis — cause probable** : regard très bas, donc `Depot` = yeux + 70 cm × direction tombe à **~24 cm** à l'horizontale du centre du joueur.
+  - L'outil est posé **contre ou dans la capsule**, au niveau des pieds. La serpillière couchée fait 1 m dans l'axe du regard : de −26 à +74 cm, elle traverse donc la capsule.
+  - La physique sépare alors les deux corps violemment : dépénétration, plus la poussée du *Character Movement* sur les objets légers. L'éponge (0,3 kg) est catapultée.
+  - Aucun tracé ne vérifie la place de l'outil : `LacherOutilEnMain` ignore le joueur (`AddIgnoredActor(Proprietaire)`) dans ses deux traces.
+  - Ce défaut existait sans doute avant `797685c`, car l'ancien dépôt était aussi dans la capsule (à hauteur des yeux). La première QA n'avait testé que pitch 0 et −20.
+- **Pistes, au choix de `gameplay-cpp`** :
+  - imposer une **distance horizontale minimale** entre le joueur et le point de dépôt : rayon de la capsule + demi-étendue horizontale de l'outil + marge. Pour la serpillière couchée dans l'axe du regard, il faut ≥ 34 + 50 cm ; on peut aussi la coucher **en travers** (Yaw + 90) ;
+  - et/ou vérifier la place libre par un **balayage de la boîte de l'outil** (`SweepSingleByChannel` / `OverlapBlockingTestByChannel` avec la forme de l'outil) contre le pawn et le décor, et reculer ou avancer le point si ça bloque.
+- **Remarque R2** : un outil tombé hors du niveau n'est jamais détruit (KillZ inactif, z −107 000 et ça continue). Une éponge souillée perdue ainsi resterait une preuve qui compte dans le score. C'est hors périmètre T006 ; je le note pour une tâche future (fond de carte ou KillZ).
+
+#### Non-régression (rapide)
+- **Ramasser** : par fonction et par F injecté. Note : 2 injections F n'ont rien fait parce que la visée n'était pas encore mise à jour après mon `set_control_rotation` dans la même image (artefact de test à 3 images/s). La réinjection a marché.
+- **Ceinture** : emplacements et poids conformes (`1/4 | 0.30 kg | 589,2 cm/s`).
+- **Nettoyage filtré**, sur `BP_TacheSang_1` :
+  - mains vides : E injecté → intensité reste **1,0** ;
+  - éponge : **1,0 → 0,75**.
+- **Souillure et teinte** :
+  - log `Outil souille : BP_Outil_Eponge1 devient une preuve (… intensite 0.25)` ;
+  - `ListePreuves joueur` = 1 preuve ;
+  - score **80,4 %** (attendu) ;
+  - MID `Color` = (0,7625 ; 0,675 ; 0,675), identique à la première QA.
+- **Grab, lancer et Pull** :
+  - Grab range l'outil en main (0 → −1) ;
+  - lancer armé puis lancer : OK ;
+  - `Pull` sur `BP_ObjetPull_Test` avec l'éponge en main : tenu, outil rangé (−1). `RelacherPull` lâche l'objet.
+- **Log** (session PIE complète, filtré sur `LogOutils`, `LogPreuves` et Warning/Error hors `LogPython`) : **aucun Warning ni Error du jeu**.
+
+#### Relecture code (`199bdda..HEAD -- Source`)
+- `Outil.cpp` : une ligne, `BodyInstance.bUseCCD = true`, bien commentée. ✅
+- `InventaireComponent.cpp` :
+  - code lisible, pointeurs vérifiés (`MeshOutil && GetStaticMesh()`, `GetWorld()`) ;
+  - la pose au sol est faite après la trace du mur ;
+  - la demi-hauteur `Demi.X` en position couchée est juste pour un Pitch 90 ;
+  - pas de Tick ni de debug.
+  - Ce qui manque : la vérification de place libre (P2-bis).
+  - **C4 (mineur)** : les deux includes ajoutés sont placés avant `Camera/CameraComponent.h`, hors de l'ordre alphabétique du bloc. C'est cosmétique.
+  - Si le tracé vers le bas ne touche rien (vide sous le point, plus de 5 m), l'outil garde l'ancien comportement, une chute libre. C'est acceptable.
+
+#### Relecture documentation (D1–D4)
+- **D1** ✅ : la note de mise à jour de l'orchestrateur est présente au §7.
+- **D2** ❌ : **non corrigé**. Le journal `gameplay-cpp`, ligne 95, dit toujours « Si la progression a changé **et** … ».
+- **D3** ~ : une remarque « gris à 0,9 » a été ajoutée, mais la phrase juste en dessous dit toujours « du blanc au rouge foncé ». Même chose dans la fiche, section « Test du développeur ».
+- **D4** ✅ : la fiche est corrigée. Le message du commit `403d75b` reste faux, mais l'historique ne se réécrit pas (CLAUDE.md §8) ; la fiche le signale.
+  - Mais la fiche dit encore que P1 est « à refaire » alors que `c644485` l'a fait. Il faudra la mettre à jour à la reprise.
+- L'entrée P2 du journal (correction orchestrateur) :
+  - explique le CCD et le tracé, donne l'équivalent manuel (*Use CCD*) et le piège pédagogique ;
+  - la notion CCD est déjà dans `doc/notions.md` (ligne 86). ✅
+
+#### Procédure de validation pour le développeur (après la correction de P2-bis)
+1. **Molette (P1)**
+   1. Ouvre `BP_FirstPersonCharacter` → Event Graph → `Ctrl+F` « Ajuster Puissance Lancer ». Supprime le nœud orphelin et son *Get Interaction Component* s'il ne sert qu'à lui (R1). Compile, puis enregistre.
+   2. En jeu : clic droit maintenu sur une caisse, clic gauche pour armer, **un** cran de molette → l'arc bouge d'un seul pas.
+   3. Hors lancer, la molette change d'outil.
+2. **Lâcher (P2)**, avec l'éponge, puis la serpillière, puis le chiffon. Pour chacun, appuie sur G :
+   1. en regardant droit devant ;
+   2. en regardant **tes pieds** (vers le bas au maximum) ;
+   3. en regardant le plafond ;
+   4. face à un mur, à 30 cm.
+
+   À chaque fois, l'outil doit rester **visible, posé sur le sol, près de toi**, et F doit le reprendre. Aucun outil ne doit s'envoler ni disparaître dans le sol, et tu ne dois pas être poussé.
+
+---
+
+### Première vérification (HEAD `199bdda`)
+**Verdict :** ❌ **Renvoyé.**
+- **P1 (bloquant)** : renvoyé au **développeur**, par l'orchestrateur ou `editeur-contenu`. C'est le geste E.3.
+- **P2 (à corriger)** : renvoyé à **`gameplay-cpp`**.
+- Tout le reste est conforme, y compris la teinte.
+
+### Conditions
+- Branche `tache/T006-outils-inventaire`, commit `199bdda`. Je n'ai fait aucun commit, aucun changement de branche et aucune correction.
+- Éditeur ouvert, MCP Unreal. Le PIE est lancé et arrêté avec `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()`. J'ai fait 2 sessions de PIE. La fenêtre était en arrière-plan, donc le jeu tournait à environ **3 images/s**.
+- **Pendant le PIE**, je n'ai utilisé que :
+  - les commandes `Nettoyeur.Inventaire`, `Nettoyeur.TestDonnerOutil`, `Nettoyeur.Score` et `Nettoyeur.ListePreuves joueur` ;
+  - `set_control_rotation` et la téléportation du pawn ;
+  - des appels de fonctions de jeu : `Grab`, `ReleaseGrab`, `Pull`, `RelacherPull`, `EstOutilCompatible`, `DecrireOutilsRequis`. Je n'ai fait que lire les getters ;
+  - l'injection d'entrées dans le vrai chemin des touches (`EnhancedInputLocalPlayerSubsystem.inject_input_vector_for_action`, une injection par appel) : `IA_RamasserOutil`, `IA_LacherOutil`, `IA_Emplacement1..4`, `IA_PuissanceLancer` (±1), `IA_Lancer`, `IA_Essuyer`.
+- Je n'ai utilisé aucun delegate Python et aucun `set_editor_property`.
+- Hors PIE, une seule action : l'export T3D de `BP_FirstPersonCharacter`, en lecture seule, vers le dossier temporaire.
+- **État final** : `get_dirty_content_packages` = [] et `get_dirty_map_packages` = [] ; `git status` ne montre que mes deux fichiers de doc.
+
+### Compilation
+- Pas de recompilation de ma part. Le C++ n'a pas changé depuis `199bdda`, que l'orchestrateur a compilé avec Build.bat (Succeeded, 0 erreur, 0 avertissement).
+- L'éditeur charge bien les classes `Outil`, `InventaireComponent`, `WidgetCeinture` et `ToolDataAsset`.
+
+### Critères d'acceptation
+Niveau réel : 2 taches de Sang (gravité 2) et l'empreinte (gravité 7), soit un total de 11. La vitesse de base V0 vaut 600.
+
+- [x] **Q1 — Lancement**
+  - `Inventaire : 0/4 | En main = rien | Poids = 0.00 kg | Vitesse = 600.0 cm/s`.
+  - `WBP_Ceinture_C_0` est à l'écran. `BoiteCases`, `TextePoids` et `TexteMessage` sont tous trois liés (non nuls en PIE) : le Concepteur est donc bien rempli.
+  - La barre a 4 cases et affiche `Poids : 0,0 kg`.
+- [x] **Q2 — Ramasser (F)**
+  - Le prompt affiche `F : Ramasser (Éponge)`, puis `(Serpillière)`, puis `(Chiffon)`.
+  - Le log donne : `Outil ramasse : ... dans l'emplacement 1`, puis 2, puis 3.
+  - À 3 outils : `3/4 | Poids = 2.50 kg | Vitesse = 510.0 cm/s (reduction 15.0 %)`. `MaxWalkSpeed` lu = 510.
+- [x] **Q3 — Choisir un outil**
+  - Touche 1 : éponge `EN_MAIN`, visible devant la caméra (capture). La case 1 a le fond `CouleurCaseActive` (1 ; 0,75 ; 0,1), les autres le fond (0 ; 0 ; 0 ; 0,5).
+  - Touche 2 : serpillière en main, éponge `RANGE` et cachée. Touche 2 une deuxième fois : mains vides (index −1).
+  - Molette vers le bas, depuis les mains vides : 0 → 1 → 2 → 0 (en boucle). Puis vers le haut : → 2.
+  - `PuissanceLancer` reste à 0,6 hors lancer.
+  - Touche 4 (emplacement vide) : mains vides.
+- [x] **Q4 — Lâcher (G)**
+  - Le chiffon tombe environ 60 cm devant, avec sa physique (`SimulatePhysics` vrai, collision active, masse 0,2 kg).
+  - Après le lâcher : `2.30 kg`, `517.2 cm/s`.
+  - Contre un mur (mur à x = 1650,2) : l'éponge est posée à x = 1635,2, soit 15 cm avant le mur.
+  - ⚠ Voir **P2** : un outil lâché peut traverser le sol.
+- [x] **Q5 — Ceinture pleine**
+  - Après 2 `TestDonnerOutil` : 4/4, `2.70 kg`.
+  - En visant le chiffon au sol, le prompt affiche `Ceinture pleine : G pour lâcher l'outil en main`.
+  - Touche F : `TexteMessage` passe en *HitTestInvisible* avec ce texte. Le log donne `Ramassage refuse : ceinture pleine (BP_Outil_Chiffon reste au sol)`, et l'outil reste `AU_SOL`.
+- [x] **Q6 — Tout lâcher**
+  - `0/4 | 0.00 kg | 600.0 cm/s`. La barre affiche `Poids : 0,0 kg`.
+- [x] **Q7 — Nettoyage filtré**
+  - Mains vides sur la tache : le prompt affiche `Il faut : Éponge ou Serpillière`, et E ne change rien (intensité 1,0).
+  - Chiffon en main : même prompt, et E reste sans effet.
+  - Éponge : le prompt affiche `E : Nettoyer (Éponge)`. Les essuyages donnent 1 → 0,75 → 0,5 → 0,25 → 0.
+  - Serpillière sur l'autre tache : le prompt affiche `E : Nettoyer (Serpillière)`. Les essuyages donnent 1 → 0,5 → 0 (2 appuis).
+  - Empreinte : je n'ai pas pu la viser. Le patch de 80 × 80 × 2 cm est presque entièrement caché sous `BP_ObjetPull_Test` (cube de T002, posé dessus), et la visée tombe sur le cube ou sur le sol. J'ai donc vérifié la règle par appel direct :
+    - `DecrireOutilsRequis` = « Chiffon » ;
+    - `EstOutilCompatible` : Chiffon vrai ; Éponge, Serpillière et mains vides faux.
+    - Les taches : Éponge et Serpillière vrai, Chiffon et mains vides faux.
+- [x] **Q8 — Outil souillé et score**
+  - 1ᵉʳ essuyage à l'éponge : `Outil souille : BP_Outil_Eponge devient une preuve (type DA_TypePreuve_OutilSouille, origine Joueur, intensite 0.25)`.
+  - `ListePreuves joueur` donne 1 preuve : `[3] BP_Outil_Eponge (Outil souillé) Famille=Sang Gravite=3.00 Intensite=0.25 Origine=Joueur`.
+  - Scores : **80,4 → 82,1 → 83,9 → 85,7 %**. C'est exactement l'attendu.
+  - `Nettoyeur.Inventaire` affiche `Souillure=1.00 <- en main`.
+  - Un 5ᵉ appui sur la tache neutralisée ne salit pas davantage l'éponge.
+  - Avec la serpillière en plus (0,50) : **67,6 %** = 100 × (7 + 3 + 1,5) / 17. Le score tient bien compte des deux outils souillés.
+  - Lâcher puis ramasser la serpillière souillée : la preuve la suit (`Souillure=0.50`, même couleur).
+  - Chiffon : aucune ligne `Outil souille`, et son matériau reste `BasicShapeMaterial`, non copié.
+- [x] **Teinte (correction demandée par le développeur)** — paramètre `Color` du MID de l'éponge, relu avec `GetVectorParameterValue` :
+
+  | Essuyages de sang | Couleur (R ; V ; B) |
+  |---|---|
+  | 0 | matériau partagé `BasicShapeMaterial`, pas de MID |
+  | 1 | (0,762 ; 0,675 ; 0,675) |
+  | 2 | (0,625 ; 0,450 ; 0,450) |
+  | 4 | (0,350 ; 0,000 ; 0,000) = `CouleurSouillure` |
+
+  - Ces valeurs correspondent à `Lerp(0,9 gris, rouge foncé, intensité)`. La couleur d'origine lue sur `BasicShapeMaterial` est un gris à 0,9, pas un blanc pur.
+  - Serpillière : (0,762…) après 1 essuyage, (0,625…) après 2.
+  - Chiffon et serpillière non souillés : `Material` partagé.
+  - Un autre objet en `BasicShapeMaterial` (`StaticMeshActor_UAID_…1126980471`) garde le matériau partagé, non teinté.
+- [ ] **Q9 / Q10 — Mains, objets et molette**
+  - Ce qui est conforme :
+    - Éponge en main, puis `Grab` sur la caisse : l'objet est tenu, et l'éponge est rangée (index −1).
+    - Pendant le port, la touche 1 et la molette ne font rien.
+    - Une fois la caisse lancée, la touche 1 reprend l'éponge.
+    - `Pull` range aussi l'outil, et `RelacherPull` lâche l'objet.
+    - Lancer armé avec `IA_Lancer`, puis lancer au relâchement : la caisse part (vitesse (594 ; −411 ; −23) cm/s).
+  - **P1 — ÉCHEC.** En lancer armé, **un** cran de molette (`IA_PuissanceLancer` = +1, une seule injection) fait passer `PuissanceLancer` de **0,6 à 0,8**. Le cran inverse la ramène de 0,8 à 0,6. `PasMolette` vaut 0,1 : on a donc **deux pas par cran**. Hors lancer, la même injection ne change l'outil que d'**un** emplacement : il n'y a bien qu'une injection par appel.
+- [x] **Q11 — Commandes**
+  - Un mauvais chemin donne `Classe d'outil introuvable : /Game/Nettoyeur/Outils/BP_Inexistant.BP_Inexistant_C`.
+  - Le texte de « Copier la référence » (`/Script/Engine.Blueprint'/Game/.../BP_Outil_Eponge'`) est accepté : l'éponge est ramassée.
+  - Sans argument : message d'usage.
+- [x] **Q12 — Log** : sur les 2 sessions, aucun Warning ni Error du jeu, sauf les deux Warnings **voulus** de Q11.
+- [ ] **Touches AZERTY** : les mappings existent dans `IMC_Default` (`One`/`Ampersand`, `Two`/`E_AccentAigu`, `Three`/`Quote`, `Four`/`Apostrophe`, F, G). L'injection passe par l'action, pas par la touche physique : **c'est au développeur de le vérifier au clavier.**
+
+### P1 — le bloc molette est toujours dans le graphe (preuve)
+- J'ai exporté `BP_FirstPersonCharacter` en T3D, en lecture seule. Le graphe **EventGraph** contient toujours :
+  - `K2Node_EnhancedInputAction_8` (InputAction = `IA_PuissanceLancer`, position 4528 ; −1616). Sa sortie **Triggered** et son **ActionValue** sont reliées à `K2Node_CallFunction_10` ;
+  - `K2Node_CallFunction_10` = **`AjusterPuissanceLancer`** (InteractionComponent, position 4960 ; −1600). Sa cible vient de `K2Node_VariableGet_8` (*Interaction Component*).
+- Le package n'était pas marqué modifié : c'est bien la version enregistrée qui est chargée.
+- Le commit `403d75b` (« retirer le bloc molette du graphe ») a modifié cet asset (fichier enregistré à 15:19), mais **le bloc est resté**. Il est possible qu'autre chose ait été supprimé ou que la suppression n'ait pas été enregistrée.
+- Conséquence : la molette est liée deux fois, par le C++ (`UtiliserMolette`, D022) **et** par le graphe.
+- **Correction** : refaire la procédure E.3 de la fiche, recompiler, enregistrer, puis rejouer Q10.
+
+### P2 — un outil lâché peut traverser le sol (à corriger, `gameplay-cpp`)
+- **Reproduction** :
+  1. Prendre l'éponge en main et regarder à l'horizontale ou un peu vers le bas (pitch −20).
+  2. Appuyer sur G.
+  3. L'outil est posé à 70 cm devant les yeux et tombe d'environ 1,3 m.
+- **Observé, 2 fois sur 3 lâchers d'éponge** : l'éponge s'arrête à z ≈ 197,6, avec ses bornes entre 194,4 et 200,8. Or le sol (`StaticMeshActor_59`) va de 200 à 210 :
+  - l'éponge est **dans** la dalle, invisible ;
+  - la visée touche le sol, et l'éponge n'est plus ramassable ;
+  - **l'outil est perdu**, alors que sa preuve de souillure continue de compter dans le score.
+- La 1ʳᵉ fois, 4 outils avaient été lâchés au même endroit. La 2ᵉ fois, l'éponge était lâchée seule.
+- **Cause probable** :
+  - l'éponge (5 cm d'épaisseur) arrive à environ 5 m/s ;
+  - le pas de physique est plafonné à 1/30 s à basse cadence : l'éponge descend d'environ 17 cm par pas, plus que l'épaisseur de la dalle ;
+  - le mesh n'a pas de CCD (détection de collision continue).
+- **Pistes, au choix de `gameplay-cpp`** :
+  - activer le CCD sur `MeshOutil` (`BodyInstance.bUseCCD`) ;
+  - et/ou poser l'outil près du sol (trace vers le bas depuis le point de dépôt) plutôt qu'à hauteur des yeux.
+- À 60 images/s, chez le développeur, le problème ne s'est pas vu. Il reste réel sur une machine lente ou pendant un ralentissement, et une éponge perdue bloque le nettoyage du sang si la serpillière l'est aussi.
+
+### Non-régression
+- Grab, lancer armé puis relâché (D019) et Pull / RelacherPull fonctionnent.
+- L'essuyage d'une tache se fait en 4 appuis avec l'éponge, comme à mains nues en T004.
+- Le score du niveau intact est à 100 % (total 11).
+- La molette **hors** lancer ne touche plus la puissance (0,6 inchangé).
+- La seule régression est P1.
+
+### Cas limites testés
+- F sans cible ou sur le sol : rien.
+- F sur un outil avec la ceinture pleine : refus et message.
+- Touche d'un emplacement vide : mains vides. Même touche deux fois : mains vides.
+- Changer d'outil en portant un objet : refusé.
+- Lâcher contre un mur : l'outil est posé 15 cm avant le mur.
+- Appui E sur une tache déjà neutralisée : rien, et l'outil ne se salit pas.
+- Lâcher puis ramasser un outil souillé : la souillure est conservée.
+- `TestDonnerOutil` avec un mauvais chemin, sans argument, ou avec le format « Copier la référence » : tous gérés.
+
+### Relecture code
+- **Points conformes**
+  - Aucun Tick (`bCanEverTick = false` sur `AOutil` et `UInventaireComponent`). Le message de la ceinture passe par une minuterie.
+  - Les pointeurs sont vérifiés partout (`IsValid`, `OublierOutilsDetruits`).
+  - Les abonnements sont retirés en `EndPlay` / `NativeDestruct`.
+  - `AddUniqueDynamic` est utilisé partout.
+  - **D021 / D022 respectées** :
+    - entrées liées en C++ ;
+    - aiguillage `UtiliserMolette` unique, avec `AjusterPuissanceLancer` inchangée ;
+    - preuve ajoutée comme composant de l'outil ;
+    - `Ramasser` ajouté à la fin de l'enum ;
+    - règle `EstOutilCompatible` partagée entre la touche E et le prompt (pas de doublon).
+  - Séparation état / apparence (GDD §5.2) : la teinte ne fait que lire `Intensite`. Le MID est créé une seule fois, et le matériau partagé reste intact.
+- **C1 (lié à P2)** : `LacherOutilEnMain` ne tient pas compte de la taille de l'outil.
+  - Le trace est une ligne sur Visibility, pas un balayage de la forme de l'outil.
+  - La rotation ne garde que le cap : la serpillière (cylindre de 1 m) est donc posée **debout** et le reste. Constaté : elle tient debout sur le sol, entre z 212 et 312.
+  - Plusieurs outils lâchés au même point se chevauchent.
+- **C2 (cosmétique)** : la serpillière posée couchée (Pitch 90) roule au début de la partie (y : 1,3 → 38 cm).
+- **C3 (déjà signalé par l'agent)** : `MaxWalkSpeed` est écrit par la ceinture seule. Il faudra une formule commune si une autre mécanique de vitesse arrive.
+
+### Relecture documentation
+- Le journal `gameplay-cpp` (T006 et l'ajout teinte) et le journal `editeur-contenu` ont toutes leurs sections.
+- Les choix sont justifiés, les gestes éditeur sont écrits comme un humain les ferait, et une table de correspondance MCP → gestes est fournie.
+- Les pièges sont signalés pour le fil pédagogique.
+- Les notions nouvelles sont ajoutées à `doc/notions.md` (entrées C++, attacher un acteur, Character Movement, minuterie, widgets en C++, `_C`, `FText::Format`, dépendances de module, touches AZERTY). MID et Lerp renvoient aux ancres existantes.
+- Remarques mineures :
+  - **D1** — Journal `gameplay-cpp` T006, §5 : il dit encore « non compilé / non testé ». Il n'y a pas de note de mise à jour de l'orchestrateur comme pour T005.
+  - **D2** — Journal `gameplay-cpp` §2.4, point 4 : il dit « si la progression a changé ». Le code ne le teste pas : c'est `PeutEtreEssuyee`, vérifié avant, qui garantit le même comportement. Il faut corriger la phrase.
+  - **D3** — Ajout « teinte » : il dit « du blanc au rouge foncé ». En réalité la couleur part d'un gris à 0,9, la valeur `Color` de `BasicShapeMaterial`.
+  - **D4** — Le message du commit `403d75b` et la section « Test du développeur » de la fiche disent le bloc molette retiré, ce qui est faux (P1). Il faut corriger après la reprise.
+
+### Procédure de validation pour le développeur
+À faire **après** la correction de P1 et P2. Elle porte sur ce que tu n'as pas encore vu.
+
+1. **Molette en lancer armé (P1)**
+   1. Ouvre `BP_FirstPersonCharacter`, onglet **Event Graph**.
+   2. Fais `Ctrl+F`, tape `IA_PuissanceLancer` : la recherche ne doit plus rien trouver dans l'Event Graph.
+   3. Lance Play. Maintiens le **clic droit** sur une caisse, fais un **clic gauche** pour armer, puis donne **un** cran de molette.
+   4. Tape `Nettoyeur.Inventaire` (pour le contexte), puis regarde l'arc : il doit bouger d'un seul pas. Pour une mesure exacte, la variable *Puissance Lancer* doit passer de 0,6 à 0,7 (Détails de l'*Interaction Component* pendant le Play, ou demande la QA).
+2. **Teinte**
+   1. Ramasse l'éponge (F), touche 1, puis essuie une tache de sang (E).
+   2. À chaque appui, l'éponge devant la caméra doit rougir un peu plus. Au 4ᵉ appui, elle est rouge foncé.
+   3. Le chiffon et les caisses grises ne changent pas.
+3. **Outil souillé dans la liste des preuves**
+   1. Après l'étape 2, tape `Nettoyeur.ListePreuves joueur` dans la console.
+   2. Tu dois voir une ligne `BP_Outil_Eponge (Outil souillé) ... Intensite=1.00 Origine=Joueur`.
+   3. `Nettoyeur.Score` doit être plus bas qu'avant le premier essuyage (85,7 % au lieu de 100 % une fois la tache finie).
+4. **Ceinture pleine**
+   1. Ramasse les 3 outils, puis tape `Nettoyeur.TestDonnerOutil /Game/Nettoyeur/Outils/BP_Outil_Chiffon` pour remplir la 4ᵉ case.
+   2. Lâche un outil (G), puis redonne un chiffon avec la même commande.
+   3. Vise l'outil au sol : le prompt doit dire « Ceinture pleine : G pour lâcher l'outil en main ».
+   4. Appuie sur F : un message orange s'affiche au-dessus de la barre environ 2,5 s, et l'outil reste au sol.
+5. **Touches AZERTY** : touche **&** puis **é** (sans Maj) : l'outil de la case 1 puis celui de la case 2 doit passer en main.
+6. **P2 (après la correction de `gameplay-cpp`)** : lâche l'éponge 5 fois de suite (G, puis F pour la reprendre) en regardant droit devant. Elle doit rester visible **sur** le sol à chaque fois.
+
+---
+
 ## QA T005 — Types de preuve en données — 2026-12-09
 **Verdict :** ✅ **Validé QA, avec trois remarques non bloquantes (R1 à R3) — en attente de validation humaine.**
 

@@ -13,6 +13,7 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 |---|---|---|
 | Lancer visé (arc, molette) | `InteractionComponent`, `Carry/TrajectoireLancerComponent` ; contrôles D019 (clic droit maintenu = porter, clic gauche = armer, relâcher = lancer) | ✅ Validé (T002b, 2026-12-09) |
 | Types de preuve en données | `Evidence/EvidenceTypeDataAsset.h`, `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_*` (Sang, Empreinte, TracePas) ; visibilité, origine, découverte, emplacement, `CreerPreuve` ; commandes `Nettoyeur.ListePreuves`, `TestCreerPreuve`, `TestDecouvrir`, `TestEmplacement` | ✅ Validé (T005, 2026-12-09) |
+| Outils et ceinture | `Source/Nettoyeur/Outils/` (`UToolDataAsset`, `AOutil`, `UInventaireComponent`, `UWidgetCeinture`), `Content/Nettoyeur/Outils/` (éponge, serpillière, chiffon, `WBP_Ceinture`) ; F ramasser, G lâcher, 1–4 / molette ; poids → vitesse ; nettoyage filtré par l'outil (`OutilsCompatibles`) ; outil souillé = preuve + teinte ; commandes `Nettoyeur.Inventaire`, `TestDonnerOutil` | ✅ Validé (T006, 2026-12-09) |
 | Preuves + registre + score de détection | `Source/Nettoyeur/Evidence/` (`UEvidenceComponent`, `UEvidenceSubsystem`), commandes console `Nettoyeur.Score`, `Nettoyeur.AfficherScore`, `Nettoyeur.Test*` | ✅ Validé (T003, T004) ; les taches (`APreuveNettoyable`) portent une preuve, essuyer baisse l'intensité, l'apparence suit ; preuve détruite gardée au total (D014) |
 | Projet UE 5.7.4, module C++ `Nettoyeur` | `Nettoyeur.uproject`, `Source/Nettoyeur/Nettoyeur.Build.cs` | ✅ Compile (Build.bat, 0 erreur / 0 warning — QA 2026-11-12) |
 | Nettoyage progressif (4 essuyages → la preuve disparaît) | `ComposantNettoyage.h/.cpp`, `PreuveNettoyable.h/.cpp`, `BP_PreuveNettoyable` (profil [Wipe], 0.25 par essuyage) | ✅ Validé en jeu (2026-11-16) ; décidé par le profil (`CanFocusPerform(Wipe)`), utilise la visée de `UInteractionComponent` (plus de trace propre) |
@@ -62,11 +63,14 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (en cours). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-**T005** — Types de preuve en données (branche `tache/T005-types-preuve`, depuis T002b ; D011).
+**T007** — Mission MVP et menus (branche `tache/T007-mission-menus`, depuis T006 ; Sprint 1, D024).
+
+## Sprint en cours
+**Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.
 
 ## Feuille de route
 Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020), vision validée dans `doc/design/deroulement-mission.md`.
@@ -82,5 +86,8 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T003 | Preuves + registre + score | ✅ Validé (2026-12-08), non mergé (D011) |
 | T004 | Nettoyage → preuves | ✅ Validé (2026-12-08), non mergé (D011) |
 | T005 | Types de preuve en données | ✅ Validé (2026-12-09), non mergé (D011) |
-| T006–T020 | Voir `doc/feuille-de-route.md` | À faire |
+| T006 | Outils en main et inventaire (ceinture) | ✅ Validé (2026-12-09), non mergé (D011) |
+| T007 | Mission MVP et menus | En cours |
+| T008–T012 | Sprint 1 (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
+| B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |

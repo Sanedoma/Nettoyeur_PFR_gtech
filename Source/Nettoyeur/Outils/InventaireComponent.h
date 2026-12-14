@@ -1,0 +1,182 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "InventaireComponent.generated.h"
+
+class AOutil;
+class UInteractionComponent;
+class USceneComponent;
+
+/** Categorie de log des outils et de l'inventaire (filtre « LogOutils » dans l'Output Log). */
+DECLARE_LOG_CATEGORY_EXTERN(LogOutils, Log, All);
+
+/** Diffuse apres chaque changement de la ceinture : outil ramasse, lache, choisi ou range. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInventaireChange);
+
+/** Diffuse quand l'inventaire refuse une action et veut l'expliquer au joueur (ex. ceinture pleine). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMessageInventaire, const FText&, Message);
+
+/**
+ * Ceinture d'outils du joueur (T006, D021) : un nombre fixe d'emplacements
+ * (4 par defaut) et l'index de l'outil en main (-1 = mains vides).
+ *
+ * - Ramasser : l'outil vise (F) va dans le premier emplacement libre, cache.
+ * - Choisir : touches 1 a 4 (SelectionnerEmplacement) ou molette hors lancer
+ *   arme (SelectionSuivante / Precedente) ; l'outil choisi apparait devant la camera.
+ * - Lacher (G) : l'outil en main est pose devant le joueur, avec sa physique.
+ * - Saisir ou tirer un objet (Grab / Pull reussi) range l'outil en main.
+ * - Le poids total ralentit la marche (voir MettreAJourVitesse).
+ *
+ * Source unique de la ceinture : la barre (UWidgetCeinture), le prompt et le
+ * nettoyage la lisent et ecoutent OnInventaireChange ; ils ne la recopient pas.
+ */
+UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
+class NETTOYEUR_API UInventaireComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UInventaireComponent();
+
+	/** Nombre d'emplacements de la ceinture (lu au debut de la partie). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventaire", meta = (ClampMin = "1", ClampMax = "9"))
+	int32 NombreEmplacements = 4;
+
+	/**
+	 * Ralentissement maximal du a la charge (0,3 = -30 % de vitesse de marche),
+	 * atteint quand le poids total atteint PoidsDeReference.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventaire|Poids", meta = (ClampMin = "0.0", ClampMax = "0.9"))
+	float ReductionVitesseMax = 0.3f;
+
+	/** Poids total (kg) a partir duquel le ralentissement est maximal. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventaire|Poids", meta = (ClampMin = "0.1", UIMax = "30.0", Units = "kg"))
+	float PoidsDeReference = 5.0f;
+
+	/** Distance devant les yeux du joueur ou l'outil lache est pose (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventaire", meta = (ClampMin = "20.0", ClampMax = "300.0", Units = "cm"))
+	float DistanceLacher = 70.0f;
+
+	/** Message montre quand on veut ramasser alors que tous les emplacements sont pris. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventaire|Textes")
+	FText TexteCeinturePleine;
+
+	/** Vitesse de marche sans charge (cm/s), lue sur le Character Movement au debut de la partie. */
+	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Inventaire|Poids")
+	float VitesseBase = 0.0f;
+
+	/** Diffuse a chaque changement de la ceinture (la barre et le prompt se mettent a jour). */
+	UPROPERTY(BlueprintAssignable, Category = "Inventaire")
+	FOnInventaireChange OnInventaireChange;
+
+	/** Diffuse un message pour le joueur (ceinture pleine). */
+	UPROPERTY(BlueprintAssignable, Category = "Inventaire")
+	FOnMessageInventaire OnMessageInventaire;
+
+	/**
+	 * Range Outil dans le premier emplacement libre (cache, pas en main).
+	 * Refuse (false) : outil invalide ou pas au sol, objet porte (Grab / Pull),
+	 * ou ceinture pleine (message TexteCeinturePleine diffuse, l'outil reste au sol).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	bool Ramasser(AOutil* Outil);
+
+	/** Touche F : ramasse l'outil vise si son profil autorise Ramasser (visee de UInteractionComponent). */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	bool RamasserOutilVise();
+
+	/** Touche G : pose l'outil en main devant le joueur, avec sa physique ; l'emplacement se libere. */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	void LacherOutilEnMain();
+
+	/**
+	 * Touches 1 a 4 (Index 0 a 3) : prend en main l'outil de cet emplacement.
+	 * Emplacement vide ou deja en main = mains vides (l'outil est range).
+	 * Sans effet si un objet est porte (Grab / Pull) ou si l'index n'existe pas.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	void SelectionnerEmplacement(int32 Index);
+
+	/** Molette : prend en main l'outil de l'emplacement occupe suivant (en boucle). */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	void SelectionSuivante();
+
+	/** Molette : prend en main l'outil de l'emplacement occupe precedent (en boucle). */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	void SelectionPrecedente();
+
+	/** Range l'outil en main dans sa ceinture (mains vides). Sans effet si rien n'est en main. */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	void RangerOutilEnMain();
+
+	/** Outil tenu en main, ou nullptr (mains vides). */
+	UFUNCTION(BlueprintPure, Category = "Inventaire")
+	AOutil* GetOutilEnMain() const;
+
+	/** Index de l'emplacement en main, -1 si mains vides. */
+	UFUNCTION(BlueprintPure, Category = "Inventaire")
+	int32 GetIndexEnMain() const { return IndexEnMain; }
+
+	/** Outil de l'emplacement Index, ou nullptr (vide ou index hors ceinture). */
+	UFUNCTION(BlueprintPure, Category = "Inventaire")
+	AOutil* GetOutilDansEmplacement(int32 Index) const;
+
+	/** Nombre d'emplacements de la ceinture en jeu. */
+	UFUNCTION(BlueprintPure, Category = "Inventaire")
+	int32 GetNombreEmplacements() const { return Emplacements.Num(); }
+
+	/** Vrai si aucun emplacement n'est libre. */
+	UFUNCTION(BlueprintPure, Category = "Inventaire")
+	bool EstPleine() const;
+
+	/** Somme des poids (kg) de tous les outils portes, en main ou ranges. */
+	UFUNCTION(BlueprintPure, Category = "Inventaire|Poids")
+	float GetPoidsTotal() const;
+
+	/** Ecrit la ceinture, l'outil en main, le poids et la vitesse dans l'Output Log (commande Nettoyeur.Inventaire). */
+	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Inventaire|Debug")
+	void LoguerEtat() const;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	/** Outils par emplacement ; nullptr = emplacement libre. Taille = NombreEmplacements. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Inventaire")
+	TArray<TObjectPtr<AOutil>> Emplacements;
+
+	/** Emplacement de l'outil en main ; -1 = mains vides. */
+	int32 IndexEnMain = INDEX_NONE;
+
+	/** Visee et tenue d'objets du meme acteur, trouvee au BeginPlay. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInteractionComponent> ComposantInteraction;
+
+	/** Composant auquel on attache les outils portes : la camera du joueur (sinon la racine). */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> SupportOutils;
+
+	/** Abonne a UInteractionComponent::OnHoldChanged : une saisie reussie range l'outil en main (D021). */
+	UFUNCTION()
+	void GererChangementTenue(bool bTientObjet);
+
+	/** Vrai si les mains sont prises par un objet (Grab ou Pull). */
+	bool MainsOccupees() const;
+
+	/** Change l'outil en main (INDEX_NONE = mains vides), puis diffuse. */
+	void ChangerOutilEnMain(int32 NouvelIndex);
+
+	/** Prochain emplacement occupe dans le sens Pas (+1 / -1), en boucle ; INDEX_NONE s'il n'y en a pas d'autre. */
+	int32 TrouverEmplacementOccupe(int32 Pas) const;
+
+	/** Vide les emplacements dont l'outil a ete detruit. */
+	void OublierOutilsDetruits();
+
+	/** Applique la formule de ralentissement au Character Movement du proprietaire. */
+	void MettreAJourVitesse();
+
+	/** Vitesse et diffusion de OnInventaireChange, apres chaque changement. */
+	void NotifierChangement();
+};

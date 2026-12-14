@@ -4,6 +4,244 @@
 
 ---
 
+## T006 — Outils et ceinture : Data Assets, Blueprints, entrées, prompt, barre, niveau (éditeur) — 2026-12-09
+
+**Objectif :** donner au code de T006 son contenu : trois outils (éponge, serpillière, chiffon) en Data Assets et en Blueprints, le type de preuve « outil souillé », les compatibilités outil / preuve, les touches F, G et 1 à 4, les réglages du personnage, la ligne « F : Ramasser » du prompt, la barre `WBP_Ceinture` et les trois outils posés au départ du joueur (D024).
+**Étape du GDD :** §6 (outils), §4.6 ; décisions D021, D022, D024.
+**Branche :** `tache/T006-outils-inventaire` (non changée, **aucun commit**, consigne de l'orchestrateur). C++ compilé au commit `c1cb991`, éditeur ouvert.
+
+> Les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`, `ue_console_command`). Chacune est retraduite en clics ci-dessous (procédure A à H de la fiche, qui fait foi) ; le §8 donne la correspondance « appel MCP → geste manuel ».
+> **Deux gestes restent à faire par le développeur**, parce qu'ils ne sont pas scriptables proprement : **(1)** retirer le bloc molette du graphe de `BP_FirstPersonCharacter` (§4.5 b), **(2)** placer les trois éléments de `WBP_Ceinture` dans le Concepteur (§4.7 b). Voir §7.
+
+### 1. Fichiers créés / modifiés
+**Créés**
+- `Content/Nettoyeur/Outils/` — dossier des outils.
+- `Content/Nettoyeur/Outils/DA_Outil_Eponge.uasset`, `DA_Outil_Serpillere.uasset`, `DA_Outil_Chiffon.uasset` — Data Assets `ToolDataAsset` (nom, poids, efficacité, souillure).
+- `Content/Nettoyeur/Outils/BP_Outil_Eponge.uasset`, `BP_Outil_Serpillere.uasset`, `BP_Outil_Chiffon.uasset` — Blueprints enfants de `Outil` (mesh de forme de base + Data Asset + position en main).
+- `Content/Nettoyeur/Outils/WBP_Ceinture.uasset` — Widget Blueprint enfant de `WidgetCeinture`. **Concepteur encore vide** (voir §4.7 b).
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_OutilSouille.uasset` — type de preuve de l'outil taché de sang.
+- `Content/Input/Actions/IA_RamasserOutil`, `IA_LacherOutil`, `IA_Emplacement1` à `IA_Emplacement4` (`.uasset`) — six Input Actions booléennes.
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/C/J3/…`, `…/7/O6/…`, `…/5/VK/…` — les trois outils posés dans le niveau ([One File Per Actor](#notion-ofpa)).
+
+**Modifiés**
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_Sang`, `DA_TypePreuve_TracePas`, `DA_TypePreuve_Empreinte` — liste *Outils Compatibles* remplie.
+- `Content/Input/IMC_Default.uasset` — 10 lignes de mapping ajoutées.
+- `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter.uasset` — Class Defaults *Outils | Entrees* et *Outils | Interface*. **Graphe non modifié.**
+- `Content/Nettoyeur/WBP_Interaction.uasset` — ligne *Ramasser* de *Textes Interactions* enregistrée dans l'asset.
+- `Content/FirstPerson/Lvl_FirstPerson.umap` — réenregistré par **Enregistrer le niveau** (2 octets de différence d'en-tête ; les acteurs sont dans les fichiers externes).
+
+Tous ces fichiers passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune (code de `gameplay-cpp`, voir son journal, entrée T006).
+
+### 3. Configuration
+Aucun réglage de projet modifié.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- Niveau ouvert : `Lvl_FirstPerson`, aucun PIE en cours.
+- Inventaire : aucun dossier `Outils`, aucun asset d'outil, aucune Input Action d'outil. Les classes `ToolDataAsset`, `Outil`, `WidgetCeinture` sont bien chargées (C++ compilé pris en compte).
+- `IMC_Default` : **F** et **G** ne servaient à rien (lignes existantes : Espace, ZQSD, flèches, E, R, clics, molette).
+
+#### 4.1 Data Assets des outils (procédure A)
+Voir [Data Asset](gameplay-cpp.md#notion-data-asset).
+1. **Navigateur de contenu (Content Browser)** → `Content/Nettoyeur/` → clic droit dans le vide → **Nouveau dossier (New Folder)** → `Outils` → double-clic pour entrer.
+2. Clic droit → **Divers (Miscellaneous)** → **Data Asset** → dans la fenêtre, taper `ToolDataAsset`, le choisir → **Sélectionner (Select)** → nommer `DA_Outil_Eponge`. Recommencer pour `DA_Outil_Serpillere` et `DA_Outil_Chiffon`.
+3. Ouvrir chacun (double-clic) → **Détails (Details)** :
+
+   | Champ (catégorie) | `DA_Outil_Eponge` | `DA_Outil_Serpillere` | `DA_Outil_Chiffon` |
+   |---|---|---|---|
+   | Nom Affiche (Outil) | `Éponge` | `Serpillière` | `Chiffon` |
+   | Icone (Outil) | vide | vide | vide |
+   | Poids (Outil) | 0,3 | 2 | 0,2 |
+   | Progression Par Essuyage (Outil \| Nettoyage) | 0,25 | 0,5 | 0,25 |
+   | Devient Souille (Outil \| Souillure) | ✓ | ✓ | ☐ |
+   | Type Preuve Souillure | `DA_TypePreuve_OutilSouille` | `DA_TypePreuve_OutilSouille` | vide (grisé) |
+   | Intensite Souillure Par Essuyage | 0,25 | 0,25 | 0,25 (grisé, sans effet) |
+
+   *Type Preuve Souillure* ne peut être choisi qu'**après** l'étape 4.3 (le DA n'existe pas encore) : revenir ici ensuite. Le champ est grisé tant que *Devient Souille* est décoché ([EditCondition](gameplay-cpp.md#notion-editcondition)).
+4. **Enregistrer (Save)** (Ctrl+S) dans chaque fenêtre.
+
+#### 4.2 Blueprints des outils (procédure B)
+Voir [Blueprint enfant](#notion-blueprint-enfant), [Class Defaults](#notion-class-defaults), [composant hérité](#notion-composants-herites).
+1. Dans `Content/Nettoyeur/Outils/` : clic droit → **Classe Blueprint (Blueprint Class)** → **Toutes les classes (All Classes)** → chercher `Outil` → **Sélectionner** → `BP_Outil_Eponge`. Double-clic pour l'ouvrir.
+2. Panneau **Composants** → cliquer **MeshOutil** (racine héritée du C++) → **Détails** :
+   - **Static Mesh** → *Static Mesh* = `Cube` (cocher **Afficher le contenu du moteur (Show Engine Content)** dans les options de la liste si besoin ; chemin `/Engine/BasicShapes/Cube`).
+   - **Matériaux** → *Élément 0* = `BasicShapeMaterial` (`/Engine/BasicShapes/`).
+   - **Transformation** → *Échelle (Scale)* = **(0,12 ; 0,08 ; 0,05)**.
+   - **Physique** et **Collision** : ne rien toucher (*Simulate Physics* ✓ et préréglage *PhysicsActor*, déjà réglés par le C++ — vérifié).
+3. Bouton **Class Defaults** → **Détails** → **Outil** → *Donnees Outil* = `DA_Outil_Eponge` ; **Outil | En main** → *Decalage En Main* = (45 ; 25 ; −25), *Rotation En Main* = (0 ; 0 ; 0).
+4. **Compiler (Compile)** → **Enregistrer (Save)**.
+5. Même méthode pour les deux autres :
+
+   | | `BP_Outil_Eponge` | `BP_Outil_Serpillere` | `BP_Outil_Chiffon` |
+   |---|---|---|---|
+   | Static Mesh | `Cube` | `Cylinder` | `Cube` |
+   | Échelle | (0,12 ; 0,08 ; 0,05) | (0,04 ; 0,04 ; 1,0) | (0,2 ; 0,2 ; 0,02) |
+   | Taille réelle | 12 × 8 × 5 cm | Ø 4 cm × 100 cm | 20 × 20 × 2 cm |
+   | Donnees Outil | `DA_Outil_Eponge` | `DA_Outil_Serpillere` | `DA_Outil_Chiffon` |
+   | Decalage En Main | (45 ; 25 ; −25) | (70 ; 35 ; −45) | (45 ; 25 ; −25) |
+   | Rotation En Main | (0 ; 0 ; 0) | Pitch (Y) = **−60** | (0 ; 0 ; 0) |
+
+   Pourquoi ces échelles : les formes de base du moteur font **100 cm** de côté (le cylindre 100 cm de haut, 100 cm de diamètre) ; une échelle de 0,12 donne donc 12 cm. Ce sont des tailles d'objets réels tenus à une main (la serpillière : le manche seul), en attendant les meshes de la piste art.
+6. Vérifié dans chaque BP : composant **ProfilInteractions** → *Allowed Interactions* = **[Ramasser]** (mis par le C++ ; ne pas l'enlever).
+
+#### 4.3 Types de preuve (procédure C)
+1. `Content/Nettoyeur/Preuves/Types/` → clic droit → **Divers** → **Data Asset** → `EvidenceTypeDataAsset` → `DA_TypePreuve_OutilSouille`. Ouvrir → **Détails** :
+   - *Famille* = **Sang** ; *Nom Affiche* = `Outil souillé` ; *Description* = `Un outil de nettoyage taché de sang.` ;
+   - *Gravite Par Defaut* = **3** ; *Visibilite* = **Directe** ;
+   - *Classe A Apparaitre* = **vide** (« Aucun ») : cette preuve n'apparaît jamais seule, le C++ l'ajoute à l'outil lui-même (D022) ;
+   - *Outils Compatibles* = **vide**.
+   **Enregistrer**.
+2. Revenir dans `DA_Outil_Eponge` et `DA_Outil_Serpillere` → *Type Preuve Souillure* = `DA_TypePreuve_OutilSouille` → **Enregistrer** (fait en 4.1).
+3. Compatibilités : ouvrir chaque type → catégorie **Type de preuve | Outils** → *Outils Compatibles* → bouton **+** une fois par outil → choisir le DA dans la liste de chaque case :
+
+   | Type de preuve | Case 0 | Case 1 |
+   |---|---|---|
+   | `DA_TypePreuve_Sang` | `DA_Outil_Eponge` | `DA_Outil_Serpillere` |
+   | `DA_TypePreuve_TracePas` | `DA_Outil_Serpillere` | `DA_Outil_Eponge` |
+   | `DA_TypePreuve_Empreinte` | `DA_Outil_Chiffon` | — |
+
+   L'ordre compte : c'est l'ordre des noms dans le prompt « Il faut : Éponge ou Serpillière ». **Enregistrer** les trois.
+
+#### 4.4 Entrées (procédure D)
+Voir [Input Action et IMC](#notion-enhanced-input).
+1. `Content/Input/Actions/` → clic droit → **Entrée (Input)** → **Action d'entrée (Input Action)** → `IA_RamasserOutil`. Ouvrir : *Value Type* = **Digital (bool)** (valeur par défaut), aucun *Trigger*, aucun *Modifier*. **Enregistrer**.
+2. Idem : `IA_LacherOutil`, `IA_Emplacement1`, `IA_Emplacement2`, `IA_Emplacement3`, `IA_Emplacement4`.
+3. Ouvrir `Content/Input/IMC_Default` → **Mappings** → bouton **+** (une ligne par touche) → choisir l'action dans la liste, puis cliquer l'icône clavier et appuyer sur la touche (ou la choisir dans la liste déroulante) :
+
+   | Action | Touche(s) (nom dans la liste) |
+   |---|---|
+   | `IA_RamasserOutil` | **F** |
+   | `IA_LacherOutil` | **G** |
+   | `IA_Emplacement1` | **1** (`One`) **et** **&** (`Ampersand`) |
+   | `IA_Emplacement2` | **2** (`Two`) **et** **é** (`E_AccentAigu`) |
+   | `IA_Emplacement3` | **3** (`Three`) **et** **"** (`Quote`) |
+   | `IA_Emplacement4` | **4** (`Four`) **et** **'** (`Apostrophe`) |
+
+   Soit **10 lignes**, sans Trigger ni Modifier. La ligne `IA_PuissanceLancer` → *Mouse Wheel Axis* reste **inchangée**. **Enregistrer**. Voir la notion [touches AZERTY](#notion-touches-azerty) ci-dessous.
+
+<a id="notion-touches-azerty"></a>
+> **Notion nouvelle — Plusieurs touches pour une même action, et touches AZERTY dans Enhanced Input**
+> Un **Input Mapping Context** peut contenir **plusieurs lignes pour la même Input Action** : chaque ligne relie une touche à l'action, et n'importe laquelle la déclenche. Le code (ou le graphe) n'écoute que l'action ; il ne sait pas quelle touche a servi.
+> Sur un clavier **AZERTY**, la rangée du haut tapée sans Maj produit `&`, `é`, `"`, `'`… Unreal nomme alors la touche d'après **le caractère imprimé** : `Ampersand`, `E_AccentAigu`, `Quote`, `Apostrophe`, et **non** `One`, `Two`… C'est pourquoi chaque emplacement a deux lignes : `One` (QWERTY, pavé du haut avec Maj, ou clavier d'un autre joueur) et `Ampersand` (AZERTY sans Maj). Les lettres, elles, ne posent pas ce problème (`F`, `G`, `Z`, `Q` ont le même nom partout).
+> Exemple : `IA_Emplacement2` ← `Two` **et** `E_AccentAigu` ; sur ton clavier, appuyer sur la touche « é/2 » sans Maj déclenche la ligne `E_AccentAigu`.
+
+#### 4.5 `BP_FirstPersonCharacter` (procédure E)
+**a) Class Defaults — fait.**
+1. Ouvrir `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` → bouton **Class Defaults** → **Détails** :
+   - **Outils | Entrees** : *Action Ramasser Outil* = `IA_RamasserOutil` ; *Action Lacher Outil* = `IA_LacherOutil` ; *Actions Emplacements* → **+** quatre fois → cases 0 à 3 = `IA_Emplacement1`, `IA_Emplacement2`, `IA_Emplacement3`, `IA_Emplacement4` (dans cet ordre) ; *Action Molette* = `IA_PuissanceLancer`.
+   - **Outils | Interface** : *Classe Widget Ceinture* = `WBP_Ceinture`.
+2. Panneau **Composants** → composant hérité **Inventaire** : *Nombre Emplacements* 4, *Reduction Vitesse Max* 0,3, *Poids De Reference* 5, *Distance Lacher* 70 — valeurs du C++, **non modifiées**.
+3. **Compiler** → **Enregistrer**.
+
+**b) Graphe — À FAIRE PAR LE DÉVELOPPEUR : supprimer le bloc molette.**
+Pourquoi ce n'est pas fait : les nœuds d'un graphe ne sont pas accessibles proprement par Python (on peut les lister, pas lire leur action ni les supprimer), et je n'ai pas piloté l'interface à l'écran. Tant que ce bloc reste, **un cran de molette, lancer armé, change la puissance de deux pas** (une fois par le C++ `UtiliserMolette`, une fois par le graphe) : c'est le test Q10 de la QA.
+1. Ouvrir `BP_FirstPersonCharacter` → onglet **Event Graph**.
+2. `Ctrl+F` → taper `IA_PuissanceLancer` → double-clic sur le résultat : la vue se centre sur le nœud rouge **EnhancedInputAction IA_PuissanceLancer**.
+3. Clic sur ce nœud, puis `Ctrl`+clic sur le nœud **Ajuster Puissance Lancer** relié à sa broche d'exécution. S'il y a un nœud **Get Interaction Component** (ou la variable *Interaction Component*) relié **uniquement** à *Ajuster Puissance Lancer*, `Ctrl`+clic dessus aussi ; s'il part aussi vers un autre nœud, **le laisser**.
+4. Touche **Suppr** : les nœuds et leurs fils disparaissent.
+5. Ne toucher à aucun autre bloc (Grab, Lancer, Pull, Essuyer, déplacement, caméra).
+6. **Compiler** (0 erreur, 0 avertissement) → **Enregistrer**. Une capture de la zone vide pour la QA est bienvenue.
+Rien à ajouter : F, G, 1–4 et la molette sont branchés en C++ (`APersonnageNettoyeur::SetupPlayerInputComponent`, voir [entrées en C++](gameplay-cpp.md#notion-entrees-cpp)).
+
+#### 4.6 `WBP_Interaction` (procédure F)
+1. Ouvrir `Content/Nettoyeur/WBP_Interaction` → onglet **Graphe** → bouton **Class Defaults** → **Interaction | Prompt** → *Textes Interactions*.
+2. Constat : la ligne **Ramasser → `F : Ramasser`** était **déjà affichée** (valeur venue du C++, la table de ce Blueprint n'avait pas été surchargée). Je l'ai quand même **saisie dans l'asset** (même texte) pour qu'elle y soit écrite noir sur blanc — geste manuel : si la ligne manque, **+** → clé **Ramasser**, valeur `F : Ramasser`.
+3. *Texte Outil Requis* = `Il faut : {Outils}` (valeur C++, inchangée ; `{Outils}` doit rester tel quel).
+4. **Compiler** → **Enregistrer**. Contrôle : le fichier `.uasset` contient bien le texte `F : Ramasser`.
+
+#### 4.7 `WBP_Ceinture` (procédure G)
+**a) Création — fait.**
+1. `Content/Nettoyeur/Outils/` → clic droit → **Interface utilisateur (User Interface)** → **Widget Blueprint** → **Toutes les classes** → `WidgetCeinture` → **Sélectionner** → `WBP_Ceinture`. (Autre chemin : créer un *User Widget*, puis **Graphe → Paramètres de classe (Class Settings) → Classe parente (Parent Class)** = `WidgetCeinture`.) Voir la notion [Widget Blueprint enfant d'une classe C++](#notion-widget-parent-cpp).
+2. **Class Defaults → Ceinture** : valeurs du C++ conservées (*Taille Case* 64, *Ecart Cases* 6, *Taille Police* 10, *Format Poids* `Poids : {Poids} kg`, *Duree Message* 2,5).
+3. **Compiler** → **Enregistrer**.
+
+**b) Concepteur — À FAIRE PAR LE DÉVELOPPEUR.** L'arbre de widgets du Concepteur n'est pas modifiable par Python (la racine de l'arbre n'est pas exposée). Sans ces trois éléments, le jeu marche mais **la barre est invisible** (les liaisons sont facultatives, donc aucun message d'erreur).
+1. Ouvrir `WBP_Ceinture` → onglet **Concepteur (Designer)**.
+2. **Palette** → glisser un **Canvas Panel** dans la **Hiérarchie** (il devient la racine). Le sélectionner → **Détails** → *Visibility* = **Not Hit-Testable (Self & All Children)** (la barre ne capte pas la souris).
+3. Glisser un **Horizontal Box** sur le Canvas Panel → en haut des **Détails**, le renommer **`BoiteCases`** (nom exact, sensible à la casse) :
+   - *Anchors* (Ancres) → le préréglage **en bas au centre** ;
+   - *Position X* = 0, *Position Y* = −20 ; *Alignment* = (0,5 ; 1,0) ; *Size To Content* ✓.
+   - Le laisser **vide** : le C++ y crée une case par emplacement au lancement.
+4. Glisser un **Text** sur le Canvas → renommer **`TextePoids`** → mêmes ancres, *Position X* 0, *Position Y* = −100, *Alignment* (0,5 ; 1,0), *Size To Content* ✓, *Font → Size* = 14.
+5. Glisser un **Text** → renommer **`TexteMessage`** → mêmes ancres, *Position X* 0, *Position Y* = −130, *Alignment* (0,5 ; 1,0), *Size To Content* ✓, *Color and Opacity* = orange (ex. R 1, G 0,5, B 0), *Font → Size* = 16. (Le C++ le cache au démarrage.)
+6. Vérifier que les trois éléments ont **Is Variable** ✓ (case à côté du nom, en haut des Détails).
+7. **Compiler** : le **Résultat de la compilation (Compiler Results)** ne doit rien dire sur « BindWidget ». Puis **Enregistrer**.
+8. Contrôle : **Jouer** → en bas de l'écran, 4 cases numérotées 1 à 4 et `Poids : 0,0 kg`.
+
+<a id="notion-widget-parent-cpp"></a>
+> **Notion nouvelle — Widget Blueprint enfant d'une classe C++ (liaison par le nom)**
+> Comme un Blueprint d'acteur peut hériter d'une classe C++ ([Blueprint enfant](#notion-blueprint-enfant)), un **Widget Blueprint** peut avoir pour **classe parente** une classe C++ dérivée de `UUserWidget` (ici `UWidgetCeinture`). Le C++ apporte la logique (écouter l'inventaire, construire les cases) ; le Widget Blueprint apporte la **mise en page** faite à la souris dans le Concepteur.
+> Le lien entre les deux se fait **par le nom** : une variable C++ marquée [`BindWidget` / `BindWidgetOptional`](gameplay-cpp.md#notion-bindwidget) nommée `BoiteCases` est remplie avec l'élément du Concepteur qui porte **exactement** ce nom et ce type (ici un *Horizontal Box*). Une faute de frappe (`Boitecases`) = pas de liaison. Avec `BindWidget`, la compilation échoue ; avec `BindWidgetOptional` (notre cas), elle réussit et l'élément est simplement ignoré — d'où une barre invisible sans message.
+> On choisit la classe parente à la création (**Toutes les classes**) ou après coup dans **Graphe → Paramètres de classe → Classe parente**.
+
+#### 4.8 `Lvl_FirstPerson` (procédure H)
+1. Le **Player Start** est en (0 ; 0 ; 302) et regarde vers +X ; le sol est à Z = 210 (vérifié). Les deux taches de sang sont en (150 ; 0) et (−60 ; −150).
+2. Glisser depuis le Content Browser dans le viewport, puis régler **Détails → Transformation** :
+
+   | Acteur (libellé) | Position (X ; Y ; Z) | Rotation |
+   |---|---|---|
+   | `BP_Outil_Eponge` | (250 ; −50 ; 213) | (0 ; 0 ; 0) |
+   | `BP_Outil_Serpillere` | (250 ; 0 ; 212,5) | Pitch (Y) = **90** (couchée, manche dans l'axe X) |
+   | `BP_Outil_Chiffon` | (250 ; 50 ; 211,5) | (0 ; 0 ; 0) |
+
+   Soit 2,5 m devant le joueur, 50 cm d'écart, posés juste au-dessus du sol (la physique les fait tomber de quelques millimètres). La serpillière est couchée pour ne pas tomber au lancement ; la placer debout la ferait basculer.
+3. **Fichier → Enregistrer le niveau** (Ctrl+S). Trois nouveaux fichiers d'acteurs apparaissent dans `__ExternalActors__` ([One File Per Actor](#notion-ofpa)).
+
+### 5. Compilation et tests
+- Compilation C++ : aucune (déjà faite, `c1cb991`). Blueprints : chaque BP, le WBP et le personnage compilés sans erreur.
+- **Contrôle rapide (PIE)** — procédure : **Jouer** (Play) dans `Lvl_FirstPerson` ; console (touche `²` / `` ` ``) :
+  1. `Nettoyeur.Inventaire` → attendu 0/4, poids 0, vitesse = base. **Obtenu :** `Inventaire : 0/4 emplacement(s) | En main = rien | Poids = 0.00 kg (reference 5.00 kg) | Vitesse = 600.0 cm/s (base 600.0, reduction 0.0 %)`, 4 lignes `(vide)`.
+  2. `Nettoyeur.TestDonnerOutil /Game/Nettoyeur/Outils/BP_Outil_Eponge` → **Obtenu :** `Outil ramasse : BP_Outil_Eponge_C_0 dans l'emplacement 1.`
+  3. `Nettoyeur.Inventaire` → **Obtenu :** `1/4 … Poids = 0.30 kg … Vitesse = 589.2 cm/s (base 600.0, reduction 1.8 %)` et `[1] … (Éponge) 0.30 kg Souillure=non`. Calcul attendu : 600 × (1 − 0,3 × 0,3/5) = 600 × 0,982 = **589,2** ✓.
+  4. Lecture (sans rien modifier) des outils du monde PIE : les trois outils posés sont bien **Au sol** à leur place, avec le bon Data Asset ; la serpillière a roulé de 5 cm (cylindre couché), sans conséquence.
+  5. Arrêt du PIE (**Stop** / Échap).
+- **Log** (`Saved/Logs/Nettoyeur.log`, depuis le lancement du PIE) : **aucune ligne Warning ni Error**.
+- **Non testé ici** (rôle de la QA, et dépend des deux gestes manuels) : F / G / 1–4 / molette au clavier, affichage de la barre, nettoyage filtré, souillure.
+
+### 6. Git
+- Branche `tache/T006-outils-inventaire`, **aucun commit** (consigne de l'orchestrateur). Fichiers listés au §1, tous en LFS.
+
+### 7. Résultat et points ouverts
+- **Fait :** procédures A, B, C, D, E.1–E.2 (Class Defaults), F, G.1 (création), H ; contrôle PIE OK.
+- **À faire par le développeur (avant la QA) :**
+  1. **§4.5 b** — supprimer le bloc *IA_PuissanceLancer → Ajuster Puissance Lancer* du graphe de `BP_FirstPersonCharacter`, Compiler, Enregistrer.
+  2. **§4.7 b** — placer `BoiteCases`, `TextePoids`, `TexteMessage` dans le Concepteur de `WBP_Ceinture`, Compiler, Enregistrer.
+- **À vérifier en jeu :** les touches AZERTY (`&`, `é`, `"`, `'`) déclenchent bien les emplacements (test Q2/Q3) ; la position en main de la serpillière (valeurs de départ, à ajuster à l'œil).
+- **Remarque :** le log nomme l'outil donné par la console `BP_Outil_Eponge_C_0` puis `BP_Outil_Eponge0` (nom interne puis libellé) : sans conséquence, signalé à `gameplay-cpp` pour cohérence des messages.
+- **Pièges rencontrés (fil pédagogique) :**
+  - Le nom Python d'un booléen C++ `bDevientSouille` est `devient_souille` (le `b` disparaît) ; dans l'éditeur, il s'affiche *Devient Souille*.
+  - Les tailles des formes de base : 100 cm → échelle 0,12 = 12 cm.
+  - Sur clavier AZERTY, « 1 » n'est pas la touche `One` mais `Ampersand`.
+  - Une table (*Map*) héritée du C++ peut déjà contenir la nouvelle ligne si le Blueprint ne l'a jamais surchargée : regarder avant d'ajouter.
+  - Un Widget Blueprint aux liaisons **facultatives** compile sans erreur même vide : « ça compile » ne veut pas dire « ça s'affiche ».
+  - Ce qui ne se scripte pas proprement (nœuds d'un graphe, arbre du Concepteur) se fait à la main.
+
+### 8. Correspondance appels MCP → gestes manuels
+| Appel MCP (résumé) | Ce que ça a fait | Geste manuel équivalent |
+|---|---|---|
+| `ue_status` | Vérifie la connexion à l'éditeur | — |
+| `ue_python` : registre d'assets sur `/Game/Nettoyeur`, `/Game/Input`, `/Game/FirstPerson/Blueprints` | Inventaire de l'existant | Parcourir ces dossiers dans le Content Browser |
+| `ue_python` : `AssetTools.create_asset` + `DataAssetFactory` (classe `EvidenceTypeDataAsset` / `ToolDataAsset`) | Crée les 4 Data Assets | §4.1 étape 2, §4.3 étape 1 |
+| `ue_python` : `set_editor_property` sur les DA puis `save_asset` | Remplit nom, poids, efficacité, souillure, famille, gravité, compatibilités | §4.1 étape 3, §4.3 ; Ctrl+S |
+| `ue_python` : `create_asset` + `BlueprintFactory` (parent `Outil`) ; propriétés du **Class Default Object** et de son composant `MeshOutil` ; `compile_blueprint` ; `save_asset` | Crée et règle les 3 `BP_Outil_*` | §4.2 (Composants → MeshOutil ; Class Defaults ; Compiler ; Enregistrer) |
+| `ue_python` : `create_asset` + `InputAction_Factory` ; `value_type` = Boolean | Crée les 6 IA | §4.4 étapes 1–2 |
+| `ue_python` : `IMC_Default.map_key(action, touche)` ×10 | Ajoute les lignes de mapping | §4.4 étape 3 (+, action, touche) |
+| `ue_python` : propriétés du CDO de `BP_FirstPersonCharacter` ; compile ; save | Règle les entrées et la classe de la barre | §4.5 a |
+| `ue_python` : lecture des nœuds de l'Event Graph | Liste les nœuds ; impossible de lire leur action ou de les supprimer | → geste manuel §4.5 b |
+| `ue_python` : `textes_interactions[Ramasser]` sur le CDO de `WBP_Interaction` | Écrit la ligne dans l'asset | §4.6 |
+| `ue_python` : `create_asset` + `WidgetBlueprintFactory` (parent `WidgetCeinture`) ; compile ; save | Crée `WBP_Ceinture` | §4.7 a |
+| `ue_python` : `line_trace_single` vers le bas en (250 ; y) | Mesure la hauteur du sol (Z = 210) | Regarder la position Z du sol dans les Détails / poser l'objet avec **Fin** (End) pour le coller au sol |
+| `ue_python` : `EditorActorSubsystem.spawn_actor_from_class` ×3 ; `save_current_level` | Pose les 3 outils, enregistre le niveau | §4.8 (glisser-déposer, Transformation, Ctrl+S) |
+| `ue_python` : `editor_request_begin_play` / `editor_request_end_play` | Lance / arrête le PIE | Boutons **Jouer** / **Arrêter** |
+| `ue_console_command` : `Nettoyeur.Inventaire`, `Nettoyeur.TestDonnerOutil …` | Commandes de test | Console en jeu (touche `²`) |
+| `ue_python` : lecture des outils du monde PIE (`get_all_actors_of_class`, lecture seule) | Vérifie position, état, Data Asset | Pendant le jeu : **Éjecter (F8)** puis sélectionner l'acteur dans l'Organiseur |
+
+---
+
 ## T005 — Types de preuve en données : Data Assets et câblage (éditeur) — 2026-12-09
 
 **Objectif :** créer les trois types de preuve (Data Assets de classe `EvidenceTypeDataAsset`), faire pointer `BP_PreuveNettoyable` (donc `BP_TacheSang`) vers le type Sang et le cube de test du niveau vers le type Empreinte, puis vérifier le score au lancement.

@@ -26,7 +26,9 @@ La session principale joue le rôle d'**orchestrateur** ; les sous-agents sont d
 | `doc/CONVENTION.md` | **Convention de documentation obligatoire** |
 | `doc/art/pipeline.md` | **Pipeline Blender → Unreal** : dossiers, nommage, échelle, export, import (piste art) |
 | `doc/art/charte.md` | Charte visuelle : style, palette, budgets (piste art) |
-| `doc/taches/` | Fiches des tâches (`T00X` code, `A00X` art) |
+| `doc/sprints/` | **Sprints** (D023) : sprint en cours, backlog de sprint, suivi, journal ; chaque sprint finit par un exécutable |
+| `doc/feuille-de-route.md` | Backlog produit (B07–B20 : tout le jeu, pris par les sprints) |
+| `doc/taches/` | Fiches des tâches (`T00X` code, `A00X` art), chacune terminée par un **Fil pédagogique** |
 
 Ne jamais confondre ce que le GDD **décrit** avec ce qui est **implémenté**. Seul `doc/00_etat-projet.md` fait foi sur l'état réel.
 
