@@ -86,9 +86,9 @@ AHousse::AHousse()
 	Depot = CreateDefaultSubobject<UComposantDepot>(TEXT("Depot"));
 	Depot->DefinirVolume(ZoneDepot);
 
-	// Grab (clic gauche) pour la porter, Utiliser (E) pour l'ouvrir / la fermer (D002, D025).
+	// Grab (clic droit maintenu, D019) pour la porter, Utiliser (E) pour l'ouvrir / la fermer (D002, D025).
 	// D037 : Grab remplace Pull. Pas de Launch : en main, le mode lancer est refuse
-	// (UInteractionComponent::GetObjetLancable lit ce profil) et le clic gauche la pose.
+	// (UInteractionComponent::GetObjetLancable lit ce profil) et relacher le clic droit la pose.
 	ProfilInteractions = CreateDefaultSubobject<UInteractionProfileComponent>(TEXT("ProfilInteractions"));
 	ProfilInteractions->AllowedInteractions.Add(EInteractionType::Grab);
 	ProfilInteractions->AllowedInteractions.Add(EInteractionType::Utiliser);

@@ -251,11 +251,11 @@ Mêmes 13 preuves, **total 53** : sans rien faire, la police voit 40 → **75,5 
 - **PIE 2 — cachette 2** (`BugItGo 1795 900 100 0 180 0`, 3 s, vitesse 1) : arrêts 0, 3, 4, 6, 8, 10, 12, 14, 16, 19 (3,0 s), **aucun `passage bloque`**, **jamais `voit le joueur`**, `ECHEC | RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2` ; durée **79,3 s** (14:41:51,1 → 14:43:10,4).
 - **PIE 3 — hors cachette** (840 ; 1125) : `voit le joueur` après l'arrêt 14, en arrivant à la chambre, puis `joueur vu depuis 0.67 s, arrestation` → **`ECHEC | Raison = Arrete`** (66,6 s après le début de la ronde).
 - **PIE 4 — D037 + scénario de réussite** (vraies entrées de mouvement, [notion](#notion-slomo-pie)) :
-  1. joueur en (230 ; 1190) regard sud, tangage −50° → cible = `Housse` → `ActionPrincipale` (clic gauche) → tenue ; 6 crans de molette (`TournerObjetTenu`) → la housse tourne de 90° ;
-  2. demi-tour, marche vers le nord : la housse passe **P1** (120 cm) et entre au salon ; posée (clic gauche) en (444 ; 465) ;
+  1. joueur en (230 ; 1190) regard sud, tangage −50° → cible = `Housse` → `Grab` (clic droit maintenu) → tenue ; 6 crans de molette (`TournerObjetTenu`) → la housse tourne de 90° ;
+  2. demi-tour, marche vers le nord : la housse passe **P1** (120 cm) et entre au salon ; posée (relâcher le clic droit) en (444 ; 465) ;
   3. **intangible** : le joueur traverse la housse au sol (aller-retour de (323 ; 449) à (560 ; 470)) → la housse n'a **pas bougé** (déplacement 0,00 cm) ;
   4. `Nettoyeur.Housse ouvrir` puis `Nettoyeur.TestRanger` du corps et des 3 morceaux (raccourci : le rangement réel par traîne n'a pas été refait), `fermer` → `4 objet(s) … Masse contenu = 88.0 kg | Facteur de vitesse = 0.47` ;
-  5. ressaisie (clic gauche), 6 crans dans l'autre sens (grand côté vers l'est), marche plein est sur y = 310 : la housse passe **P3** puis **P2** ; vitesse du joueur **283 cm/s** (600 × 0,47, D037) ; le joueur s'arrête au bloqueur (x 1942), la housse est dans la zone ; lâchée (clic gauche) → **`Housse evacuee dehors : Housse, 4 preuve(s) evacuee(s)`** ;
+  5. ressaisie (clic droit maintenu), 6 crans dans l'autre sens (grand côté vers l'est), marche plein est sur y = 310 : la housse passe **P3** puis **P2** ; vitesse du joueur **283 cm/s** (600 × 0,47, D037) ; le joueur s'arrête au bloqueur (x 1942), la housse est dans la zone ; lâchée (relâcher le clic droit) → **`Housse evacuee dehors : Housse, 4 preuve(s) evacuee(s)`** ;
   6. **couteau** : joueur en (61 ; 65), tangage −45°, lacet 97° → cible = `Couteau_DerriereCanape` (vraie visée) → saisi → marche jusqu'à (560 ; 170), regard nord → `EntrerModeLancer` + `ActionPrincipale` → `Preuve evacuee dehors : Couteau_DerriereCanape` (F1) ;
   7. **lampe** → F1, **chaise** → F2 : même geste (viser, saisir, marcher, lancer) → `Preuve evacuee dehors` pour chacune ;
   8. F3, F4 et PE : outil posé devant l'ouverture et lancé par une vitesse ([notion](#notion-test-lancer-script)) → `Outil jete dehors` : `Outil_Serpillere` (F3), `Outil_Chiffon` (F4), `Outil_Eponge` (PE) ;
@@ -288,7 +288,7 @@ Aucun commit (consigne). À committer : `Content/Nettoyeur/Maps/L_Maison.umap`, 
 | `CheminRonde.set_editor_property("points", [PointRonde(position, arret)])` ; `Policier_1.set_editor_property("duree_arret", 3)` | Détails → Ronde → Points ; Policier \| Chemin → Duree Arret |
 | `capsule_trace_single_by_profile(…, "Pawn")`, `line_trace_single`, `sphere_trace_single(_by_profile)`, simulation de la ronde | PIE + `Nettoyeur.Ronde.Debug 1`, marcher / lancer / se cacher, lire le log |
 | `editor_request_begin_play` / `end_play` ; `execute_console_command(…)` | bouton Jouer / Échap ; touche ² → commande |
-| PIE : `set_control_rotation`, `InteractionComponent.action_principale`, `tourner_objet_tenu(±1)`, `entrer_mode_lancer` | tourner la souris ; clic gauche ; molette ; clic droit maintenu |
+| PIE : `set_control_rotation`, `InteractionComponent.action_principale`, `tourner_objet_tenu(±1)`, `entrer_mode_lancer` | tourner la souris ; clic droit maintenu (porter) ; molette ; clic gauche (armer le lancer) *(touches D019, corrigé après QA R7)* |
 | PIE : rappel d'image (`register_slate_post_tick_callback`) qui appelle `add_movement_input` vers des points | marcher avec ZQSD |
 | PIE : `slomo 0.25` / `0.5` / `1` | (rien : en jeu normal à 60 images/s ce n'est pas nécessaire) |
 | PIE : `ProceduralMeshLibrary.get_section_from_procedural_mesh(ChampVision, 0)` | regarder la zone jaune au sol pendant la ronde |
@@ -375,9 +375,9 @@ J'ai corrigé **le journal**, pas le niveau : `Sol_Dehors` porte bien `WorldGrid
 - **PIE 2 — le couteau à la vraie visée, puis un vrai lancer** :
   1. Joueur posé en (50 ; 65), au nord du canapé, au-dessus de l'ouverture de la fente ; regard tourné vers le couteau (*Control Rotation* : tangage **−45°**, lacet 94°). Caméra mesurée en (51 ; 52 ; 168), couteau à **233 cm**.
   2. `GetCurrentFocus` de l'`InteractionComponent` = **`Couteau_DerriereCanape`** (la vraie visée du jeu, pas un rayon à moi).
-  3. `ActionPrincipale` (= clic gauche) → `IsHoldingObject` = **vrai** ; le couteau sort de la fente (z 0,5 → 56).
+  3. saisie (= clic droit maintenu, D019) → `IsHoldingObject` = **vrai** ; le couteau sort de la fente (z 0,5 → 56).
   4. Joueur déplacé par petits pas de 40–50 cm (déplacement **avec collision**) le long du mur nord, puis vers (436 ; 238), face au nord, tangage +5° : le couteau tenu suit et se place devant la fenêtre F1 (473 ; 137 ; 137).
-  5. `EntrerModeLancer` (= clic droit maintenu) → `IsModeLancer` = vrai ; `ActionPrincipale` (= clic gauche) → le couteau part → log **`Preuve evacuee dehors : Couteau_DerriereCanape (Couteau), gravite 6.00`** ; il finit dehors en y = −32.
+  5. armer le lancer (= clic gauche pendant le port, D019) → `IsModeLancer` = vrai ; lancer (= relâcher le clic droit) → le couteau part → log **`Preuve evacuee dehors : Couteau_DerriereCanape (Couteau), gravite 6.00`** ; il finit dehors en y = −32.
   > Un premier essai avait **téléporté** le joueur de 400 cm d'un coup : l'objet tenu, tiré vers le point de saisie, est passé de l'autre côté du mur. Ce n'est pas un défaut du jeu (on ne se téléporte pas en jouant), mais je l'ai jeté et refait le test pas à pas.
 - **Log** (sessions du correctif) : aucun Warning ni Error du jeu. Un seul Warning, du moteur : `Many (31) failed FindConsoleObject() for 'Walk'`, causé par la commande de triche `Walk` tapée en console pendant le test (sans rapport avec le niveau).
 - **Non testés ici** : la vraie traîne de la housse (R1, correctif C++ en cours, retest par la QA après Live Coding) ; la cachette 2 (salle de bain, loin du salon, rien n'y a changé).
@@ -389,7 +389,7 @@ Aucun commit (consigne). En attente : `Content/Nettoyeur/Maps/L_Maison.umap` (LF
 - **R2 corrigé** : la preuve masquée reste invisible pour la ronde et se ramasse avec la vraie visée, puis s'évacue par un vrai lancer.
 - **R3 corrigé** côté doc.
 - **À l'orchestrateur** : l'écart « S'échapper compte le couteau comme vu » (86,8 %) est inchangé (code T007 / T010).
-- **Geste du développeur** : aucun montage. À la validation : aller au nord du canapé (contourner la table basse par l'est), regarder vers le bas dans la fente, clic gauche sur le couteau, puis le lancer par la fenêtre du salon.
+- **Geste du développeur** : aucun montage. À la validation : aller au nord du canapé (contourner la table basse par l'est), regarder vers le bas dans la fente, maintenir le clic droit sur le couteau, puis le lancer (clic gauche pour l'arc, relâcher le clic droit) par la fenêtre du salon.
 
 ### 8. Correspondance appel MCP → geste manuel
 | Appel MCP (`ue_python`) | Geste manuel équivalent |
@@ -400,7 +400,7 @@ Aucun commit (consigne). En attente : `Content/Nettoyeur/Maps/L_Maison.umap` (LF
 | `sphere_trace_single` (rayon 10 cm) depuis la caméra | en PIE, regarder le couteau : le prompt de saisie apparaît |
 | `capsule_trace_single_by_profile(…, "Pawn")` | lancer la ronde et chercher `passage bloque` dans le log ; marcher dans le passage |
 | `load_level(L_Maison)` puis relecture des acteurs | Fichier → Ouvrir le niveau, cliquer les acteurs, lire les Détails |
-| PIE : `pawn.set_actor_location` (avec collision), `controller.set_control_rotation`, `InteractionComponent.get_current_focus`, `action_principale`, `entrer_mode_lancer` | marcher (ZQSD), tourner la souris, clic gauche pour prendre, clic droit maintenu + clic gauche pour lancer |
+| PIE : `pawn.set_actor_location` (avec collision), `controller.set_control_rotation`, `InteractionComponent.get_current_focus`, `action_principale`, `entrer_mode_lancer` | marcher (ZQSD), tourner la souris, clic droit maintenu pour porter, clic gauche pour armer, relâcher le clic droit pour lancer (D019) |
 | `ue_save_all` | Fichier → Enregistrer tout |
 
 ### 9. Pièges pour le fil pédagogique

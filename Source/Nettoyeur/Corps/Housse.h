@@ -12,7 +12,7 @@ class UStaticMeshComponent;
 /**
  * La housse mortuaire (T009, D029) : UNE seule, posee au spawn.
  *
- * - Objet physique PORTE avec Grab (clic gauche, D037) ; E l'ouvre et la ferme (profil
+ * - Objet physique PORTE avec Grab (clic droit maintenu, D019, D037) ; E l'ouvre et la ferme (profil
  *   Utiliser). Pas de Pull ni de Launch : on ne la traine pas, on ne la lance pas.
  * - Intangible pour le joueur (canal Pawn ignore, D037, comme les outils) : il ne peut
  *   plus la cogner. Elle bloque toujours le decor et les objets ; visee et police

@@ -65,3 +65,10 @@ Aucune par l'orchestrateur. Le développeur a fait les tests A, B, C de la proc�
 - En attente du développeur : `Nettoyeur.uproject`, le PointLight non suivi, `BP_FirstPersonCharacter_Backup`.
 - Remarques mineures de la QA laissées en l'état (non bloquantes) : 4 notions sans lien vers la doc officielle, §5 de `gameplay-cpp.md` qui dit « compilation non réalisée » (faite ensuite par QA).
 - Pour la QA : depuis Git Bash, Build.bat échoue à cause de l'espace dans « Program Files » ; le lancer depuis PowerShell (`& "C:/Program Files/.../Build.bat" ...`).
+
+---
+
+## T011 — Corrections R6 / R7 de la revérification QA n° 2 — 2026-12-14
+- **R7 (touches dans la doc)** : depuis D019, porter = **clic droit maintenu**, armer le lancer = clic gauche pendant le port, lancer ou poser = relâcher le clic droit. Corrigé dans la fiche T011 (Q7, Q9, tests 5, 7, 8, 9, 11), les journaux `gameplay-cpp.md` (entrée D037) et `editeur-contenu.md` (entrées T011), `00_etat-projet.md` (inputs), et dans les commentaires de `Housse.cpp/.h`, `InteractionComponent.cpp`. Texte par défaut C++ du prompt Grab (`WidgetInteraction.cpp`) aligné sur celui de `WBP_Interaction` : « Clic droit (maintenir) : Porter » (sans effet en jeu tant que le widget le surcharge ; `.cpp` seul → Live Coding suffit).
+- **R6 (scénario de réussite)** : pas de rééquilibrage. Le saignement du corps traîné et des morceaux portés est voulu (D024, D029) : le scénario de réussite inclut maintenant **nettoyer les traces laissées** (QA : 27,1 % sans, 20,3 % en en nettoyant 2). Valeurs attendues réécrites (Q14, test du développeur 15).
+- **N1** : Q13 précise « vitesse de ronde 1 ». N2–N4 laissés en limites connues (dépôt non réexaminé si la housse est reprise dans la zone ; lancer très rapide à bas FPS ; corps tiré qui pousse la housse ouverte).

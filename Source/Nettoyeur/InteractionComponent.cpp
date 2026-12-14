@@ -400,7 +400,7 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
 void UInteractionComponent::ReleaseGrab()
 {
     // Mode lancer : ReleaseGrab LANCE l'objet, à la vitesse que montre la trajectoire
-    // (appelé par ActionPrincipale, clic gauche, depuis D018).
+    // (au relâcher du clic droit quand le mode est armé, D019).
     if (bModeLancer)
     {
         if (UPrimitiveComponent* HeldComponent = GetObjetLancable())

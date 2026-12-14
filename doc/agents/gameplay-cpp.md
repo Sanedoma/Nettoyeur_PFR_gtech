@@ -234,7 +234,7 @@ Préalable : §4 fait (matériau assigné). Éditeur au premier plan. Les scores
 **Étape du GDD :** §5 (interaction physique), corps et housse (T009). **Décision :** D037.
 **Branche :** `tache/T011-maison`
 
-> Remarque sur la touche : D037 dit « Grab (clic droit maintenu) ». Dans le projet, **Grab est le clic gauche**, par appui simple, et l'objet reste en main sans maintenir (D018). Le clic droit maintenu est le **mode lancer**, refusé pour la housse (pas de Launch). Le code suit D018 : la housse se saisit et se pose au **clic gauche**.
+> Remarque sur la touche *(corrigée après la QA, R7)* : D019 remplace D018. **Grab = clic droit maintenu** (porter), relâcher = poser ; le clic gauche pendant le port arme le mode lancer, refusé pour la housse (pas de Launch). La housse se porte donc en **maintenant le clic droit**.
 
 ### 1. Fichiers modifiés
 - `Source/Nettoyeur/Corps/Housse.h` — **modifié** :
@@ -273,8 +273,8 @@ CorpsPhysique->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 ProfilInteractions->AllowedInteractions.Add(EInteractionType::Grab);     // au lieu de Pull
 ProfilInteractions->AllowedInteractions.Add(EInteractionType::Utiliser);
 ```
-- Le prompt affiche donc « Clic gauche : Saisir » et « E : Ouvrir la housse » ; « R (maintenir) : Tirer » disparaît. R sur la housse ne fait plus rien, car `Pull()` vérifie le profil.
-- **Pas de Launch** : `GetObjetLancable()` lit le profil de l'objet **tenu** et rend `nullptr`. Le clic droit (mode lancer) ne s'active pas, et le clic gauche **pose** simplement la housse (`ReleaseGrab` hors mode lancer).
+- Le prompt affiche donc « Clic droit (maintenir) : Porter » (texte de `WBP_Interaction`, D019) et « E : Ouvrir la housse » ; « R (maintenir) : Tirer » disparaît. R sur la housse ne fait plus rien, car `Pull()` vérifie le profil.
+- **Pas de Launch** : `GetObjetLancable()` lit le profil de l'objet **tenu** et rend `nullptr`. Le clic gauche (armer le lancer) ne fait rien, et relâcher le clic droit **pose** simplement la housse (`ReleaseGrab` hors mode lancer).
 - **La molette** (D036) la fait tourner de 15° par cran autour de la verticale. En Grab, l'objet ne suit pas le lacet du joueur : c'est la molette qui l'aligne sur une porte.
 - **Un objet lourd en Grab ?** J'ai vérifié trois choses :
   1. `UInteractionComponent::Grab` n'a **aucune limite de masse**. Il vérifie seulement le profil et que l'objet simule la physique.
@@ -341,13 +341,13 @@ float AHousse::GetFacteurVitesse() const
    - ouvrir `L_Maison` et sélectionner la housse ; Details → composant `CorpsPhysique` → Collision → Collision Presets → déplier. **Pawn** doit être sur **Ignore** ;
    - si Pawn est sur Block avec une **flèche jaune** à côté (surcharge d'instance), cliquer la flèche jaune pour revenir à la valeur par défaut, puis sauvegarder le niveau. Même contrôle dans `BP_Housse` (Class Defaults) ;
    - le composant `ProfilInteractions` doit lister **Grab** et **Utiliser**.
-3. **Play** dans `L_Maison`. Viser la housse : le prompt montre « Clic gauche : Saisir » et « E : Ouvrir la housse », sans ligne « R ».
+3. **Play** dans `L_Maison`. Viser la housse : le prompt montre « Clic droit (maintenir) : Porter » et « E : Ouvrir la housse », sans ligne « R ».
 4. **Intangible :**
    - marcher sur la housse posée au sol : on la traverse, elle ne bouge pas ;
    - courir dedans (plusieurs passages, de face et de biais) : elle reste en place et ne traverse aucun mur ;
    - la viser après coup : toujours saisissable.
 5. **Elle bloque toujours le décor :** la porter contre un mur (elle bute), la poser sur une caisse ou contre une caisse physique (elle la pousse ou repose dessus, sans la traverser).
-6. **R sur la housse** : rien ne se passe. **Clic droit** en la tenant : pas d'arc de lancer. **Clic gauche** en la tenant : elle est posée (lâchée), pas lancée.
+6. **R sur la housse** : rien ne se passe. **Clic gauche** en la tenant : pas d'arc de lancer. **Relâcher le clic droit** : elle est posée (lâchée), pas lancée.
 7. **Molette** en la tenant : elle tourne de 15° par cran. L'aligner sur la porte P1 et la passer.
 8. **Poids :**
    - porter la housse **vide** et traverser une pièce : vitesse normale ;
@@ -356,7 +356,7 @@ float AHousse::GetFacteurVitesse() const
    - console `Nettoyeur.Housse` : la ligne montre `Masse contenu = 70.0 kg | Facteur de vitesse = 0.58` (avec le corps par défaut) ;
    - ajouter une partie (tête, bras) : facteur un peu plus bas ;
    - la poser : la vitesse redevient normale.
-9. **Sortie par la porte arrière, portée :** housse fermée et pleine, la porter dehors (porte arrière / P2), puis la lâcher dans la zone Dehors (clic gauche). Le contenu est évacué et la housse disparaît, comme avant.
+9. **Sortie par la porte arrière, portée :** housse fermée et pleine, la porter dehors (porte arrière / P2), puis la lâcher dans la zone Dehors (relâcher le clic droit). Le contenu est évacué et la housse disparaît, comme avant.
 10. **Refus inchangés :**
     - housse **vide** fermée lâchée dehors : refus « vide » ;
     - housse **ouverte** et pleine lâchée dehors : refus, puis la fermer (E) dans la zone : elle est évacuée ;
@@ -365,7 +365,7 @@ float AHousse::GetFacteurVitesse() const
 
 ### 7. Points ouverts
 - **Gestes éditeur :** aucun n'est obligatoire. Seul le contrôle de l'étape 2 est à faire (surcharge de collision éventuelle de l'instance dans `L_Maison`, inoffensive grâce au `BeginPlay`).
-- **Touche de Grab :** D037 dit « clic droit maintenu » ; le code suit D018 (clic gauche, sans maintien). À corriger dans `decisions.md` par l'orchestrateur si c'est bien une coquille.
+- **Touche de Grab :** *(réglé)* D037 est juste : D019 s'applique (clic droit maintenu) ; le code ne dépend pas de la touche.
 - **Hauteur de port :** en Grab, la housse est tenue à `HoldDistance` (150 cm) devant la caméra, à hauteur des yeux quand on regarde droit devant. Pour passer une porte, regarder un peu vers le bas la garde sous le linteau. Si ça gêne, il faudra une distance ou une hauteur de port propres à la housse, hors fiche.
 - La fiche T009 et le GDD parlent encore de housse « traînée (Pull) » et de `FacteurVitessePleine` : mise à jour à faire par l'orchestrateur.
 - Le policier (Pawn) traverse aussi la housse : sans effet au MVP, car il ne la déplace pas.
