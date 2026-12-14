@@ -1,6 +1,7 @@
 #include "PreuveNettoyable.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Evidence/EvidenceComponent.h"
 #include "InteractionProfileComponent.h"
 #include "InteractionTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -9,7 +10,7 @@
 APreuveNettoyable::APreuveNettoyable()
 {
     // Le Tick existe mais demarre eteint : il n'est allume que pendant
-    // l'animation d'un essuyage (Essuyer), puis eteint a la fin (Tick).
+    // l'animation qui suit un changement de la preuve, puis eteint a la fin (Tick).
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
 
@@ -24,13 +25,37 @@ APreuveNettoyable::APreuveNettoyable()
 
     ProfilInteractions->AllowedInteractions.Add(
         EInteractionType::Wipe);
+
+    // Valeurs par defaut d'une tache de sang (GDD §5.4 : sang = gravite 2).
+    // Reglables dans le Blueprint enfant ou sur chaque instance du niveau.
+    ComposantPreuve = CreateDefaultSubobject<UEvidenceComponent>(
+        TEXT("ComposantPreuve"));
+    ComposantPreuve->Type = EEvidenceType::Sang;
+    ComposantPreuve->Gravite = 2.0f;
+    ComposantPreuve->NomAffiche = NSLOCTEXT("PreuveNettoyable", "NomParDefaut", "Tache de sang");
 }
 
 void APreuveNettoyable::BeginPlay()
 {
+    // Super::BeginPlay lance aussi le BeginPlay des composants : ComposantPreuve
+    // a donc deja borne son intensite et s'est inscrit au registre ici.
     Super::BeginPlay();
 
-    ProgressionAffichee = ProgressionNettoyage;
+    if (ComposantPreuve)
+    {
+        // Ce que l'acteur branche, il le garde jusqu'a sa destruction : le composant
+        // meurt avec lui, pas besoin de RemoveDynamic dans un EndPlay.
+        ComposantPreuve->OnEvidenceChanged.AddDynamic(
+            this, &APreuveNettoyable::GererChangementPreuve);
+    }
+
+    ProgressionAffichee = GetProgressionNettoyage();
+
+    // Une preuve reglee Neutralisee dans l'editeur commence cachee.
+    if (EstNettoyee())
+    {
+        MettreAJourEtatNettoyage();
+    }
 
     UMaterialInterface* MateriauSource =
         MeshPreuve ? MeshPreuve->GetMaterial(0) : nullptr;
@@ -63,21 +88,23 @@ void APreuveNettoyable::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
 
+    const float Cible = GetProgressionNettoyage();
+
     // Vitesse constante : l'animation dure exactement DureeAnimationEssuyage.
     ProgressionAffichee = FMath::FInterpConstantTo(
         ProgressionAffichee,
-        ProgressionNettoyage,
+        Cible,
         DeltaSeconds,
         VitesseAnimation);
 
-    if (!FMath::IsNearlyEqual(ProgressionAffichee, ProgressionNettoyage))
+    if (!FMath::IsNearlyEqual(ProgressionAffichee, Cible))
     {
         AppliquerApparence();
         return;
     }
 
-    // Cible atteinte : valeur exacte, Tick eteint, puis masquage si c'etait le dernier essuyage.
-    ProgressionAffichee = ProgressionNettoyage;
+    // Cible atteinte : valeur exacte, Tick eteint, puis masquage si la preuve est neutralisee.
+    ProgressionAffichee = Cible;
     AppliquerApparence();
     SetActorTickEnabled(false);
     MettreAJourEtatNettoyage();
@@ -85,37 +112,72 @@ void APreuveNettoyable::Tick(float DeltaSeconds)
 
 void APreuveNettoyable::Essuyer()
 {
-    // Vrai des le 4e essuyage, meme pendant l'animation : un appui de plus ne fait rien.
-    if (EstNettoyee())
+    // Preuve deja neutralisee (des le dernier essuyage, meme pendant l'animation),
+    // masquee, invalide ou a intensite 0 : un appui de plus ne fait rien.
+    if (!PeutEtreEssuyee())
     {
         return;
     }
 
-    // L'etat change tout de suite, comme avant.
-    ProgressionNettoyage = FMath::Clamp(
-        ProgressionNettoyage + ProgressionParEssuyage,
-        0.0f,
-        1.0f);
+    // 1. La DONNEE change tout de suite : intensite - ProgressionParEssuyage,
+    //    Neutralisee a 0 (regle portee par UEvidenceComponent), registre prevenu.
+    // 2. L'APPARENCE suit : ReduireIntensite diffuse OnEvidenceChanged,
+    //    recu par GererChangementPreuve, qui lance l'animation.
+    ComposantPreuve->ReduireIntensite(ProgressionParEssuyage);
+}
 
-    // Rien a animer (pas de parametre dans le materiau) ou duree nulle : immediat.
-    if (!MateriauDynamique || DureeAnimationEssuyage <= 0.0f)
+float APreuveNettoyable::GetProgressionNettoyage() const
+{
+    if (!ComposantPreuve)
     {
-        ProgressionAffichee = ProgressionNettoyage;
+        return 0.0f;
+    }
+
+    return 1.0f - FMath::Clamp(ComposantPreuve->Intensite, 0.0f, 1.0f);
+}
+
+bool APreuveNettoyable::EstNettoyee() const
+{
+    return ComposantPreuve && ComposantPreuve->Etat == EEvidenceState::Neutralisee;
+}
+
+bool APreuveNettoyable::PeutEtreEssuyee() const
+{
+    // Exiger Intensite > 0 : une preuve remise Active a intensite 0 (commande de
+    // test) n'a plus rien a essuyer ; elle ne propose donc pas « Nettoyer ».
+    return ComposantPreuve
+        && ComposantPreuve->Etat == EEvidenceState::Active
+        && ComposantPreuve->Intensite > 0.0f;
+}
+
+void APreuveNettoyable::GererChangementPreuve(UEvidenceComponent* Preuve)
+{
+    SuivreProgression();
+}
+
+void APreuveNettoyable::SuivreProgression()
+{
+    const float Cible = GetProgressionNettoyage();
+
+    // Rien a animer : pas de parametre dans le materiau, duree nulle, ou seul
+    // l'etat a change (ex. Neutralisee par une commande). Application immediate.
+    if (!MateriauDynamique
+        || DureeAnimationEssuyage <= 0.0f
+        || FMath::IsNearlyEqual(ProgressionAffichee, Cible))
+    {
+        SetActorTickEnabled(false);
+        ProgressionAffichee = Cible;
         AppliquerApparence();
         MettreAJourEtatNettoyage();
         return;
     }
 
     // Vitesse calculee pour combler l'ecart restant en DureeAnimationEssuyage,
-    // y compris si on appuie de nouveau pendant une animation.
+    // y compris si on appuie de nouveau pendant une animation. Abs : l'ecart est
+    // negatif si une commande de test rend de l'intensite (la tache reapparait).
     VitesseAnimation =
-        (ProgressionNettoyage - ProgressionAffichee) / DureeAnimationEssuyage;
+        FMath::Abs(Cible - ProgressionAffichee) / DureeAnimationEssuyage;
     SetActorTickEnabled(true);
-}
-
-bool APreuveNettoyable::EstNettoyee() const
-{
-    return ProgressionNettoyage >= 1.0f;
 }
 
 void APreuveNettoyable::AppliquerApparence()
@@ -129,9 +191,9 @@ void APreuveNettoyable::AppliquerApparence()
 
 void APreuveNettoyable::MettreAJourEtatNettoyage()
 {
-    if (EstNettoyee())
-    {
-        SetActorHiddenInGame(true);
-        SetActorEnableCollision(false);
-    }
+    // L'apparence suit l'etat dans les deux sens : neutralisee -> cachee et
+    // traversable ; redevenue non neutralisee (commande de test) -> visible.
+    const bool bNettoyee = EstNettoyee();
+    SetActorHiddenInGame(bNettoyee);
+    SetActorEnableCollision(!bNettoyee);
 }

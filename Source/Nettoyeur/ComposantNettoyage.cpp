@@ -3,6 +3,7 @@
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/Actor.h"
 #include "InteractionComponent.h"
+#include "InteractionProfileComponent.h"
 #include "InteractionTypes.h"
 #include "PreuveNettoyable.h"
 
@@ -29,31 +30,50 @@ void UComposantNettoyage::BeginPlay()
 	}
 }
 
-bool UComposantNettoyage::PeutNettoyerCible() const
+APreuveNettoyable* UComposantNettoyage::TrouverPreuveEssuyable(AActor* Cible)
 {
-	return ComposantInteraction
-		&& ComposantInteraction->CanFocusPerform(EInteractionType::Wipe);
+	if (!Cible)
+	{
+		return nullptr;
+	}
+
+	// 1. Le profil d'abord (D002) : l'objet doit accepter Wipe.
+	const UInteractionProfileComponent* Profil =
+		Cible->FindComponentByClass<UInteractionProfileComponent>();
+	if (!Profil || !Profil->CanPerform(EInteractionType::Wipe))
+	{
+		return nullptr;
+	}
+
+	// 2. Seule APreuveNettoyable sait s'essuyer (T006 généralisera avec les outils).
+	// 3. Et l'essuyage doit avoir un effet : preuve Active avec de l'intensité.
+	APreuveNettoyable* Preuve = Cast<APreuveNettoyable>(Cible);
+	return (Preuve && Preuve->PeutEtreEssuyee()) ? Preuve : nullptr;
 }
 
 void UComposantNettoyage::TenterNettoyage()
 {
-	// La décision vient du profil (Wipe autorisé), pas du type de l'acteur.
-	if (!PeutNettoyerCible())
-	{
-		return;
-	}
-
-	// Pour l'instant seule APreuveNettoyable sait s'essuyer (évolue en T003/T004).
-	APreuveNettoyable* Preuve =
-		Cast<APreuveNettoyable>(ComposantInteraction->GetCurrentFocus());
+	APreuveNettoyable* Preuve = ComposantInteraction
+		? TrouverPreuveEssuyable(ComposantInteraction->GetCurrentFocus())
+		: nullptr;
 	if (!Preuve)
 	{
 		return;
 	}
 
+	const float ProgressionAvant = Preuve->GetProgressionNettoyage();
+
+	// La donnée change tout de suite dans Essuyer() : la progression lue juste
+	// après est déjà la nouvelle (0.25, 0.5, 0.75 puis 1.0), comme avant T004.
 	Preuve->Essuyer();
 
-	const float Progression = Preuve->ProgressionNettoyage;
+	const float Progression = Preuve->GetProgressionNettoyage();
+
+	// Rien n'a changé : pas de rediffusion (évite un deuxième 1.0 par exemple).
+	if (FMath::IsNearlyEqual(Progression, ProgressionAvant))
+	{
+		return;
+	}
 
 	if (bAfficherDebug)
 	{

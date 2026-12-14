@@ -2,9 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "InteractionComponent.h"
-#include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "PersonnageNettoyeur.generated.h"
+
+// Déclarations anticipées (dette n° 15) : le .h ne manipule que des pointeurs,
+// les #include complets sont dans PersonnageNettoyeur.cpp.
+class UInteractionComponent;
+class UPhysicsHandleComponent;
 
 UCLASS()
 class NETTOYEUR_API APersonnageNettoyeur : public ACharacter

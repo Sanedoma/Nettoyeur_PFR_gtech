@@ -50,6 +50,9 @@
 - **Commande console C++ (`FAutoConsoleCommandWithWorldAndArgs`, `CreateStatic`)** — ajouter une commande `Nettoyeur.*` avec arguments et monde ; ≠ `UFUNCTION(Exec)` → [explication](agents/gameplay-cpp.md#notion-commande-console)
 - **Réflexion des enums (`StaticEnum<T>`, `GetNameStringByValue`, `NumEnums` − `_MAX`) et fonction `template`** — enum ↔ texte ; une fonction écrite une fois pour plusieurs types → [explication](agents/gameplay-cpp.md#notion-uenum-reflexion)
 - **`namespace { }` anonyme et `#if !UE_BUILD_SHIPPING`** — fonctions privées au `.cpp` (unity build) ; code de test absent du jeu final → [explication](agents/gameplay-cpp.md#notion-namespace-anonyme)
+- **`NSLOCTEXT(Namespace, Clé, Texte)`** — `FText` traduisible avec l'espace de noms en argument (sans `#define LOCTEXT_NAMESPACE`) → [explication](agents/gameplay-cpp.md#notion-nsloctext)
+- **`EEndPlayReason` (Destroyed, LevelTransition, EndPlayInEditor, RemovedFromWorld, Quit)** — pourquoi `EndPlay` est appelée ; distinguer une destruction de gameplay d'une fin de partie → [explication](agents/gameplay-cpp.md#notion-endplay-reason)
+- **Paramètre avec valeur par défaut (`bool b = false`)** — paramètre facultatif, valeur écrite seulement dans le `.h` → [explication](agents/gameplay-cpp.md#notion-parametre-defaut)
 
 ## Moteur et architecture (Actors, Components, Subsystems…)
 - **Subsystem et World Subsystem (`UWorldSubsystem`, `GetSubsystem`, `Initialize`/`Deinitialize`, `DoesSupportWorldType`)** — objet unique créé et détruit par le moteur avec le monde ; registre des preuves → [explication](agents/gameplay-cpp.md#notion-world-subsystem)
@@ -72,6 +75,7 @@
 - **Changer le composant racine d'un Blueprint (Make New Root)** — la racine porte la position de l'acteur ; un mesh qui simule doit être racine → [explication](agents/editeur-contenu.md#notion-changer-racine)
 - **Collision simple d'un Static Mesh (boîte, sphère, capsule, convexe)** — formes simples utilisées par les traces et la physique ; menu Collision de l'éditeur de mesh ; peut être plus grande que le mesh → [explication](agents/editeur-contenu.md#notion-collision-simple-mesh)
 - **Collision personnalisée (Custom : Query Only, Object Type, réponses par canal)** — visable sans bloquer le joueur ni la physique → [explication](agents/editeur-contenu.md#notion-collision-custom)
+- **Valeur héritée ou surchargée (flèche jaune « Réinitialiser à la valeur par défaut »)** — cascade C++ → Blueprint parent → enfant → instance ; surcharge d'instance → [explication](agents/editeur-contenu.md#notion-valeur-surchargee)
 
 ## Entrées (Enhanced Input)
 - **Input Action (IA) et Input Mapping Context (IMC)** — l'intention vs les touches ; Add Mapping Context → [explication](agents/editeur-contenu.md#notion-enhanced-input)
