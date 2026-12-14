@@ -30,6 +30,9 @@ class UTextBlock;
  * T007 : la ligne Utiliser prend le texte de la cible (« E : S'échapper » du
  * bouton, ABoutonEchapper::TextePrompt) ; elle s'affiche même si la table du
  * Widget Blueprint n'a pas encore de ligne Utiliser.
+ * T009 : la housse donne aussi sa ligne Utiliser (« E : Ouvrir / Fermer la housse ») ;
+ * sur un corps cloué, ligne Décrocher (« E : Décrocher (Pied-de-biche) » ou
+ * « Il faut un pied-de-biche ») et barre de progression du décrochage.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget

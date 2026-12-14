@@ -4,6 +4,258 @@
 
 ---
 
+## T009 — Corps et housse : Data Assets, Blueprints, matériaux de couleur, niveau (éditeur) — 2026-12-10
+
+**Objectif :** donner au code de T009 son contenu : les types de preuve du corps et des parties, les quatre états du corps, le pied-de-biche, les Blueprints du corps, des parties et de la housse, puis poser dans `Lvl_FirstPerson` un corps décapité, sa tête, un bras, un corps cloué, la housse et le pied-de-biche.
+**Étape du GDD :** §5.3, §5.4, §6, §8 ; décisions D024, D027, D029, D030.
+**Branche :** `tache/T009-corps-housse` (non changée, **aucun commit**, consigne de l'orchestrateur). C++ compilé au commit `7112d68`, éditeur ouvert.
+
+> Les actions ont été faites dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`). Chacune est retraduite en clics ci-dessous, dans l'ordre de la procédure C1 à C8 de la fiche, qui fait foi. Le §8 donne la correspondance « appel MCP → geste manuel ». **Tout a pu être fait proprement par script** : aucun graphe, aucun Concepteur. Il reste au développeur un seul contrôle **visuel** (fiche, G1) : la capture du viewport n'a pas fonctionné (éditeur en arrière-plan, voir §5).
+
+### 1. Fichiers créés / modifiés
+**Créés**
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_Corps.uasset` — famille Corps, gravité 10, Directe, non évacuable seul.
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_PartieCorps.uasset` — famille Corps, gravité 4, Directe, non évacuable seul.
+- `Content/Nettoyeur/Corps/` (dossier nouveau) :
+  - `DA_EtatCorps_Poignarde`, `DA_EtatCorps_Decapite`, `DA_EtatCorps_Demembre`, `DA_EtatCorps_Cloue` — les quatre états ;
+  - `BP_Corps` — enfant de la classe C++ `Corps` ;
+  - `BP_PartieCorps_Tete`, `BP_PartieCorps_Bras`, `BP_PartieCorps_Jambe` — enfants de `PartieCorps` (la tête créée, les deux autres **dupliquées** de la tête) ;
+  - `BP_Housse` — enfant de `Housse` ;
+  - `MI_Corps_Peau`, `MI_Corps_Vetements`, `MI_Corps_Metal`, `MI_Housse_Noir`, `MI_Housse_Fermeture` — instances de `BasicShapeMaterial` (couleurs facultatives de C3.7 et C6.4).
+- `Content/Nettoyeur/Outils/DA_Outil_PiedDeBiche.uasset` et `BP_Outil_PiedDeBiche.uasset` (copie de `BP_Outil_Chiffon`).
+- Six acteurs posés dans `Lvl_FirstPerson` ([One File Per Actor](#notion-ofpa)), dans `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/` :
+  - `0/V7/B71TH0QKRY55SDPSW9LN0K.uasset` — `Corps_Decapite` ;
+  - `6/PH/EMZPCH275ETBNHD4UBVX54.uasset` — `Corps_Cloue` ;
+  - `2/NN/73F2XD99EUKAMCZQ6Y00NR.uasset` — `Tete_Corps` ;
+  - `D/YP/ZIGNXD6XRCCPKR32M8GKFW.uasset` — `Bras_Corps` ;
+  - `9/L3/I9QTG2Z6KKDS2BEPTNJ1M7.uasset` — `Housse` ;
+  - `5/KO/64DP236YKBTA23BMEUDGS4.uasset` — `PiedDeBiche`.
+
+**Supprimé du niveau (pas du Content Browser)** : l'acteur `PartieCorps_Test` (T008), fichier `E/O0/OG4HQ1TLVYGUBMG60BHRP5.uasset`. Les assets `DA_TypePreuve_PartieCorps_Test` et `BP_Preuve_PartieCorps_Test` restent.
+
+**Non modifié** : `WBP_Interaction` (la ligne Décrocher y est déjà, héritée du C++ : voir 4.7) ; le `.umap` (One File Per Actor).
+
+Tous les `.uasset` passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune (code de `gameplay-cpp`, voir son journal, entrée T009).
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Vérifications avant de commencer
+- Niveau ouvert : `Lvl_FirstPerson`, aucun PIE en cours, `git status` propre.
+- Les classes C++ `Corps`, `PartieCorps`, `Housse`, `EtatCorpsDataAsset`, `ComposantDepot` existent (C++ compilé pris en compte) ; l'énumération des interactions contient bien **Decrocher**.
+- Inventaire : aucun dossier `Content/Nettoyeur/Corps/`, aucun type « Corps » ni « Partie de corps » (seulement le type de test de T008), aucun pied-de-biche. On crée.
+
+#### 4.1 Types de preuve (C1)
+1. **Navigateur de contenu** → `Content/Nettoyeur/Preuves/Types/` → clic droit dans le vide → **Divers (Miscellaneous)** → **Data Asset** → classe **EvidenceTypeDataAsset** → **Sélectionner** → nommer `DA_TypePreuve_Corps`. Même chose pour `DA_TypePreuve_PartieCorps`.
+2. Double-clic sur chacun → **Détails** :
+
+| Champ | `DA_TypePreuve_Corps` | `DA_TypePreuve_PartieCorps` |
+|---|---|---|
+| Famille | **Corps** | **Corps** |
+| Nom Affiche | `Corps` | `Partie de corps` |
+| Description | `Un corps sans vie.` | `Un morceau de corps.` |
+| Gravite Par Defaut | **10** | **4** |
+| Visibilite | Directe | Directe |
+| Classe A Apparaitre | (vide) | (vide) |
+| Outils Compatibles | (vide) | (vide) |
+| Evacuation → Evacuable Seul | **décoché** | **décoché** |
+
+3. **Enregistrer** (Ctrl+S) chacun.
+
+#### 4.2 États du corps (C2)
+1. **Navigateur de contenu** → `Content/Nettoyeur/` → clic droit → **Nouveau dossier** → `Corps`.
+2. Dans `Corps/` : clic droit → **Divers** → **Data Asset** → classe **EtatCorpsDataAsset** → quatre fois, avec les noms du tableau.
+3. Détails de chacun ([Data Asset](gameplay-cpp.md#notion-data-asset)) :
+
+| Champ (*Etat du corps*) | `_Poignarde` | `_Decapite` | `_Demembre` | `_Cloue` |
+|---|---|---|---|---|
+| Nom Affiche | `Poignardé` | `Décapité` | `Démembré` | `Cloué` |
+| Description | `Plusieurs coups de couteau.` | `La tête a été tranchée.` | `Bras et jambes tranchés.` | `Cloué au sol par les mains.` |
+| Cloue | ☐ | ☐ | ☐ | **☑** |
+| Gravite Supplementaire | 0 | 0 | **2** | 0 |
+| Apparence → Tete Visible | ☑ | **☐** | ☑ | ☑ |
+| Apparence → Bras Visibles | ☑ | ☑ | **☐** | ☑ |
+| Apparence → Jambes Visibles | ☑ | ☑ | **☐** | ☑ |
+
+4. **Enregistrer** chacun.
+
+#### 4.3 Couleurs du proxy (C3.7 et C6.4, facultatif mais fait)
+Pour que les quatre états se lisent à l'œil (critère de la fiche), j'ai créé cinq **instances de matériau** ([notion](rendu.md#notion-material-instance)) du matériau gris des formes de base du moteur :
+1. `Content/Nettoyeur/Corps/` → clic droit → **Matériau (Material)** → **Instance de matériau (Material Instance)** → nommer (tableau).
+2. Double-clic → **Détails** → *Parent* = `BasicShapeMaterial` (`/Engine/BasicShapes/`, cocher **Afficher le contenu du moteur** dans les réglages du sélecteur s'il n'apparaît pas) → *Parameter Values* → *Vector Parameter Values* → cocher **Color** → valeur :
+
+| Instance | Color (R ; G ; B) | Pour |
+|---|---|---|
+| `MI_Corps_Peau` | 0,8 ; 0,6 ; 0,5 | tête, bras du corps ; les trois parties |
+| `MI_Corps_Vetements` | 0,15 ; 0,2 ; 0,35 | tronc, jambes du corps |
+| `MI_Corps_Metal` | 0,3 ; 0,3 ; 0,3 | clous ; pied-de-biche |
+| `MI_Housse_Noir` | 0,02 ; 0,02 ; 0,02 | housse |
+| `MI_Housse_Fermeture` | 0,6 ; 0,6 ; 0,6 | bande de fermeture |
+
+3. **Enregistrer** chacune.
+
+> Écart minime : le pied-de-biche (dossier `Outils/`) utilise `MI_Corps_Metal` (dossier `Corps/`) au lieu d'une sixième instance du même gris. Sans conséquence ; à renommer `MI_Metal` plus tard si la piste rendu le souhaite.
+
+#### 4.4 `BP_Corps` (C3)
+1. `Content/Nettoyeur/Corps/` → clic droit → **Classe Blueprint** → **Toutes les classes (All Classes)** → taper `Corps` → **Corps** → **Sélectionner** → `BP_Corps` → double-clic.
+2. Panneau **Composants** : constaté `CorpsPhysique` (racine), `Tronc`, `Tete`, `BrasGauche`, `BrasDroit`, `JambeGauche`, `JambeDroite`, `ClouGauche`, `ClouDroit`, `ProfilInteractions`, `ComposantPreuve`, `Saignement`, tous hérités du C++. Rien déplacé.
+3. Cliquer **ComposantPreuve** → **Détails** → *Preuve* → *Type Preuve* = `DA_TypePreuve_Corps`.
+4. Cliquer **Saignement** → *Saignement* → *Type Preuve Sang* = `DA_TypePreuve_Sang`. Laissés : *Distance Entre Taches* 150, *Max Taches Creees* 20, *Intervalle Verification* 0,1, *Deplacement Minimal* 1, *Hauteur Recherche Sol* 300.
+5. Cliquer **Tete**, puis **BrasGauche**, puis **BrasDroit** → *Matériaux* → *Élément 0* = `MI_Corps_Peau`. **Tronc**, **JambeGauche**, **JambeDroite** → `MI_Corps_Vetements`. **ClouGauche**, **ClouDroit** → `MI_Corps_Metal`.
+6. Bouton **Class Defaults** → *Corps* → *Masse Kg* = **70** (déjà la valeur) ; *Etat Corps* : **laissé vide** ; *Corps | Decrocher* → *Outil Decrocher* = `DA_Outil_PiedDeBiche` (créé en 4.6 : je l'ai fait avant) ; *Progression Par Appui* = **0,34**.
+7. **ProfilInteractions** → *Allowed Interactions* = **[Pull, Decrocher]** (vérifié, non modifié).
+8. **Compiler** (aucun message) → **Enregistrer**.
+
+#### 4.5 Parties du corps (C4)
+1. `Content/Nettoyeur/Corps/` → clic droit → **Classe Blueprint** → **Toutes les classes** → `PartieCorps` → `BP_PartieCorps_Tete` → double-clic.
+2. **ComposantPreuve** → *Type Preuve* = `DA_TypePreuve_PartieCorps` ; **Saignement** → *Type Preuve Sang* = `DA_TypePreuve_Sang`.
+3. **MeshPartie** (racine) → *Static Mesh*, *Transformation → Échelle* selon le tableau ; *Matériaux → Élément 0* = `MI_Corps_Peau`.
+4. **Class Defaults** → *Partie du corps* → *Masse Kg* selon le tableau. *Allowed Interactions* = **[Grab, Launch]** (vérifié).
+5. **Compiler** → **Enregistrer**. Puis dans le Navigateur, clic droit sur `BP_PartieCorps_Tete` → **Dupliquer** → `BP_PartieCorps_Bras`, et encore → `BP_PartieCorps_Jambe` ; dans chaque copie, changer mesh, échelle et masse, **Compiler**, **Enregistrer**.
+
+| | `BP_PartieCorps_Tete` | `BP_PartieCorps_Bras` | `BP_PartieCorps_Jambe` |
+|---|---|---|---|
+| Static Mesh | `Sphere` (moteur, défaut) | `Cylinder` (moteur) | `Cylinder` (moteur) |
+| Échelle de MeshPartie | 0,22 ; 0,22 ; 0,22 | 0,10 ; 0,10 ; 0,60 | 0,14 ; 0,14 ; 0,85 |
+| Taille obtenue | boule de 22 cm | 60 cm × Ø 10 cm | 85 cm × Ø 14 cm |
+| Masse Kg | 5 | 4 | 10 |
+
+Constat : *Collision Presets* affiche **Custom** (et non PhysicsActor) : c'est voulu par le C++, qui part de PhysicsActor puis met le canal **Pawn** en *Ignore* pour que le joueur ne bute pas sur les morceaux. *Generate Overlap Events* = ✓ (nécessaire pour la housse et la zone Dehors, piège T008).
+
+#### 4.6 Pied-de-biche (C5)
+1. `Content/Nettoyeur/Outils/` → clic droit → **Divers** → **Data Asset** → **ToolDataAsset** → `DA_Outil_PiedDeBiche` : *Nom Affiche* = `Pied-de-biche` ; *Poids* = **3** ; *Progression Par Essuyage* = 0,25 ; *Devient Souille* = **décoché**. **Enregistrer**. Il n'est ajouté à **aucune** liste *Outils Compatibles*.
+2. Clic droit sur `BP_Outil_Chiffon` → **Dupliquer** → `BP_Outil_PiedDeBiche` → double-clic.
+3. **MeshOutil** : *Static Mesh* = `Cylinder` (moteur) ; *Échelle* = **(0,03 ; 0,03 ; 0,6)** (barre de 60 cm, Ø 3 cm) ; *Matériaux → Élément 0* = `MI_Corps_Metal`.
+4. **Class Defaults** → *Donnees Outil* = `DA_Outil_PiedDeBiche` ; *Decalage En Main* = **(60 ; 30 ; −35)** ; *Rotation En Main* : **Y (Pitch) = −60**, X et Z = 0.
+   > La fiche écrit « (−60 ; 0 ; 0) » ; j'ai recopié la serpillière, qu'elle cite en exemple, dont la valeur est *Pitch* = −60 (2ᵉ case, **Y**, du panneau Détails). Le panneau affiche les rotations dans l'ordre X = Roll, Y = Pitch, Z = Yaw.
+5. *Allowed Interactions* = **[Ramasser]** (hérité du chiffon, vérifié). **Compiler** → **Enregistrer**.
+6. Retour à `BP_Corps` (4.4, étape 6) pour *Outil Decrocher*.
+
+#### 4.7 `BP_Housse` (C6)
+1. `Content/Nettoyeur/Corps/` → **Classe Blueprint** → **Toutes les classes** → `Housse` → `BP_Housse` → double-clic.
+2. Composants constatés : `CorpsPhysique` (racine, boîte 190 × 70 × 16 cm), `MeshHousse`, `MeshFermeture`, `ZoneDepot` (boîte 220 × 110 × 100 cm, au-dessus), `Depot`, `ProfilInteractions`.
+3. **Class Defaults** → *Housse* : *Ouverte Au Depart* = décoché ; *Masse Kg* = 5 ; *Facteur Vitesse Pleine* = 0,6 ; *Texte Ouvrir* = `E : Ouvrir la housse`, *Texte Fermer* = `E : Fermer la housse` — **toutes valeurs par défaut du C++, vérifiées, non modifiées**. *Allowed Interactions* = **[Pull, Utiliser]**.
+4. **MeshHousse** → *Élément 0* = `MI_Housse_Noir` ; **MeshFermeture** → `MI_Housse_Fermeture`.
+5. **Compiler** → **Enregistrer**.
+
+#### 4.8 `WBP_Interaction` : ligne Décrocher (C7) — rien à faire
+1. Ouvrir `Content/Nettoyeur/WBP_Interaction` → **Class Defaults** → *Interaction | Prompt* → *Textes Interactions*.
+2. Constat : la ligne **Decrocher → `E : Décrocher`** est **déjà là**, en dernière position, sans que personne l'ait ajoutée. Elle vient du C++ (valeur par défaut de `UWidgetInteraction`), et le Blueprint en hérite même s'il a modifié une autre ligne (Grab : `Clic droit (maintenir) : Porter`) : voir [notion](#notion-tmap-delta).
+3. Ajouter la même ligne à la main ne changerait rien au fichier (identique au défaut). **Rien modifié, rien enregistré.**
+
+#### 4.9 Placement dans `Lvl_FirstPerson` (C8)
+**Relevé du terrain** (traces verticales tous les 1,5 m, voir §8) : la plate-forme du spawn est une croix arrondie d'environ 5 m de rayon, dessus à **z = 200** (blocs `SM_Cube13/14/15/16`, quarts de cylindre) et **z = 210** sur le disque central (`SM_Cylinder`, rayon 3,5 m : marche de 10 cm). Quatre rampes en descendent, dont **`SM_Ramp11`** vers +X (x 500 → 900, y −200 → 200 ; z 200 → 0, pente 27°). Le sol de l'arène est à z = 0. La zone Dehors (T008) occupe x 520 → 720, y −530 → −230, au pied de la plate-forme, à gauche de la rampe.
+
+| Acteur (libellé) | Asset | Emplacement (cm) | Rotation | Pourquoi là |
+|---|---|---|---|---|
+| `Corps_Decapite` | `BP_Corps`, *Etat Corps* = `DA_EtatCorps_Decapite` | **(380 ; 300 ; 211)** | 0 | sur la plate-forme, **avant-droite** du joueur (4,4 m) : droit devant, le tableau (x 320) et la rampe gênent. Bas de la boîte à z = 200 (sol + 11 cm). Boîte x 299 → 461, y 270 → 330 : entièrement sur le quart de cylindre (4 coins vérifiés) |
+| `Tete_Corps` | `BP_PartieCorps_Tete` | **(650 ; 420 ; 11,5)** | 0 | plus loin, **en contrebas** sur le sol de l'arène, à 2,95 m du corps |
+| `Bras_Corps` | `BP_PartieCorps_Bras` | **(−100 ; 420 ; 205,5)** | Y (Pitch) = 90 (couché) | encore ailleurs, à droite derrière le joueur, sur `SM_Cube14` (4,9 m du corps) |
+| `Corps_Cloue` | `BP_Corps`, *Etat Corps* = `DA_EtatCorps_Cloue` | **(−420 ; 0 ; 211,5)** | Z (Yaw) = 90 | **derrière** le joueur, sur `SM_Cube16` (boîte x −450 → −390, y −81 → 81), ≥ 4,8 m des autres corps |
+| `Housse` | `BP_Housse` | **(−60 ; 130 ; 218,5)** | 0 | au spawn, **à droite** du joueur (y > 0), à plat sur le disque (bas à 210,5). Sa boîte verte (x −170 → 50, y 75 → 185) ne contient rien |
+| `PiedDeBiche` | `BP_Outil_PiedDeBiche` | **(250 ; 100 ; 212)** | Y (Pitch) = 90 (couché) | à côté des trois outils de T006 (x 250, y −50 → 50) |
+
+Gestes :
+1. **Organiseur (Outliner)** → cliquer `PartieCorps_Test` → **Suppr** (l'asset reste dans le Navigateur).
+2. Glisser `BP_Corps` du Navigateur dans le viewport → **Détails** → *Transformation* → *Emplacement* et *Rotation* du tableau → *Corps* → *Etat Corps* = `DA_EtatCorps_Decapite` : **la tête disparaît aussitôt dans le viewport** ([OnConstruction](gameplay-cpp.md#notion-onconstruction)) → Organiseur → **F2** → `Corps_Decapite`.
+3. Même chose pour les cinq autres lignes du tableau (pour `Corps_Cloue`, les deux clous gris apparaissent sur les mains).
+4. Vérifications (tableau ci-dessus) : aucune boîte ne touche la zone Dehors (x 520 → 720, y −530 → −230) ; la plus proche, la tête, est à **6,4 m** de son bord (y 409 contre −230). Aucun objet n'est dans la boîte verte de la housse.
+5. **Fichier → Enregistrer tout (Ctrl+Maj+S)**.
+
+**Chemin de la housse jusqu'à la zone Dehors** (vérifié par relevé, à confirmer à la souris par la QA) :
+- depuis (−60 ; 130), traîner vers +X en restant vers y ≈ 130 : le tableau des objectifs est en y −105 → 105 et **en l'air** (bas à z 285), la housse passe à côté ; le seul obstacle est le pied-de-biche (x 220 → 280, y ≈ 100), que le joueur aura ramassé, sinon il est poussé ;
+- descendre **la rampe `SM_Ramp11`** (4 m de large, pente 27° : le personnage la monte et la descend, angle maximal de marche ≈ 45°) ; la housse (70 cm de large) y tient largement ;
+- en bas (x ≈ 950), tourner à gauche (−Y) puis revenir vers la zone (620 ; −380) sur le sol plat.
+- Raccourci possible : depuis le bord gauche de la plate-forme (y ≈ −500), la pousser dans le vide : elle tombe de 2 m à côté de la zone.
+
+### 5. Compilation et tests
+- **Compilation C++** : aucune (faite par l'orchestrateur, commit `7112d68`).
+- **Compilation des Blueprints** : `BP_Corps`, `BP_PartieCorps_Tete/_Bras/_Jambe`, `BP_Housse`, `BP_Outil_PiedDeBiche` → sans erreur ni avertissement.
+- **États du proxy (éditeur)** : quatre `BP_Corps` temporaires posés côte à côte (un par état), visibilité des formes lue puis acteurs **supprimés avant d'enregistrer** :
+
+| État | Tête | Bras | Jambes | Clous |
+|---|---|---|---|---|
+| Poignardé | visible | visibles | visibles | cachés |
+| Décapité | **cachée** | visibles | visibles | cachés |
+| Démembré | visible | **cachés** | **cachés** | cachés |
+| Cloué | visible | visibles | visibles | **visibles** |
+
+  **Capture : échec.** `ue_screenshot` et la capture haute résolution n'ont rien produit : l'éditeur tournait en arrière-plan (« max tick rate 3 » dans le log), le viewport ne se dessine pas. Contrôle visuel laissé au développeur (fiche, G1).
+- **PIE, une session** (`editor_request_begin_play`, commandes envoyées au monde PIE, lecture du log) :
+  - `Nettoyeur.ListePreuves` → **8 preuves, total 45,00, 100 %** ; `Corps_Decapite` et `Corps_Cloue` gravité 10, `Tete_Corps` et `Bras_Corps` gravité 4, tous `Emplacement=Scene`. **Conforme** (2 + 2 + 7 + 6 + 10 + 10 + 4 + 4).
+  - `Nettoyeur.Corps` → 4 lignes ; `Corps_Cloue` : `Cloue = oui (decrochage 0 %)` ; taches 0 / 20 partout. `Nettoyeur.Housse` → `fermee | 0 objet(s) | Facteur de vitesse = 1.00`.
+  - Positions après quelques secondes de physique : rien n'a glissé (corps à z 211, bras à 205,2, pied-de-biche roulé de 2 cm), **aucune tache créée** par la mise en place.
+  - `Nettoyeur.TestDecrocher` → `Corps Corps_Cloue decroche : il peut etre traine.` (100 %) ; le corps se pose à z 211,25 sans bouger.
+  - `Nettoyeur.Housse ouvrir` → ouverte ; `Nettoyeur.TestRanger Corps_Decapite`, `Tete_Corps`, `Bras_Corps` → `range` ×3 ; `Nettoyeur.Housse fermer` → `fermee (3 objet(s))`, facteur **0,60**.
+  - `Nettoyeur.Corps` → les trois rangés : `Dans la housse = oui | Emplacement = Contenant | ne saigne plus`.
+  - `Nettoyeur.TestEvacuer Housse` → 3 × `Preuve evacuee dehors (dans la housse)`, `Housse evacuee dehors : Housse, 3 preuve(s)` ; score **60,0 %**, total 45 ; `ListePreuves HorsZone` → 3 lignes `Evacuee=oui`. **Conforme** (100 × 27 / 45).
+  - `Nettoyeur.Mission.Echapper` → `ECHEC | Raison = Echappe | Score final = 44.4 % | Vues = 4 | Restantes = 1 | Evacuees = 3 | Traitees = 3`. **Conforme** à Q8 (100 × 20 / 45).
+  - Log : aucun Warning ni Error de `LogCorps`, `LogPreuves`, `LogMission`, `LogOutils`. (Une erreur `LogPython` vient d'une ligne de mon propre script de lecture, pas du jeu ; un Warning `LogHttp` de l'éditeur, sans rapport.)
+- **Non testés ici** (gestes à la souris, relèvent de la QA) : traîner réellement corps et housse, taches de sang en mouvement, décrochage en 3 appuis avec la barre, prompts, lancer dans la housse, zone Dehors par un vrai Pull.
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur). Fichiers en attente : voir §1 (19 assets, 6 acteurs ajoutés, 1 acteur supprimé) ; tous en LFS.
+
+### 7. Résultat et points ouverts
+- **Fait :** C1 à C8 en entier, plus les couleurs facultatives.
+- **Geste du développeur :** **G1** (fiche) — regarder les quatre états et le placement.
+- **Total de référence** : 21 → **45** (comme prévu par la fiche).
+- **Écarts à la fiche, sans conséquence :**
+  - *Rotation En Main* du pied-de-biche : Pitch = −60 (comme la serpillière), voir 4.6 ;
+  - `MI_Corps_Metal` partagé par les clous et le pied-de-biche ;
+  - le corps décapité est à l'**avant-droite** (4,4 m), pas pile devant : devant, il y a le tableau puis la rampe, que la fiche demande d'éviter ;
+  - C7 : rien à ajouter, la ligne est héritée.
+- Question pour l'orchestrateur : aucune.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `AssetRegistry.get_assets_by_path(…, recursive=True)` | Navigateur de contenu → parcourir les dossiers |
+| `unreal.load_class(None, "/Script/Nettoyeur.Corps")` … | Clic droit → Classe Blueprint → Toutes les classes → chercher `Corps` |
+| `AssetTools.create_asset(nom, dossier, EvidenceTypeDataAsset / EtatCorpsDataAsset / ToolDataAsset, DataAssetFactory)` | Clic droit → Divers → Data Asset → classe → Sélectionner → nom |
+| `da.set_editor_property("famille" / "gravite_par_defaut" / "evacuable_seul" / "cloue" / "tete_visible" / "poids" …)` | Double-clic sur le Data Asset → Détails → champ |
+| `AssetTools.create_asset(nom, dossier, MaterialInstanceConstant, MaterialInstanceConstantFactoryNew)` + `MaterialEditingLibrary.set_material_instance_parent` + `set_material_instance_vector_parameter_value("Color", …)` | Clic droit → Matériau → Instance de matériau ; Détails → Parent ; Vector Parameter Values → Color |
+| `AssetTools.create_asset(nom, dossier, Blueprint, BlueprintFactory(parent_class=Corps / PartieCorps / Housse))` | Clic droit → Classe Blueprint → Toutes les classes → classe parente → nom |
+| `EditorAssetLibrary.duplicate_asset(source, destination)` | Clic droit → Dupliquer → nom |
+| `SubobjectDataSubsystem.k2_gather_subobject_data_for_blueprint` puis composant | Ouvrir le Blueprint → panneau Composants → cliquer le composant |
+| `composant.set_editor_property("type_preuve" / "type_preuve_sang" / "static_mesh" / "relative_scale3d")`, `set_material(0, MI)` | Détails du composant → Type Preuve, Type Preuve Sang, Static Mesh, Échelle, Matériaux → Élément 0 |
+| `get_default_object(bp.generated_class()).set_editor_property("masse_kg" / "outil_decrocher" / "progression_par_appui" / "donnees_outil" / "decalage_en_main" / "rotation_en_main")` | Bouton **Class Defaults** → champ |
+| lecture `get_default_object(WBP_Interaction).get_editor_property("textes_interactions")` et du CDO C++ | WBP_Interaction → Class Defaults → Textes Interactions (regarder les lignes) |
+| `BlueprintEditorLibrary.compile_blueprint` + `EditorAssetLibrary.save_loaded_asset` | **Compiler** puis **Enregistrer** |
+| `SystemLibrary.line_trace_single(monde, (x, y, 1000), (x, y, −200))` sur une grille | Cliquer les blocs du décor et lire leur position et leur taille ; ou glisser un objet et appuyer sur **End** (le poser au sol) pour lire la hauteur |
+| `EditorActorSubsystem.destroy_actor(PartieCorps_Test)` | Organiseur → cliquer → **Suppr** |
+| `EditorActorSubsystem.spawn_actor_from_class(BP_…, position, rotation)` + `set_actor_label` | Glisser depuis le Navigateur ; Détails → Transformation ; Organiseur → F2 |
+| `corps.set_editor_property("etat_corps", DA_EtatCorps_…)` | Détails de l'acteur placé → Corps → Etat Corps |
+| `get_actor_bounds`, `get_editor_property("tete").is_visible()` | Regarder le viewport ; Détails → composant `Tete` → *Visible* |
+| `ue_save_all` | Fichier → Enregistrer tout |
+| `LevelEditorSubsystem.editor_request_begin_play()` / `editor_request_end_play()` | bouton **Jouer** / **Échap** |
+| `SystemLibrary.execute_console_command(monde_PIE, "Nettoyeur.…")` | en PIE, touche **`** → taper la commande → Entrée |
+| `AutomationLibrary.take_high_res_screenshot` (sans résultat) | en éditeur : **Fenêtre → Capture haute résolution**, ou simplement une capture d'écran Windows |
+
+### 9. Pièges pour le fil pédagogique
+- **Le proxy se voit dans l'éditeur grâce à `OnConstruction`** : changer *Etat Corps* sur l'acteur placé cache la tête tout de suite. Si rien ne change, c'est que le C++ n'est pas recompilé, ou que l'on a modifié le Data Asset d'état sans toucher l'acteur (le viewport ne se met à jour qu'au prochain déplacement de l'acteur).
+- **Placer « au sol » = sol + demi-hauteur** : la racine du corps est une boîte de 22 cm de haut, son pivot au centre : sur un sol à z = 200, elle va à z = 211. Une sphère de 22 cm (tête) à sol + 11. Un cylindre couché (bras, Ø 10 cm) à sol + 5. Trop bas : l'objet est éjecté au démarrage ; trop haut : il tombe et **saigne peut-être** (il se déplace) — ici, aucune tache au démarrage, c'est le contrôle à faire.
+- **Un sol n'est pas toujours plat** : la plate-forme a une marche de 10 cm entre le disque (210) et les blocs (200). Poser un corps à cheval sur la marche le fait basculer. On vérifie les quatre coins avant de poser.
+- **Penser au chemin d'un objet qu'on traîne** ([notion](#notion-chemin-praticable)) : un objet lourd traîné ne saute pas ; il lui faut une rampe ou un bord d'où tomber, et un passage plus large que lui.
+- **Une ligne « déjà là » n'est pas forcément enregistrée dans le Blueprint** ([notion](#notion-tmap-delta)) : la ligne Décrocher vient du C++.
+- **Rotation : X, Y, Z = Roll, Pitch, Yaw** dans le panneau Détails. « Pencher » un outil vers l'avant, c'est le *Pitch* (Y), pas la première case.
+- **Un acteur temporaire posé pour vérifier doit être supprimé avant Enregistrer tout**, sinon il devient un fichier d'acteur de plus dans `__ExternalActors__` et dans le niveau.
+
+<a id="notion-tmap-delta"></a>
+> **Notion nouvelle — Dictionnaire (TMap) hérité du C++ : le Blueprint n'enregistre que ses différences**
+> Un champ « dictionnaire » (clé → valeur, ici *Textes Interactions* : type d'interaction → texte) déclaré en C++ a une valeur par défaut écrite dans le code. Quand un Blueprint change **une** ligne (ici Grab), Unreal n'enregistre dans le fichier que **ce qui diffère** du défaut : les lignes changées, ajoutées ou retirées. Les autres lignes viennent du C++ à chaque chargement. Conséquence pratique : une clé **ajoutée plus tard dans le C++** (ici Décrocher) apparaît toute seule dans le Blueprint, sans rien enregistrer. À l'inverse, retirer une ligne dans le Blueprint est mémorisé comme un retrait. Pour savoir si une ligne est « à soi » ou héritée, on compare avec la classe C++ ou on regarde la flèche jaune *Réinitialiser à la valeur par défaut*. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-chemin-praticable"></a>
+> **Notion nouvelle — Chemin praticable pour un objet traîné**
+> Le personnage du gabarit monte une pente jusqu'à ≈ 45° (*Walkable Floor Angle* du *Character Movement*) et une marche jusqu'à ≈ 45 cm (*Max Step Height*). Un objet **traîné** (ici la housse, le corps) n'a pas ces facilités : c'est une boîte physique tirée par une force, qui frotte, bute sur un rebord et peut se coincer dans un passage trop étroit. Avant de poser un objet qu'il faudra emmener ailleurs, on vérifie le trajet : **hauteur du sol** le long du chemin (marches, trous), **largeur** des passages (objet + marge), et une **rampe** pour changer de niveau (ici `SM_Ramp11`, pente 27°) ou un bord d'où on peut le faire tomber. (Ajoutée à `doc/notions.md`.)
+
+---
+
 ## T008 — Évacuer dehors : types de preuve de test, Blueprints de test, zone Dehors dans le niveau (éditeur) — 2026-12-10
 
 **Objectif :** donner au code de T008 son contenu de test : deux types de preuve (arme, partie de corps refusée), deux objets saisissables qui portent une preuve, et une zone « Dehors » signalée dans `Lvl_FirstPerson`, atteignable d'un lancer depuis le point d'apparition.

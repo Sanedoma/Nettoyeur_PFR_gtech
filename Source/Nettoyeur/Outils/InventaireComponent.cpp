@@ -1,6 +1,7 @@
 #include "InventaireComponent.h"
 
 #include "Engine/StaticMesh.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 
 #include "Camera/CameraComponent.h"
@@ -14,8 +15,10 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
+#include "Nettoyeur/Corps/Housse.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/InteractionComponent.h"
+#include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "Outil.h"
 #include "ToolDataAsset.h"
 
@@ -429,6 +432,9 @@ void UInventaireComponent::GererChangementTenue(bool bTientObjet)
 	{
 		RangerOutilEnMain();
 	}
+
+	// T009 : la housse pleine et fermee se traine plus lentement (debut et fin du Pull).
+	MettreAJourVitesse();
 }
 
 bool UInventaireComponent::MainsOccupees() const
@@ -469,7 +475,19 @@ void UInventaireComponent::MettreAJourVitesse()
 	 *   10 kg -> charge plafonnee a 1 -> 600 x 0,7 = 420 cm/s (jamais moins).
 	 */
 	const float Charge = FMath::Min(GetPoidsTotal() / FMath::Max(PoidsDeReference, 0.1f), 1.0f);
-	Mouvement->MaxWalkSpeed = VitesseBase * (1.0f - ReductionVitesseMax * Charge);
+
+	// T009 : objet tenu qui ralentit le joueur. Seule la housse le fait (fermee et
+	// pleine : FacteurVitessePleine, 0,6 par defaut -> 600 x 0,6 = 360 cm/s sans outil).
+	// Les autres objets tenus ne changent rien (comportement T006 inchange).
+	float FacteurObjetTenu = 1.0f;
+	const UPhysicsHandleComponent* Poignee = GetOwner() ? GetOwner()->FindComponentByClass<UPhysicsHandleComponent>() : nullptr;
+	const UPrimitiveComponent* Tenu = Poignee ? Poignee->GrabbedComponent.Get() : nullptr;
+	if (const AHousse* Housse = Tenu ? Cast<AHousse>(Tenu->GetOwner()) : nullptr)
+	{
+		FacteurObjetTenu = Housse->GetFacteurVitesse();
+	}
+
+	Mouvement->MaxWalkSpeed = VitesseBase * (1.0f - ReductionVitesseMax * Charge) * FacteurObjetTenu;
 }
 
 void UInventaireComponent::NotifierChangement()

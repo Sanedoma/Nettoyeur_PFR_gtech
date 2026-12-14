@@ -15,6 +15,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnFocusChanged, AActor*, NewFocus);
 /** Diffusé quand le joueur commence (true) ou cesse (false) de tenir un objet (Pull ou Grab). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHoldChanged, bool, bIsHolding);
 
+/**
+ * T009 : diffusé quand R (Pull) vise un objet dont le profil autorise Pull mais qui ne
+ * simule pas la physique (ex. corps cloué au sol) : le Pull est refusé, quelqu'un peut
+ * l'expliquer au joueur (APersonnageNettoyeur affiche « Il est cloué au sol »).
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPullRefuse, AActor*, Cible);
+
 /** Diffusé quand le mode lancer s'active (true) ou se coupe (false). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnModeLancerChanged, bool, bActif);
 
@@ -106,6 +113,10 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Interaction|Tenir")
     FOnHoldChanged OnHoldChanged;
 
+    /** T009 : diffusé quand un Pull est refusé parce que la cible ne simule pas la physique. */
+    UPROPERTY(BlueprintAssignable, Category = "Interaction|Pull")
+    FOnPullRefuse OnPullRefuse;
+
     /** Diffusé quand le mode lancer s'active ou se coupe (lancer, lâcher, objet perdu, annulation). */
     UPROPERTY(BlueprintAssignable, Category = "Interaction|Lancer vise")
     FOnModeLancerChanged OnModeLancerChanged;
@@ -130,6 +141,14 @@ public:
     /** Acteur actuellement visé (nullptr si rien). */
     UFUNCTION(BlueprintPure, Category = "Interaction|Visee")
     AActor* GetCurrentFocus() const;
+
+    /**
+     * T009 : la cible visée a changé d'état sans que la visée bouge (housse ouverte,
+     * corps décroché) : rediffuse OnFocusChanged avec la même cible, pour que le prompt
+     * se recalcule. Sans effet si rien n'est visé.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Visee")
+    void SignalerChangementCible();
 
     /** Vrai si l'acteur visé a un profil d'interactions qui autorise Interaction. */
     UFUNCTION(BlueprintPure, Category = "Interaction|Visee")

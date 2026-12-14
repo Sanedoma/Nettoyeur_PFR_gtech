@@ -68,7 +68,8 @@ public:
 	TObjectPtr<UInputAction> ActionMolette;
 
 	/**
-	 * T007 : touche E pour l'interaction Utiliser (bouton « S'echapper »). Regler sur
+	 * T007 : touche E pour l'interaction Utiliser (bouton « S'echapper » ; T009 : housse,
+	 * et Decrocher sur un corps cloue). Regler sur
 	 * IA_Essuyer : la meme touche sert a Nettoyer et a Utiliser, la cible visee decide
 	 * (une preuve n'autorise pas Utiliser, le bouton n'autorise pas Wipe). Liee en C++,
 	 * sortie Started, A COTE du bloc Essuyer du graphe, qui ne change pas.
@@ -152,6 +153,13 @@ private:
 	void EntreeEmplacement(int32 Index);
 	void EntreeMolette(const FInputActionValue& Valeur);
 
-	/** Touche E (T007) : Utiliser la cible visée si son profil l'autorise (bouton S'échapper). */
+	/**
+	 * Touche E (T007, T009) : selon la cible visée et son profil, Utiliser (bouton
+	 * S'échapper, housse : ouvrir / fermer) ou Décrocher (corps cloué, pied-de-biche).
+	 */
 	void EntreeUtiliser();
+
+	/** T009 : abonnée à UInteractionComponent::OnPullRefuse : corps cloué -> « Il est cloué au sol ». */
+	UFUNCTION()
+	void GererPullRefuse(AActor* Cible);
 };

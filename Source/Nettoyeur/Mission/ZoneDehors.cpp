@@ -1,5 +1,6 @@
 #include "ZoneDehors.h"
 
+#include "ComposantDepot.h"
 #include "Components/BoxComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
@@ -9,19 +10,21 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "MissionSubsystem.h"
+#include "Nettoyeur/Corps/Housse.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
 #include "Nettoyeur/Evidence/EvidenceTypeDataAsset.h"
+#include "Nettoyeur/InteractionProfileComponent.h"
+#include "Nettoyeur/InteractionTypes.h"
 #include "Nettoyeur/Outils/InventaireComponent.h"
 #include "Nettoyeur/Outils/Outil.h"
-#include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "ZoneDehors"
 
 AZoneDehors::AZoneDehors()
 {
-	// Pas de Tick : la zone reagit a l'evenement « quelque chose entre » ; seule une
-	// minuterie courte tourne, et seulement tant qu'un objet TENU est dans la boite.
+	// Pas de Tick : la zone reagit aux depots signales par UComposantDepot (evenement
+	// d'entree + minuterie courte, seulement tant qu'un objet TENU est dans la boite).
 	PrimaryActorTick.bCanEverTick = false;
 
 	Boite = CreateDefaultSubobject<UBoxComponent>(TEXT("Boite"));
@@ -48,11 +51,25 @@ AZoneDehors::AZoneDehors()
 	Boite->ShapeColor = FColor(255, 140, 0);
 	Boite->SetHiddenInGame(true);
 
+	// T009 : la detection (entree, relache ou lancer dans la boite) est faite par ce
+	// composant, partage avec la housse. La zone ne garde que ses regles.
+	Depot = CreateDefaultSubobject<UComposantDepot>(TEXT("Depot"));
+	Depot->DefinirVolume(Boite);
+
 	TexteRefusHousse = LOCTEXT("RefusHousse", "Il faut le mettre dans la housse");
+	TexteHousseOuverte = LOCTEXT("HousseOuverte", "Ferme la housse d'abord");
+	TexteHousseVide = LOCTEXT("HousseVide", "La housse est vide");
 }
 
 void AZoneDehors::BeginPlay()
 {
+	// Avant Super::BeginPlay (qui lance le BeginPlay de Depot) : on redonne le volume,
+	// par securite pour une instance de Blueprint (voir UComposantDepot::DefinirVolume).
+	if (Depot)
+	{
+		Depot->DefinirVolume(Boite);
+	}
+
 	Super::BeginPlay();
 
 	if (!Boite)
@@ -62,156 +79,34 @@ void AZoneDehors::BeginPlay()
 
 	Boite->SetHiddenInGame(!bDebugAfficherEnJeu);
 
-	// L'evenement « un composant commence a chevaucher la boite ».
-	Boite->OnComponentBeginOverlap.AddUniqueDynamic(this, &AZoneDehors::GererEntree);
-
-	// Un objet pose DANS la boite au depart n'envoie pas d'evenement d'entree (les
-	// chevauchements du debut sont calcules avant notre abonnement). On le traite a
-	// l'image suivante : tous les acteurs ont alors fait leur BeginPlay (preuves enregistrees).
-	GetWorldTimerManager().SetTimerForNextTick(this, &AZoneDehors::ExaminerObjetsDejaPresents);
+	// T009 : la detection est dans Depot (meme comportement qu'en T008, code deplace).
+	// Il examine aussi, au prochain passage des minuteries, ce qui etait deja dans la boite.
+	if (Depot)
+	{
+		Depot->OnObjetDepose.AddUniqueDynamic(this, &AZoneDehors::GererDepot);
+	}
 }
 
 void AZoneDehors::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (Boite)
+	if (Depot)
 	{
-		Boite->OnComponentBeginOverlap.RemoveDynamic(this, &AZoneDehors::GererEntree);
+		Depot->OnObjetDepose.RemoveDynamic(this, &AZoneDehors::GererDepot);
 	}
-
-	if (UWorld* Monde = GetWorld())
-	{
-		Monde->GetTimerManager().ClearAllTimersForObject(this);
-	}
-	ObjetsTenus.Reset();
-	EntreesAExaminer.Reset();
 
 	Super::EndPlay(EndPlayReason);
 }
 
-// ---------------------------------------------------------------------------
-// Detection
-// ---------------------------------------------------------------------------
-
-void AZoneDehors::GererEntree(UPrimitiveComponent* ComposantZone, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
-	int32 IndexCorps, bool bParBalayage, const FHitResult& Balayage)
-{
-	// Tri rapide : le joueur ou une caisse sans preuve n'occupent pas la liste.
-	if (!EstCandidat(AutreActeur))
-	{
-		return;
-	}
-
-	/*
-	 * On n'evacue PAS pendant l'evenement, mais a l'image suivante. Deux raisons :
-	 * - l'evenement part souvent AU MILIEU d'une autre fonction. Ex. : AOutil::Poser
-	 *   (touche G) rend la collision a l'outil -> l'evenement part -> puis Poser
-	 *   REMET la physique. Evacue tout de suite, l'outil cache retomberait sans fin ;
-	 * - il part aussi pendant la mise a jour de la physique (objet lance) : on evite
-	 *   d'y couper la physique de l'objet.
-	 * Une image plus tard (environ 16 ms), tout est termine.
-	 */
-	const bool bPremiereEntree = EntreesAExaminer.IsEmpty();
-	EntreesAExaminer.AddUnique(TWeakObjectPtr<AActor>(AutreActeur));
-	if (bPremiereEntree)
-	{
-		GetWorldTimerManager().SetTimerForNextTick(this, &AZoneDehors::ExaminerEntrees);
-	}
-}
-
-void AZoneDehors::ExaminerEntrees()
-{
-	// Copie puis vidage : un examen peut provoquer de nouvelles entrees (rare), elles
-	// seront traitees a l'image suivante sans modifier la liste qu'on parcourt.
-	const TArray<TWeakObjectPtr<AActor>> Entrees = EntreesAExaminer;
-	EntreesAExaminer.Reset();
-
-	for (const TWeakObjectPtr<AActor>& Entree : Entrees)
-	{
-		// On ne reverifie pas que l'objet est encore dans la boite : il y est entre,
-		// cela suffit (un objet lance tres vite peut deja l'avoir traversee).
-		if (AActor* Acteur = Entree.Get())
-		{
-			ExaminerObjet(Acteur);
-		}
-	}
-}
-
-void AZoneDehors::ExaminerObjetsDejaPresents()
-{
-	if (!Boite)
-	{
-		return;
-	}
-
-	TArray<AActor*> Presents;
-	Boite->GetOverlappingActors(Presents);
-	for (AActor* Acteur : Presents)
-	{
-		ExaminerObjet(Acteur);
-	}
-}
-
-void AZoneDehors::ExaminerObjet(AActor* Acteur)
+void AZoneDehors::GererDepot(AActor* Objet)
 {
 	// Le joueur, un objet sans preuve (caisse de test), ou la mission est finie : rien.
-	// Pas de log ici : le joueur traverse la zone souvent, le journal resterait lisible.
-	if (!EstCandidat(Acteur) || !EvacuationPermise())
+	// Pas de log ici : beaucoup d'objets traversent la zone, le journal reste lisible.
+	if (!EstCandidat(Objet) || !EvacuationPermise())
 	{
 		return;
 	}
 
-	// Objet tenu (Grab / Pull) ou attache au joueur : pas evacue MAINTENANT. On le
-	// surveille : s'il est relache ou lance alors qu'il est encore dans la boite, il
-	// sera evacue (l'evenement d'entree ne repartira pas : il est deja dedans).
-	if (UMissionSubsystem::EstPorteParJoueur(Acteur, GetJoueur()))
-	{
-		ObjetsTenus.AddUnique(TWeakObjectPtr<AActor>(Acteur));
-
-		FTimerManager& Minuteries = GetWorldTimerManager();
-		if (!Minuteries.IsTimerActive(MinuterieObjetsTenus))
-		{
-			Minuteries.SetTimer(MinuterieObjetsTenus, this, &AZoneDehors::VerifierObjetsTenus,
-				FMath::Max(IntervalleVerification, 0.05f), true);
-		}
-		return;
-	}
-
-	EvacuerSiPossible(Acteur);
-}
-
-void AZoneDehors::VerifierObjetsTenus()
-{
-	const APawn* Joueur = GetJoueur();
-	const bool bPermise = EvacuationPermise();
-
-	// A l'envers : RemoveAt ne decale que les elements deja vus.
-	for (int32 Index = ObjetsTenus.Num() - 1; Index >= 0; --Index)
-	{
-		AActor* Acteur = ObjetsTenus[Index].Get();
-
-		// Detruit, sorti de la boite (le joueur est reparti avec), ou mission finie : on oublie.
-		if (!bPermise || !IsValid(Acteur) || !Boite || !Boite->IsOverlappingActor(Acteur))
-		{
-			ObjetsTenus.RemoveAt(Index);
-			continue;
-		}
-
-		// Toujours tenu : on attend.
-		if (UMissionSubsystem::EstPorteParJoueur(Acteur, Joueur))
-		{
-			continue;
-		}
-
-		// Relache ou lance DANS la boite : on applique les regles.
-		ObjetsTenus.RemoveAt(Index);
-		EvacuerSiPossible(Acteur);
-	}
-
-	// Plus rien a surveiller : la minuterie s'arrete (aucun cout quand la zone est vide).
-	if (ObjetsTenus.IsEmpty())
-	{
-		GetWorldTimerManager().ClearTimer(MinuterieObjetsTenus);
-	}
+	EvacuerSiPossible(Objet);
 }
 
 // ---------------------------------------------------------------------------
@@ -253,6 +148,12 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 		return false;
 	}
 
+	// T009 : la housse a ses propres regles (fermee : tout son contenu sort).
+	if (AHousse* Housse = Cast<AHousse>(Acteur))
+	{
+		return EvacuerHousse(Housse);
+	}
+
 	// Condition 3 : la preuve est Active.
 	const bool bPreuveActive = Preuve && Preuve->Etat == EEvidenceState::Active;
 	if (bPreuveActive)
@@ -273,7 +174,7 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 	}
 
 	// L'acteur disparait d'abord (plus de physique, plus de collision, cache)...
-	FaireDisparaitre(Acteur);
+	UComposantDepot::CacherActeur(Acteur);
 
 	// ... puis la preuve change d'emplacement : DefinirEmplacement previent le
 	// registre (score recalcule : contribution 0, gravite gardee au total) et les
@@ -305,28 +206,64 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 	return true;
 }
 
+bool AZoneDehors::EvacuerHousse(AHousse* Housse)
+{
+	if (!Housse)
+	{
+		return false;
+	}
+
+	// Ouverte : refusee, le joueur doit la fermer (sinon le contenu tomberait).
+	// Vide (D030) : refusee aussi, la housse est unique, la perdre bloquerait la partie.
+	const bool bOuverte = Housse->EstOuverte();
+	if (bOuverte || Housse->EstVide())
+	{
+		UE_LOG(LogPreuves, Display, TEXT("Evacuation refusee : la housse %s est %s."),
+			*Housse->GetActorNameOrLabel(), bOuverte ? TEXT("ouverte") : TEXT("vide"));
+		const APawn* Joueur = GetJoueur();
+		if (UInventaireComponent* Inventaire = Joueur ? Joueur->FindComponentByClass<UInventaireComponent>() : nullptr)
+		{
+			Inventaire->AfficherMessage(bOuverte ? TexteHousseOuverte : TexteHousseVide);
+		}
+		return false;
+	}
+
+	// Fermee et pleine : chaque preuve du contenu passe HorsZone (score recalcule a chaque
+	// fois), puis la housse disparait (cachee, pas detruite : son contenu y reste attache).
+	const int32 NombreEvacuees = Housse->EvacuerContenu();
+	UComposantDepot::CacherActeur(Housse);
+
+	UE_LOG(LogPreuves, Display, TEXT("Housse evacuee dehors : %s, %d preuve(s) evacuee(s)."),
+		*Housse->GetActorNameOrLabel(), NombreEvacuees);
+	return true;
+}
+
 bool AZoneDehors::EstCandidat(const AActor* Acteur) const
 {
-	// Le joueur (et tout pion) ne declenche rien ; un objet sans preuve n'est pas touche,
-	// sauf un outil (question 1 : un outil propre jete dehors disparait).
-	return IsValid(Acteur)
-		&& !Acteur->IsA<APawn>()
-		&& (Acteur->FindComponentByClass<UEvidenceComponent>() != nullptr || Acteur->IsA<AOutil>());
+	// Le joueur (et tout pion) ne declenche rien ; un outil (question 1 de T008 : un
+	// outil propre jete dehors disparait) et la housse (T009) sont toujours examines.
+	if (!IsValid(Acteur) || Acteur->IsA<APawn>())
+	{
+		return false;
+	}
+	if (Acteur->IsA<AOutil>() || Acteur->IsA<AHousse>())
+	{
+		return true;
+	}
+
+	// Une preuve, mais seulement si on peut la PORTER (D027 : « preuve portable ») :
+	// profil Grab ou Pull. Une tache de sang creee par le joueur dans la zone (T009 :
+	// corps traine a travers) reste au sol et compte toujours (remarque 3, QA T008).
+	const UInteractionProfileComponent* Profil = Acteur->FindComponentByClass<UInteractionProfileComponent>();
+	const bool bTransportable = Profil
+		&& (Profil->CanPerform(EInteractionType::Grab) || Profil->CanPerform(EInteractionType::Pull));
+	return bTransportable && Acteur->FindComponentByClass<UEvidenceComponent>() != nullptr;
 }
 
 bool AZoneDehors::EvacuationPermise() const
 {
-	// Pendant la ronde ou sur l'ecran de resultat, plus rien ne change dans la maison.
-	// Sans mission (phase Aucune : niveau de test), la zone fonctionne quand meme.
-	const UWorld* Monde = GetWorld();
-	const UMissionSubsystem* Mission = Monde ? Monde->GetSubsystem<UMissionSubsystem>() : nullptr;
-	if (!Mission)
-	{
-		return Monde != nullptr;
-	}
-
-	const EPhaseMission Phase = Mission->GetPhase();
-	return Phase == EPhaseMission::Aucune || Phase == EPhaseMission::Nettoyage;
+	// Regle commune (T009) : Aucune ou Nettoyage. Meme resultat qu'en T008.
+	return UMissionSubsystem::ActionsJoueurPermises(this);
 }
 
 APawn* AZoneDehors::GetJoueur() const
@@ -334,36 +271,6 @@ APawn* AZoneDehors::GetJoueur() const
 	const UWorld* Monde = GetWorld();
 	const APlayerController* Controleur = Monde ? Monde->GetFirstPlayerController() : nullptr;
 	return Controleur ? Controleur->GetPawn() : nullptr;
-}
-
-void AZoneDehors::FaireDisparaitre(AActor* Acteur) const
-{
-	if (!Acteur)
-	{
-		return;
-	}
-
-	/*
-	 * CACHER plutot que DETRUIRE (choix T008) : l'acteur reste en memoire, donc son
-	 * UEvidenceComponent reste dans le registre. La preuve continue d'etre comptee
-	 * (« evacuee » dans le bilan, gravite au total) sans aucun compteur de plus.
-	 * Detruire l'acteur la ferait sortir du registre (QA T007 : une preuve detruite
-	 * n'apparait plus dans « Traitees »).
-	 *
-	 * Ordre : physique coupee AVANT la collision (un corps qui simule sans collision
-	 * tomberait sans fin), puis l'acteur est cache.
-	 */
-	TInlineComponentArray<UPrimitiveComponent*> Primitives(Acteur);
-	for (UPrimitiveComponent* Primitive : Primitives)
-	{
-		if (Primitive && Primitive->IsSimulatingPhysics())
-		{
-			Primitive->SetSimulatePhysics(false);
-		}
-	}
-
-	Acteur->SetActorEnableCollision(false);
-	Acteur->SetActorHiddenInGame(true);
 }
 
 void AZoneDehors::Refuser(const AActor* Acteur, const UEvidenceComponent* Preuve) const

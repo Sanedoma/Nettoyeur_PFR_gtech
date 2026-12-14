@@ -4,6 +4,175 @@
 
 ---
 
+## T009 — Corps et housse mortuaire (code) — 2026-12-10
+
+**Objectif :** mettre le corps dans le jeu (proxy en formes de base, état en données : poignardé, décapité, démembré, cloué), ses parties éparpillées, le sang qui coule quand on les déplace hors housse, **une** housse qu'on ouvre / ferme / traîne et qui évacue tout son contenu dehors, et le décrochage d'un corps cloué au pied-de-biche.
+**Étape du GDD :** §5.3, §5.4, §6, §8 ; D024, D027, D029 ; Sprint 1.
+**Branche :** `tache/T009-corps-housse`
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Corps/EtatCorpsDataAsset.h` — **créé** — `UEtatCorpsDataAsset` (`DA_EtatCorps_*`) : nom, description, `bCloue`, `GraviteSupplementaire`, visibilité tête / bras / jambes.
+- `Source/Nettoyeur/Corps/Corps.h/.cpp` — **créés** — `ACorps` : proxy (boîte physique + 8 formes décoratives), état, cloué, `Decrocher`, gravité de l'état ; catégorie de log `LogCorps` ; commandes `Nettoyeur.Corps`, `Nettoyeur.TestDecrocher`.
+- `Source/Nettoyeur/Corps/PartieCorps.h/.cpp` — **créés** — `APartieCorps` : objet physique [Grab, Launch], preuve, saignement, masse réglable.
+- `Source/Nettoyeur/Corps/ComposantSaignement.h/.cpp` — **créés** — `UComposantSaignement` : une tache de sang (preuve créée par le joueur) tous les 150 cm parcourus, plafond 20, arrêt dans la housse.
+- `Source/Nettoyeur/Corps/Housse.h/.cpp` — **créés** — `AHousse` : ouvrir / fermer (E), ranger un corps ou une partie déposé dedans, facteur de vitesse pleine, `EvacuerContenu` ; commandes `Nettoyeur.Housse [ouvrir|fermer]`, `Nettoyeur.TestRanger <nom>`. **Correctif R1 (après QA)** : `Housse.cpp` seul — `Fermer()` redemande aux zones Dehors chevauchées d'appliquer leurs règles (voir 2.10).
+- `Source/Nettoyeur/Mission/ComposantDepot.h/.cpp` — **créés** — `UComposantDepot` : **la mécanique de dépôt de T008, extraite de `AZoneDehors`** (entrée examinée au passage suivant des minuteries, surveillance des objets tenus, `CacherActeur`), partagée par la zone Dehors et la housse.
+- `Source/Nettoyeur/Mission/ZoneDehors.h/.cpp` — **modifiés** — la détection passe par `UComposantDepot` (code déplacé, comportement identique) ; la propriété `IntervalleVerification` de la zone est maintenant sur le composant `Depot` ; housse fermée → contenu évacué, housse ouverte → refus « Ferme la housse d'abord » (`TexteHousseOuverte`) ; housse vide → refus « La housse est vide » (`TexteHousseVide`, D030) ; une preuve n'est candidate que si elle est **transportable** (profil Grab ou Pull).
+- `Source/Nettoyeur/Mission/MissionSubsystem.h/.cpp` — **modifiés** — `EstPorteParJoueur` compte aussi un objet **attaché à l'objet tenu** (contenu de la housse traînée) ; nouvelle règle commune `ActionsJoueurPermises` (phase Aucune ou Nettoyage).
+- `Source/Nettoyeur/InteractionTypes.h` — **modifié** — valeur `Decrocher` ajoutée **à la fin** de `EInteractionType`.
+- `Source/Nettoyeur/InteractionComponent.h/.cpp` — **modifiés** — délégué `OnPullRefuse` (Pull refusé car la cible ne simule pas : corps cloué) et `SignalerChangementCible()` (rediffuse `OnFocusChanged` quand la cible change d'état sans que la visée bouge).
+- `Source/Nettoyeur/PersonnageNettoyeur.h/.cpp` — **modifiés** — E : Décrocher (corps cloué) ou Utiliser (bouton, **housse**) ; abonnement à `OnPullRefuse` → message « Il est cloué au sol ».
+- `Source/Nettoyeur/WidgetInteraction.h/.cpp` — **modifiés** — ligne Utiliser de la housse, ligne Décrocher (« E : Décrocher (Pied-de-biche) » / « Il faut un pied-de-biche ») avec secours si la table de `WBP_Interaction` n'a pas la ligne, barre de progression du décrochage.
+- `Source/Nettoyeur/Outils/InventaireComponent.cpp` — **modifié** — la vitesse de marche est multipliée par `AHousse::GetFacteurVitesse()` quand on traîne la housse ; recalculée au début et à la fin de chaque tenue.
+- **Non modifiés :** `Evidence/*` (aucun nouveau champ : `bEvacuableSeul`, `Contenant`, `HorsZone`, `CreerPreuve` suffisent), `Outils/Outil.*`, `Outils/ToolDataAsset.h`, `ComposantNettoyage.*`, `Nettoyeur.Build.cs`, aucun asset, aucun `.ini`.
+
+### 2. Implémentation du code
+
+#### 2.1 Vue d'ensemble
+```
+ACorps (Pull, Decrocher)      APartieCorps (Grab, Launch)
+  ├ UEvidenceComponent (Corps 10 + état)   ├ UEvidenceComponent (PartieCorps 4)
+  └ UComposantSaignement ──────────────────┴─> CreerPreuve(DA_TypePreuve_Sang) tous les 150 cm
+AHousse (Pull, Utiliser)
+  └ ZoneDepot + UComposantDepot ──OnObjetDepose──> RangerSiPossible : caché, attaché, Contenant, ne saigne plus
+AZoneDehors
+  └ Boite + UComposantDepot ──OnObjetDepose──> EvacuerSiPossible
+        housse fermée → EvacuerContenu (HorsZone pour chaque preuve) + housse cachée
+        housse ouverte → « Ferme la housse d'abord »
+E  → corps cloué : Decrocher (3 appuis, pied-de-biche) | bouton / housse : Utiliser
+R  → corps cloué : Pull refusé → OnPullRefuse → « Il est cloué au sol »
+```
+
+#### 2.2 Le proxy du corps : une boîte physique, des formes décoratives
+Le corps est **un seul corps physique** : `CorpsPhysique`, un `UBoxComponent` racine de 162 × 60 × 22 cm (demi-taille 81 × 30 × 11) qui simule la physique (masse imposée `MasseKg` = 70 kg au `BeginPlay`, profil *PhysicsActor*). Huit `UStaticMeshComponent` lui sont attachés : tronc (cube), tête (sphère), deux bras, deux jambes (cylindres couchés), deux clous (cylindres debout). Tous en **NoCollision** : la visée, la physique et les volumes ne voient que la boîte.
+
+Pourquoi une boîte invisible et pas le tronc comme racine ? Deux raisons :
+1. Les formes ont chacune leur échelle (tronc 0,55 × 0,38 × 0,20, bras 0,1 × 0,1 × 0,6…). Si le tronc mis à l'échelle était la racine, ses enfants hériteraient de **son** échelle : un bras à 0,6 dans un tronc à 0,2 deviendrait minuscule (voir la notion ci-dessous).
+2. La boîte couvre le corps **entier** (tête et pieds compris) : on vise le corps n'importe où, il ne passe pas à moitié dans un mur, et il entre dans la housse dès que n'importe quelle partie y est.
+
+Mesures (cm, repère du corps : tête vers +X, dos au sol, Y− = gauche) : tête sphère 22 au centre X = +70 ; tronc 55 × 38 × 20 au centre X = +31,5 ; bras 60 × Ø10 au centre (27 ; ±24) ; jambes 85 × Ø14 au centre (−38,5 ; ±10) ; clous 30 × Ø3 debout dans chaque main (−3 ; ±24 ; +5). Le cylindre du moteur est debout (axe Z) : un tangage (*Pitch*) de 90° le couche le long de X.
+
+<a id="notion-echelle-heritee"></a>
+> **Notion nouvelle — L'échelle d'un parent est transmise à ses enfants**
+> Un composant attaché exprime sa position, sa rotation et son échelle **dans le repère de son parent**. Si le parent a une échelle (0,55 ; 0,38 ; 0,2), un enfant à l'échelle 1 apparaît lui aussi écrasé, et son décalage de 70 cm devient 70 × 0,55 = 38,5 cm. Règle pratique : la **racine** d'un acteur fait de plusieurs formes garde l'échelle **1** (une boîte de collision dont la taille se règle par *Box Extent*, pas par l'échelle), et chaque forme visible porte sa propre échelle. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-soudure-physique"></a>
+> **Notion nouvelle — Formes attachées à un corps physique : « soudées » ou non (*weld*)**
+> Quand un composant **avec collision physique** est attaché à un composant qui simule, Unreal le **soude** (*weld*) : ses formes de collision s'ajoutent au corps physique du parent (même masse, même mouvement). Un composant en **NoCollision** ou **QueryOnly** (ex. profil *Trigger*) n'est **jamais** soudé (vérifié dans `UPrimitiveComponent::WeldToImplementation` du moteur 5.7) : il suit simplement la position du parent, sans masse ni contact. C'est ce qu'on veut pour les formes décoratives du corps (NoCollision) et pour la boîte de dépôt de la housse (Trigger). De même, `AttachToComponent` avec `FAttachmentTransformRules::KeepWorldTransform` ne soude pas (`bWeldSimulatedBodies` = faux) : le corps rangé dans la housse ne change pas sa masse. (Ajoutée à `doc/notions.md`.)
+
+#### 2.3 L'état en données et `OnConstruction`
+`UEtatCorpsDataAsset` est une donnée seule ([Data Asset](#notion-data-asset)). `ACorps` en lit :
+- la visibilité de la tête, des bras et des jambes (`AppliquerApparence` : `SetVisibility`) ;
+- `bCloue`, **recopié** dans la variable propre du corps. Le Data Asset n'est **jamais** modifié en jeu : il est partagé par tous les corps de cet état, et une modification faite en PIE resterait dans l'asset ouvert dans l'éditeur ;
+- `GraviteSupplementaire` : ajoutée **avant** `Super::BeginPlay()`. `Super::BeginPlay` lance le `BeginPlay` des composants, donc l'enregistrement de la preuve au registre ; la gravité doit être juste dès la première valeur du score. On passe la preuve en `bSurchargerGravite` (sinon la recopie du type, D020, remettrait 10).
+
+<a id="notion-onconstruction"></a>
+> **Notion nouvelle — `OnConstruction` (le *Construction Script* en C++)**
+> `virtual void OnConstruction(const FTransform& Transform) override;` est appelée **dans l'éditeur** chaque fois qu'on place l'acteur, qu'on le déplace ou qu'on change une propriété dans les Détails, et à l'apparition de l'acteur en jeu. C'est l'équivalent C++ du graphe *Construction Script* d'un Blueprint. Ici, changer *Etat Corps* dans les Détails montre **tout de suite** un corps sans tête ou avec des clous : le level designer voit ce qu'il place. On n'y met que de l'apparence (pas de minuterie, pas de registre : on est peut-être dans l'éditeur). (Ajoutée à `doc/notions.md`.)
+
+#### 2.4 Le sang qui coule : un composant, écrit une fois
+`UComposantSaignement` est ajouté par le constructeur de `ACorps` **et** de `APartieCorps` : même comportement, données différentes (on peut régler distance et plafond dans chaque Blueprint).
+- Une [minuterie](#notion-timer) qui se répète (0,1 s) mesure le chemin parcouru par l'acteur depuis la mesure précédente. Un déplacement de moins de 1 cm (`DeplacementMinimal`) est ignoré : c'est un tremblement de la physique, pas un déplacement.
+- Au-delà de `DistanceEntreTaches` (150 cm) : rayon vers le bas depuis le centre de l'objet (on ignore l'objet, le joueur, et les objets physiques touchés, comme la recherche du sol du Pull), puis `UEvidenceSubsystem::CreerPreuve(TypePreuveSang, …, bCreeParJoueur = vrai)` à 1 cm au-dessus du point touché. Pas de sol (objet lancé haut) : on garde la distance et on réessaie à la mesure suivante.
+- Remise à 0 de la distance après chaque tache (pas `-= 150`) : un grand saut d'un coup ne pose jamais plusieurs taches au même endroit.
+- Au plafond `MaxTachesCreees` (20) ou au rangement dans la housse (`Arreter`), la minuterie s'arrête pour de bon. Si `CreerPreuve` échoue (type sans classe), on s'arrête aussi, pour ne pas répéter le même Warning toutes les 0,1 s.
+- Ronde et résultat : rien (`UMissionSubsystem::ActionsJoueurPermises`).
+
+Règle choisie : **tout déplacement compte** (traîné, porté, lancé, poussé en marchant dessus). La fiche dit « qu'on déplace » ; distinguer « tenu par le joueur » de « poussé » compliquerait la règle sans intérêt de jeu. Pourquoi une minuterie et pas un événement ? Il n'existe pas d'événement « l'objet a parcouru 150 cm » ; la minuterie (quelques mesures par seconde, pour quelques objets) est le moyen le plus simple, sans Tick.
+
+#### 2.5 Le dépôt partagé : `UComposantDepot` (extraction justifiée)
+La housse a besoin **exactement** de la mécanique de la zone Dehors de T008 : un volume en *Trigger*, l'entrée examinée au passage suivant des minuteries ([`SetTimerForNextTick`](#notion-next-tick)), un objet tenu qui entre surveillé jusqu'à ce qu'on le relâche dedans. Deux cas concrets (GDD §10.2) : j'ai **extrait** ce code (≈ 120 lignes) de `AZoneDehors` dans un composant, au lieu de le copier dans la housse.
+
+Le composant ne connaît **aucune** règle : il diffuse `OnObjetDepose(AActor*)` quand un objet est déposé (pas un pion, pas son propriétaire, pas déjà attaché à son propriétaire, pas porté par le joueur). Le propriétaire décide : la zone évacue, la housse range. `CacherActeur` (l'ancien `AZoneDehors::FaireDisparaitre`, inchangé) devient une fonction `static` du composant : la zone et la housse « font sortir du jeu » un objet de la même façon.
+
+Ce qui change pour la zone : rien de visible. La seule différence de code est l'ordre des tests (la zone vérifiait « candidat » et « phase » avant de surveiller un objet tenu ; maintenant elle les vérifie au moment du dépôt) : le résultat est le même, un objet relâché pendant la ronde n'est pas évacué.
+
+<a id="notion-composant-reutilisable"></a>
+> **Notion nouvelle — Composant réutilisable qui prévient son propriétaire**
+> Quand deux acteurs différents (la zone, la housse) ont besoin du même comportement, on le met dans un **composant** (`UActorComponent`) que chacun crée dans son constructeur. Le composant fait le travail commun et **diffuse un délégué** ([delegate](#notion-delegate-dynamique-multicast)) ; chaque propriétaire s'y abonne avec sa propre fonction (`Depot->OnObjetDepose.AddUniqueDynamic(this, &AHousse::GererDepot)`). Le composant ne dépend ni de la zone ni de la housse : on peut en ajouter un troisième (le van, T015) sans le toucher. On ne le fait **qu'au deuxième cas concret** : avant, ce serait une abstraction prématurée. Un composant qui doit connaître un autre composant de son acteur (ici, le volume à surveiller) le reçoit par une fonction (`DefinirVolume`) appelée dans le constructeur **et** au début du `BeginPlay` du propriétaire, avant `Super::BeginPlay()` (même prudence que `SetPhysicsHandle` du personnage). (Ajoutée à `doc/notions.md`.)
+
+#### 2.6 La housse
+- Racine : boîte physique 190 × 70 × 16 cm, 5 kg (`MasseKg`), profil [Pull, Utiliser]. Apparence : cube aplati (NoCollision) + bande « fermeture éclair » visible seulement quand elle est fermée. Fermée au départ (`bOuverteAuDepart`).
+- `ZoneDepot` : boîte *Trigger* de 220 × 110 × 100 cm posée au-dessus, plus grande que la housse, pour que le corps traîné y entre **avant** de toucher la housse (deux corps physiques se repoussent).
+- `RangerSiPossible` : housse ouverte, objet = `ACorps` non cloué ou `APartieCorps`, pas porté, mission en cours → `CacherActeur`, `AttachToComponent(CorpsPhysique, KeepWorldTransform)` (voir [attacher un acteur](#notion-attacher-acteur)), `Saignement->Arreter()`, `DefinirEmplacement(Contenant)`. Le score ne change pas : dans la maison, la police voit encore le contenu (D029, pas de cachette).
+- Rouvrir : `Ouvrir` appelle `Depot->ExaminerObjetsPresents()` : une partie posée sur la housse fermée est rangée dès qu'on l'ouvre (elle n'enverra pas de nouvel événement d'entrée). Les objets rangés restent dedans (MVP).
+- Plus lente pleine : `GetFacteurVitesse()` = `FacteurVitessePleine` (0,6) si fermée **et** pleine. C'est la ceinture (`UInventaireComponent::MettreAJourVitesse`, seule source de `MaxWalkSpeed`) qui l'applique quand l'objet tenu par le Physics Handle est une housse ; elle recalcule au début et à la fin de chaque tenue. Le Pull suit le joueur : ralentir le joueur ralentit la housse.
+- Évacuation (`AZoneDehors::EvacuerHousse`) : ouverte → refus + message « Ferme la housse d'abord » ; **vide** → refus + message « La housse est vide » (décision de l'orchestrateur, D030 : la housse est unique, la perdre bloquerait la partie ; même test `bOuverte || EstVide()`, le message choisi selon le cas) ; fermée et pleine → `EvacuerContenu` (chaque preuve Active passe `HorsZone`, le registre recalcule le score à chaque fois) puis `CacherActeur(housse)`. Le contenu reste attaché à la housse cachée.
+- Emportée : `EstPorteParJoueur` remonte maintenant la chaîne des parents d'attache : un corps attaché à la housse que le joueur traîne est « porté ». S'il s'échappe ainsi (commande `Nettoyeur.Mission.Echapper`), la housse **et** son contenu sont emportés (D028). Pour un outil, la réponse ne change pas.
+
+#### 2.7 Corps cloué, Pull refusé, Décrocher
+- **Cloué** : `SetSimulatePhysics(false)` au `BeginPlay`. Le Pull (validé, D019) exige déjà un objet qui simule : il refuse sans rien changer. Pour afficher « Il est cloué au sol », il fallait **une accroche** : R est lié dans le graphe Blueprint, le C++ du personnage ne voit pas l'appui. J'ai ajouté le délégué `UInteractionComponent::OnPullRefuse`, diffusé dans la branche « ne simule pas » de `Pull()` (aucune autre ligne de `Pull` ne change). Le personnage s'y abonne et, si la cible est un corps cloué, affiche `TexteCloue` par `Inventaire->AfficherMessage` (canal de D028). Alternative écartée : lier R une seconde fois en C++ (comme E en T007) — il aurait fallu une propriété de plus à régler dans `BP_FirstPersonCharacter`.
+- **Routage de E** : nouvelle interaction **`Decrocher`** dans le profil (plutôt que `Utiliser` conditionné par l'outil). Raisons : le prompt a sa propre ligne (texte de la table + nom de l'outil, ou « Il faut un pied-de-biche ») et sa barre, sans toucher à la ligne Utiliser du bouton et de la housse ; la règle reste « le profil de la cible dit ce que fait E » (D026). E garde ses deux liaisons : le bloc Essuyer du graphe (sans effet sur un corps : pas de Wipe) et `EntreeUtiliser` en C++, qui essaie Décrocher puis Utiliser. La valeur est ajoutée **à la fin** de l'enum (les profils déjà enregistrés ne changent pas).
+- **Décrocher** (`ACorps::Decrocher`) : l'outil en main doit être `OutilDecrocher` (`DA_Outil_PiedDeBiche`, réglé dans `BP_Corps`). Sinon message `TexteOutilManquant`. Chaque appui ajoute `ProgressionParAppui` (0,34) ; à 1 (3 appuis, 3 × 0,34 = 1,02 borné à 1) : `bCloue` faux, clous cachés, physique rallumée et `WakeRigidBody` : on peut le traîner tout de suite.
+- **Prompt à jour sans bouger la visée** : après Décrocher ou Utiliser (housse), le personnage appelle `UInteractionComponent::SignalerChangementCible()`, qui rediffuse `OnFocusChanged` avec la même cible ; `WBP_Interaction` recalcule texte et barre. Seul abonné C++ : `UWidgetInteraction` (vérifié par Grep). Plus simple qu'un délégué de plus sur le corps et sur la housse.
+
+#### 2.8 Zone Dehors : candidates transportables (remarque 3 de la QA T008)
+Le corps traîné **à travers** la zone y crée des taches (preuves avec collision). En T008, toute preuve qui entrait était candidate : une tache créée dans la zone aurait été « évacuée ». `EstCandidat` exige maintenant une preuve **transportable** (profil Grab ou Pull), ce qui est la définition de D027 (« preuve portable »). Couteau (Grab), outils, corps (Pull, refusé), parties (Grab, refusées), housse : inchangés. Seules les preuves fixes (taches, empreintes) ne sont plus candidates : aucun test validé ne les jetait dehors.
+
+#### 2.10 Correctif R1 (QA T009) : fermer la housse dans la zone Dehors
+**Problème (rapport QA).** Une housse ouverte traînée dans la zone est refusée (« Ferme la housse d'abord »). Le joueur la ferme sur place avec E… et rien ne se passe : `UComposantDepot` ne réagit qu'à une **entrée** dans la boîte (ou au relâchement d'un objet tenu entré dedans), et la housse est déjà dedans. Il fallait la ressortir et la remettre.
+
+**Correctif (dans `AHousse::Fermer()`, `Housse.cpp` seulement).** Après la fermeture, la housse demande la liste des zones Dehors qu'elle chevauche, puis appelle pour chacune `AZoneDehors::EvacuerSiPossible(this)`, la fonction publique **déjà existante** (celle qu'utilisent `OnObjetDepose` et `Nettoyeur.TestEvacuer`) :
+```cpp
+TArray<AActor*> Zones;
+GetOverlappingActors(Zones, AZoneDehors::StaticClass());
+for (AActor* Acteur : Zones)
+{
+    AZoneDehors* Zone = Cast<AZoneDehors>(Acteur);
+    if (Zone && Zone->EvacuerSiPossible(this)) { break; }
+}
+```
+- `AActor::GetOverlappingActors(Liste, Classe)` remplit la liste des acteurs **de cette classe** dont un composant chevauche **en ce moment** un composant de la housse (voir [chevauchements](#notion-overlap) : c'est le geste « chercher ce qui est déjà là » quand aucun événement d'entrée n'arrivera). Aucune requête physique en plus : le moteur tient déjà cette liste à jour, puisque les deux côtés génèrent les événements de chevauchement.
+- **Aucune règle dupliquée** : c'est la zone qui décide, avec ses règles habituelles. Housse pleine → contenu `HorsZone`, housse cachée. Housse vide → refus « La housse est vide ». Housse tenue (fermée pendant un Pull) → `EstPorteParJoueur` refuse, sans message, et la zone l'examinera quand le joueur relâchera R (surveillance du composant de dépôt, comme en T008). Mission en phase Ronde ou Résultat → rien.
+- `break` après une évacuation réussie : la housse est cachée, la donner à une deuxième zone n'aurait pas de sens.
+- Appel direct, sans attendre l'image suivante : `EvacuerSiPossible` est faite pour être appelée n'importe quand (déjà le cas avec `TestEvacuer`). La commande `Nettoyeur.Housse fermer` passe par le même `Fermer()` : elle déclenche aussi le réexamen.
+- Pas de `.h` modifié (l'include de `ZoneDehors.h` est dans le `.cpp`), aucune `UPROPERTY` ni `UFUNCTION` nouvelle : **Live Coding suffit**.
+- Alternative écartée : faire réexaminer **toute** la boîte de la zone (`Depot->ExaminerObjetsPresents()`) à chaque fermeture. Elle aurait aussi traité les autres objets posés dans la zone, ce qui dépasse ce qu'on demande.
+
+#### 2.9 Commandes console (hors Shipping)
+- `Nettoyeur.Corps` : une ligne par corps et par partie (état, cloué + %, dans la housse, gravité, emplacement, taches créées / plafond, distance depuis la dernière).
+- `Nettoyeur.Housse [ouvrir|fermer]` : état (ouverte / fermée, contenu, facteur de vitesse, cachée).
+- `Nettoyeur.TestDecrocher [nom]` : décroche sans outil (premier corps cloué, ou celui nommé).
+- `Nettoyeur.TestRanger <nom>` : applique les règles de la housse à un corps ou une partie, où qu'il soit.
+- Existantes et utiles : `Nettoyeur.Score`, `Nettoyeur.ListePreuves [joueur|Contenant|HorsZone]`, `Nettoyeur.TestEvacuer <housse>`, `Nettoyeur.Mission.Etat`, `Nettoyeur.Inventaire` (vitesse).
+
+### 3. Configuration
+Aucune (`UBoxComponent`, `UPhysicsHandleComponent`, `EngineUtils.h` sont dans le module Engine déjà lié ; aucun `.ini`).
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi. La procédure pour `editeur-contenu` (Data Assets, Blueprints, placement, ligne Décrocher de `WBP_Interaction`) et la procédure de test sont dans la fiche `doc/taches/T009-corps-housse.md`. **Aucun geste non scriptable** pour le développeur : pas de Concepteur de widget à remplir (la barre et le texte existent déjà), pas de graphe Blueprint.
+
+### 5. Compilation et tests
+- Compilation : **compilé par l'orchestrateur avec `Build.bat` sur le commit `7112d68`, `Succeeded`, 0 erreur / 0 warning** (vérifié aussi par la QA dans le journal UBT). Le correctif R1 (2.10) ne touche que `Housse.cpp` : il est **à compiler par Live Coding** (`Ctrl+Alt+F11`, éditeur ouvert), car aucun `.h` ne change. Au moment de l'écriture du code, la compilation n'était pas faite : l'éditeur était ouvert (consigne : ne pas lancer Build.bat). La tâche ajoute des classes (`ACorps`, `APartieCorps`, `AHousse`, `UComposantSaignement`, `UComposantDepot`, `UEtatCorpsDataAsset`), des `UPROPERTY`/`UFUNCTION`, une valeur d'enum et **retire** une `UPROPERTY` (`AZoneDehors::IntervalleVerification`, déplacée sur `Depot`) : Live Coding ne suffit pas, **fermer l'éditeur** puis `Build.bat` (`CLAUDE.md` §7). Vérifié dans les sources du moteur 5.7 : `WeldToImplementation` (NoCollision / QueryOnly jamais soudés), `FBodyInstance::bAutoWeld`, `AActor::OnConstruction`, `UPrimitiveComponent::SetMassOverrideInKg`, `WakeRigidBody`, `CanCharacterStepUpOn`, `FAttachmentTransformRules::KeepWorldTransform`.
+- Fichiers sources normalisés en UTF-8, fins de ligne CRLF comme le reste du dépôt.
+- Tests : à faire par `qa` (procédure et valeurs attendues dans la fiche).
+
+### 6. Git
+- Branche `tache/T009-corps-housse`. Pas de commit de ma part (consigne de l'orchestrateur).
+
+### 7. Résultat et points ouverts
+- Code **compilé** (Build.bat sur `7112d68`, Succeeded, 0 warning) et **validé QA**. Le correctif R1 (`Housse.cpp`) est à compiler par Live Coding puis à vérifier (test Q5c de la fiche).
+- **Comportement validé préservé** : score d'un niveau sans corps identique (aucune règle de score modifiée) ; nettoyage, outils, Grab / Pull / lancer (D019) inchangés hors l'accroche `OnPullRefuse` ; zone Dehors identique sauf les preuves non transportables (2.8) ; bouton S'échapper inchangé.
+- **Pour l'orchestrateur :**
+  1. Proposition D : « dépôt = `UComposantDepot` partagé (zone, housse) ; corps = boîte physique + formes NoCollision ; E sur un corps cloué = nouvelle interaction `Decrocher` ; refus du Pull signalé par `OnPullRefuse` ; housse pleine = facteur appliqué par la ceinture ; zone : seules les preuves transportables (Grab / Pull) sont candidates ; un objet attaché à l'objet tenu est porté. »
+  2. ~~Housse vide fermée jetée dehors~~ → **tranché (D030)** : refusée, message « La housse est vide » (`AZoneDehors::TexteHousseVide`, réglable). Fait ; test Q5b ajouté à la fiche.
+  3. Une partie ou un corps relâché sur la housse **fermée** reste posé ; il sera rangé si on rouvre la housse pendant qu'il est encore dans `ZoneDepot`.
+  4. Le préréglage de la ligne Pull « R (maintenir) : Tirer » reste affiché sur un corps cloué (appuyer donne le message). **Tranché (D030)** : accepté pour le MVP, rien changé ; noté en « Limites connues » dans la fiche.
+  5. Valeurs de référence : voir la fiche (total 21 → 45 avec les états proposés).
+  6. **R1 (QA)** : housse fermée sur place dans la zone Dehors → **corrigé** (2.10), test Q5c.
+
+### Pièges / gestes clés (pour le Fil pédagogique)
+- **Piège (conception)** : une racine mise à l'échelle déforme tous ses enfants. Geste : racine = boîte de collision à l'échelle 1 (taille par *Box Extent*), formes visibles en enfants avec leur propre échelle.
+- **Piège** : ne jamais écrire dans un Data Asset en jeu (`EtatCorps->bCloue = false`) : il est partagé par tous les corps de cet état, et en PIE la modification reste dans l'asset de l'éditeur. Geste : recopier la valeur dans l'acteur au `BeginPlay`.
+- **Piège** : régler la gravité de la preuve **après** `Super::BeginPlay()` serait trop tard (elle est déjà enregistrée au registre). Geste : avant `Super::BeginPlay()`.
+- **Piège** : une forme attachée **avec** collision à un corps qui simule est soudée à lui (masse, contacts). Geste : formes décoratives en NoCollision, volumes en Trigger.
+- **Geste clé** : deux cas concrets → on extrait un composant qui prévient son propriétaire par un délégué ; un seul cas → on attend.
+- **Geste clé** : pour qu'un prompt suive un changement d'état de la cible sans que la visée bouge, on rediffuse l'événement de visée (`SignalerChangementCible`).
+- **Piège (R1)** : un volume qui ne réagit qu'aux **entrées** ne voit pas un objet qui **change d'état** alors qu'il est déjà dedans (housse fermée sur place). Geste : au moment où l'état change, l'objet demande ce qu'il chevauche (`GetOverlappingActors`) et rappelle la règle existante (`EvacuerSiPossible`), sans la copier. C'est le même geste que `Ouvrir()` → `ExaminerObjetsPresents()` dans l'autre sens.
+
+---
+
+
 ## T008 — Évacuer dehors (code) — 2026-12-10
 
 **Objectif :** une preuve qu'on peut porter (outil souillé, couteau…) jetée ou posée **dehors** (volume `AZoneDehors` derrière une porte ou une fenêtre) est **traitée** : elle ne compte plus dans le score, la police ne la voit pas, elle garde sa gravité dans le total, et l'objet disparaît. Le corps et ses parties sont **refusés** (message « Il faut le mettre dans la housse »). Le bilan gagne les lignes **Emportées** et **Évacuées**.

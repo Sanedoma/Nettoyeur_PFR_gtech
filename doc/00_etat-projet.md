@@ -18,6 +18,7 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 | Projet UE 5.7.4, module C++ `Nettoyeur` | `Nettoyeur.uproject`, `Source/Nettoyeur/Nettoyeur.Build.cs` | ✅ Compile (Build.bat, 0 erreur / 0 warning — QA 2026-11-12) |
 | Nettoyage progressif (4 essuyages → la preuve disparaît) | `ComposantNettoyage.h/.cpp`, `PreuveNettoyable.h/.cpp`, `BP_PreuveNettoyable` (profil [Wipe], 0.25 par essuyage) | ✅ Validé en jeu (2026-11-16) ; décidé par le profil (`CanFocusPerform(Wipe)`), utilise la visée de `UInteractionComponent` (plus de trace propre) |
 | Prompt d'interaction (une ligne par interaction autorisée) | `WidgetInteraction.h/.cpp` (parent C++ de `WBP_Interaction`, écoute `OnFocusChanged` / `OnHoldChanged`), textes dans les Class Defaults (*Interaction \| Prompt*) ; `WBP_Interaction` créé au BeginPlay de `BP_FirstPersonCharacter` | ✅ Validé en jeu (2026-11-16) : « E : Nettoyer » + barre sur la preuve, « R (maintenir) : Tirer » sur l'objet Pull, masqué pendant qu'on tient un objet |
+| Corps et housse | `Source/Nettoyeur/Corps/` (`ACorps`, `APartieCorps`, `UEtatCorpsDataAsset`, `UComposantSaignement`, `AHousse`), `Mission/ComposantDepot.*` (dépôt partagé zone / housse), interaction `Decrocher` + pied-de-biche ; `Content/Nettoyeur/Corps/` (4 états, corps, parties, housse) ; commandes `Nettoyeur.Corps`, `Nettoyeur.Housse`, `TestRanger`, `TestDecrocher` (D029, D030). Total du niveau de test : 45 | ✅ Validé (T009, 2026-12-10) |
 | Évacuer dehors | `Mission/ZoneDehors.*` (`AZoneDehors`, commande `Nettoyeur.TestEvacuer`), `bEvacuableSeul` dans le type de preuve ; preuve évacuée = HorsZone, contribution 0, gravité gardée au total, acteur caché ; refus « il faut la housse » ; bilan Évacuées / Emportées (D027, D028). Niveau de test : `ZoneDehors_Test` + couteau et partie de corps de test | ✅ Validé (T008, 2026-12-10) |
 | Mission, menus et résultat | `Source/Nettoyeur/Mission/` (`UMissionDataAsset`, `UMissionSubsystem`, `AConfigMission`, `ABoutonEchapper`, `ATableauObjectifs`, widgets HUD / tableau / résultat / menu, `AControleurMenu`), `Content/Nettoyeur/Mission/` (`DA_Mission_Maison` 8 min / 25 %), `L_MenuPrincipal` = Game Default Map ; phases Nettoyage → Ronde (**simulée** jusqu'à T010) → Résultat ; score final = preuves vues par la police (D025, D026) ; commandes `Nettoyeur.Mission.*` | ✅ Validé (T007, 2026-12-10) ; le faux « Mission terminée » est retiré |
 | Pull (R maintenu → l'objet glisse au sol, relâcher R → lâché) | `InteractionComponent.h/.cpp`, `BP_ObjetPull_Test` (profil [Pull]) | ✅ Validé en jeu (2026-11-12) |
@@ -64,11 +65,11 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (en cours). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (en cours). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-**T009** — Corps et housse (branche `tache/T009-corps-housse`, depuis T008 ; Sprint 1, D024, D029).
+**T010** — Ronde de police (branche `tache/T010-ronde-police`, depuis T009 ; Sprint 1, D024, D031).
 
 ## Sprint en cours
 **Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.
@@ -90,7 +91,8 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T006 | Outils en main et inventaire (ceinture) | ✅ Validé (2026-12-09), non mergé (D011) |
 | T007 | Mission MVP et menus | ✅ Validé (2026-12-10), non mergé (D011) |
 | T008 | Évacuer dehors | ✅ Validé (2026-12-10), non mergé (D011) |
-| T009 | Corps et housse | En cours |
-| T010–T012 | Sprint 1 (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
+| T009 | Corps et housse | ✅ Validé (2026-12-10), non mergé (D011) |
+| T010 | Ronde de police | En cours |
+| T011–T012 | Sprint 1 (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |
