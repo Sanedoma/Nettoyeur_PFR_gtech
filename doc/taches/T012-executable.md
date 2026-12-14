@@ -1,6 +1,6 @@
 # T012 — Exécutable du sprint 1
 
-**Statut :** Prêt pour QA (2026-12-14) — builds Development et Shipping faits par `editeur-contenu`
+**Statut :** Validé QA — en attente du développeur (2026-12-14) — clics Jouer / Retour au menu / Quitter et partie à la main en Shipping à faire par le développeur ([rapport QA](../agents/qa.md))
 **Agents :** `editeur-contenu` (réglages de packaging, build), puis `qa` (test de l'exécutable) ; `gameplay-cpp` seulement si le build Shipping révèle un problème de code (à signaler à l'orchestrateur)
 **Branche :** `tache/T012-executable`, depuis `tache/T011-maison` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -51,16 +51,16 @@ C'est la condition de fin de sprint (D023). On ne change aucun gameplay.
 - Optimisation.
 
 ## Critères d'acceptation
-- [ ] Les builds Development et Shipping réussissent, sans erreur de cook ni de build ; les avertissements sont listés.
+- [x] Les builds Development et Shipping réussissent, sans erreur de cook ni de build ; les avertissements sont listés.
 - [ ] `Nettoyeur.exe` (Shipping) démarre sur le menu principal. Jouer charge `L_Maison`, avec HUD, chrono, réticule et tableau.
 - [ ] Une mission complète se joue jusqu'au résultat :
   - **échec** (arrêté, ou trop de preuves vues) ;
   - **réussite** (scénario de la fiche T011) ;
   - **fuite** avec la ronde en 3e personne.
   - Dans chaque cas, retour au menu puis Quitter.
-- [ ] Le champ de vision est visible dans l'exécutable (D038). Les matériaux et les textes sont corrects : aucun matériau gris par défaut, aucun texte manquant.
-- [ ] Aucun crash. Le log de l'exécutable (`Builds/.../Saved/Logs/`) ne contient aucune Error du jeu.
-- [ ] `Builds/` est ignoré par Git.
+- [x] Le champ de vision est visible dans l'exécutable (D038). Les matériaux et les textes sont corrects : aucun matériau gris par défaut, aucun texte manquant.
+- [x] Aucun crash. Le log de l'exécutable (`Builds/.../Saved/Logs/`) ne contient aucune Error du jeu.
+- [x] `Builds/` est ignoré par Git.
 - [ ] Journal, notions et **Fil pédagogique** conformes.
 - [ ] Après validation et merges dans `master` : tag `sprint-01` et **release GitHub** « Sprint 1 » avec le zip Shipping et les notes de version (D041), publiée avec l'accord du développeur.
 
