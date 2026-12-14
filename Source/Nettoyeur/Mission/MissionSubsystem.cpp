@@ -10,6 +10,7 @@
 #include "MissionDataAsset.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
+#include "Nettoyeur/PersonnageNettoyeur.h"
 #include "Nettoyeur/Police/Policier.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "TimerManager.h"
@@ -61,6 +62,8 @@ void UMissionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	RaisonFin = ERaisonFinMission::Aucune;
 	Resultat = FResultatMission();
 	PoliciersEnRonde.Reset();
+	bJoueurEchappe = false;
+	PreuvesEmportees.Reset();
 }
 
 void UMissionSubsystem::Deinitialize()
@@ -272,6 +275,7 @@ void UMissionSubsystem::Echapper()
 	if (Phase == EPhaseMission::Nettoyage)
 	{
 		// S'echapper avant la fin : la ronde a lieu quand meme, sans le joueur (D024).
+		// D039 : LancerRonde fait quitter la maison au joueur s'il y a des policiers.
 		UE_LOG(LogMission, Display, TEXT("Le joueur s'echappe : la ronde se joue sans lui."));
 		RaisonFin = ERaisonFinMission::Echappe;
 		ArreterChrono();
@@ -281,24 +285,45 @@ void UMissionSubsystem::Echapper()
 
 	if (Phase == EPhaseMission::Ronde)
 	{
-		// T010 : ronde en cours. Le joueur part : le reste de la ronde est simule
-		// (ce que les policiers ont deja vu reste vu ; le reste visible est vu).
-		// Terminer arretera les policiers.
-		UE_LOG(LogMission, Display, TEXT("Le joueur s'echappe pendant la ronde : le reste de la ronde est simule."));
+		if (bJoueurEchappe)
+		{
+			UE_LOG(LogMission, Display, TEXT("S'echapper : le joueur est deja parti."));
+			return;
+		}
+
 		RaisonFin = ERaisonFinMission::Echappe;
+
+		// D039 : ronde en cours. Le joueur part ; les policiers continuent leur chemin
+		// sans lui, et la vue passe sur l'un d'eux. Ce qu'ils ont deja vu reste vu.
+		if (GetNombrePoliciersEnRonde() > 0)
+		{
+			UE_LOG(LogMission, Display, TEXT("Le joueur s'echappe pendant la ronde : les policiers continuent sans lui."));
+			FaireQuitterMaison();
+			return;
+		}
+
+		// Filet de securite (plus aucun policier en route, ne devrait pas arriver) :
+		// comme avant D039, la ronde est simulee et se termine tout de suite.
+		UE_LOG(LogMission, Display, TEXT("Le joueur s'echappe pendant la ronde, aucun policier en route : ronde simulee."));
 		SimulerRonde();
 		TerminerRonde();
 	}
+}
+
+bool UMissionSubsystem::EstPreuveEmportee(const UEvidenceComponent* Preuve) const
+{
+	// Comparaison d'un pointeur faible et d'un pointeur brut : meme objet (et encore vivant).
+	return Preuve && bJoueurEchappe && PreuvesEmportees.Contains(Preuve);
 }
 
 void UMissionSubsystem::LancerRonde()
 {
 	DefinirPhase(EPhaseMission::Ronde);
 
-	// T010 : le joueur reste dans la maison (fin du chrono) -> les policiers du niveau
-	// partent. S'il s'est deja echappe, personne ne le voit plus : ronde simulee (T007).
+	// T010 : les policiers du niveau partent. D039 : meme si le joueur s'est echappe ;
+	// il quitte alors la maison et regarde la ronde derriere un policier.
 	PoliciersEnRonde.Reset();
-	if (RaisonFin != ERaisonFinMission::Echappe && GetWorld())
+	if (GetWorld())
 	{
 		for (TActorIterator<APolicier> It(GetWorld()); It; ++It)
 		{
@@ -312,12 +337,113 @@ void UMissionSubsystem::LancerRonde()
 	if (PoliciersEnRonde.Num() > 0)
 	{
 		UE_LOG(LogMission, Display, TEXT("Ronde de police : %d policier(s) en route."), PoliciersEnRonde.Num());
+		if (RaisonFin == ERaisonFinMission::Echappe)
+		{
+			FaireQuitterMaison();
+		}
 		return; // le dernier policier arrive appellera SignalerFinChemin -> TerminerRonde
 	}
 
-	// Niveau sans policier (ou joueur echappe) : ronde SIMULEE et immediate (T007).
+	// Niveau sans policier : ronde SIMULEE et immediate (T007), joueur echappe ou non.
 	SimulerRonde();
 	TerminerRonde();
+}
+
+void UMissionSubsystem::FaireQuitterMaison()
+{
+	UWorld* Monde = GetWorld();
+	APlayerController* Controleur = Monde ? Monde->GetFirstPlayerController() : nullptr;
+	APawn* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
+
+	bJoueurEchappe = true;
+	PreuvesEmportees.Reset();
+
+	// La vue passe derriere le premier policier en route, avec un fondu (pas de
+	// changement de policier ensuite). Meme sans personnage, le controleur suit la ronde.
+	for (const TWeakObjectPtr<APolicier>& Policier : PoliciersEnRonde)
+	{
+		if (APolicier* Suivi = Policier.Get())
+		{
+			Suivi->SuivreAvecCamera(Controleur);
+			break;
+		}
+	}
+
+	if (!Joueur)
+	{
+		UE_LOG(LogMission, Display, TEXT("Le joueur quitte la maison : aucun personnage controle."));
+		return;
+	}
+
+	// 1. Ce que le joueur porte (D026, D028), AVANT de lacher l'objet tenu :
+	//    - les acteurs attaches a lui (outils de la ceinture et en main, attaches a sa
+	//      camera), et ceux attaches a eux ;
+	//    - l'objet tenu par le Physics Handle (Grab / Pull) et ce qui lui est attache
+	//      (contenu de la housse).
+	//    Meme regle que EstPorteParJoueur, mais sous forme de liste.
+	TArray<AActor*> ActeursEmportes;
+	Joueur->GetAttachedActors(ActeursEmportes, true, true);
+
+	const UPhysicsHandleComponent* Poignee = Joueur->FindComponentByClass<UPhysicsHandleComponent>();
+	const UPrimitiveComponent* Tenu = Poignee ? Poignee->GrabbedComponent.Get() : nullptr;
+	if (AActor* ActeurTenu = Tenu ? Tenu->GetOwner() : nullptr)
+	{
+		ActeursEmportes.AddUnique(ActeurTenu);
+		TArray<AActor*> AttachesAuTenu;
+		ActeurTenu->GetAttachedActors(AttachesAuTenu, true, true);
+		for (AActor* Attache : AttachesAuTenu)
+		{
+			ActeursEmportes.AddUnique(Attache);
+		}
+	}
+
+	// 2. Les preuves de ces acteurs : liste figee (le bilan et la police la liront).
+	for (const AActor* Acteur : ActeursEmportes)
+	{
+		if (!Acteur)
+		{
+			continue;
+		}
+		TInlineComponentArray<UEvidenceComponent*> Preuves(Acteur);
+		for (const UEvidenceComponent* Preuve : Preuves)
+		{
+			PreuvesEmportees.AddUnique(Preuve);
+		}
+	}
+
+	// 3. Le personnage quitte la maison : il lache l'objet tenu, devient invisible,
+	//    sans collision, immobile, et ses touches ne font plus rien.
+	if (APersonnageNettoyeur* Personnage = Cast<APersonnageNettoyeur>(Joueur))
+	{
+		Personnage->QuitterMaison();
+	}
+	else
+	{
+		// Autre pion (niveau de test) : le minimum.
+		Joueur->DisableInput(Controleur);
+		Joueur->SetActorEnableCollision(false);
+		Joueur->SetActorHiddenInGame(true);
+	}
+
+	// 4. Ce qu'il emporte disparait de la maison avec lui : cache, sans collision (ni
+	//    rayon, ni zone Dehors, ni housse ne le touchent) et sans physique (sinon, sans
+	//    collision, il tomberait sous le sol jusqu'a etre detruit et sortirait du bilan).
+	for (AActor* Acteur : ActeursEmportes)
+	{
+		if (!IsValid(Acteur))
+		{
+			continue;
+		}
+		if (UPrimitiveComponent* Racine = Cast<UPrimitiveComponent>(Acteur->GetRootComponent()))
+		{
+			Racine->SetSimulatePhysics(false);
+		}
+		Acteur->SetActorEnableCollision(false);
+		Acteur->SetActorHiddenInGame(true);
+	}
+
+	UE_LOG(LogMission, Display, TEXT("Le joueur quitte la maison : %d objet(s) emporte(s), dont %d preuve(s)."),
+		ActeursEmportes.Num(), PreuvesEmportees.Num());
 }
 
 void UMissionSubsystem::SignalerFinChemin(APolicier* Policier)
@@ -420,6 +546,13 @@ void UMissionSubsystem::SignalerArrestation()
 		return;
 	}
 
+	// D039 : le joueur n'est plus dans la maison, personne ne peut l'arreter.
+	if (bJoueurEchappe)
+	{
+		UE_LOG(LogMission, Display, TEXT("Arrestation ignoree : le joueur s'est echappe."));
+		return;
+	}
+
 	UE_LOG(LogMission, Display, TEXT("Le joueur est arrete par la police."));
 	Terminer(ERaisonFinMission::Arrete);
 }
@@ -483,8 +616,10 @@ void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 			// Evacuee (T008) : sortie de la maison, traitee meme si elle est encore Active.
 			const bool bEvacuee = Preuve->EstEvacuee();
 			const bool bActive = Preuve->Etat == EEvidenceState::Active;
+			// D039 : ou dans la liste figee quand il a quitte la maison (l'objet tenu a
+			// ete lache a ce moment : EstPorteParJoueur ne le dirait plus).
 			const bool bEmportee = bJoueurParti && bActive && !bEvacuee && !Preuve->bVueParPolice
-				&& EstPorteParJoueur(Preuve->GetOwner(), Joueur);
+				&& (EstPorteParJoueur(Preuve->GetOwner(), Joueur) || EstPreuveEmportee(Preuve));
 
 			if (Preuve->bVueParPolice)
 			{
@@ -554,6 +689,11 @@ void UMissionSubsystem::LoguerEtat() const
 	{
 		UE_LOG(LogMission, Display, TEXT("  Score de detection (risque, toutes les preuves actives) = %.1f %% | Score vu par la police = %.1f %% | Total = %.2f"),
 			Registre->GetScoreDetection(), Registre->GetScoreVuParPolice(), Registre->GetTotalMaximal());
+	}
+
+	if (bJoueurEchappe)
+	{
+		UE_LOG(LogMission, Display, TEXT("  Joueur echappe (D039) : oui | Preuves emportees en partant = %d"), PreuvesEmportees.Num());
 	}
 
 	if (Phase == EPhaseMission::Resultat)
@@ -678,7 +818,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs CommandeMissionEchapper(
 		TEXT("Nettoyeur.Mission.Echapper"),
-		TEXT("Test : comme le bouton S'echapper (ronde sans le joueur puis resultat)."),
+		TEXT("Test : comme le bouton S'echapper (pendant le nettoyage ou la ronde). Avec des policiers : vraie ronde vue en 3e personne ; sans : ronde simulee."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterMissionEchapper));
 
 	FAutoConsoleCommandWithWorldAndArgs CommandeMissionArreter(

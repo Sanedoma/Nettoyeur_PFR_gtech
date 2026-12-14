@@ -5,6 +5,7 @@
 #include "Corps/Corps.h"
 #include "Corps/Housse.h"
 #include "EnhancedInputComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
@@ -271,6 +272,48 @@ void APersonnageNettoyeur::GererFinMission(const FResultatMission& Resultat)
     UGameplayStatics::SetGamePaused(this, true);
 }
 
+void APersonnageNettoyeur::QuitterMaison()
+{
+    // 1. Plus d'objet tenu, plus de visée ni de prompt.
+    if (InteractionComponent)
+    {
+        InteractionComponent->DesactiverVisee();
+    }
+
+    // 2. Immobile : DisableMovement passe le Character Movement en mode « None » (ni
+    //    marche ni chute). Indispensable : sans collision, la gravité le ferait tomber
+    //    sous le sol jusqu'à la limite basse du monde (Kill Z), qui DÉTRUIT le personnage.
+    if (UCharacterMovementComponent* Mouvement = GetCharacterMovement())
+    {
+        Mouvement->StopMovementImmediately();
+        Mouvement->DisableMovement();
+    }
+
+    // 3. Ses touches ne font plus rien (déplacement, souris, E, clics, R...) : le composant
+    //    d'entrée du personnage est retiré de la pile d'entrées du contrôleur.
+    APlayerController* Controleur = Cast<APlayerController>(GetController());
+    if (Controleur)
+    {
+        DisableInput(Controleur);
+    }
+
+    // 4. Il n'est plus dans la maison : ni vu, ni touché, ni obstacle.
+    SetActorEnableCollision(false);
+    SetActorHiddenInGame(true);
+
+    // 5. Vue en troisième personne : pas de réticule ni de ceinture à l'écran.
+    if (WidgetReticule)
+    {
+        WidgetReticule->SetVisibility(ESlateVisibility::Collapsed);
+    }
+    if (WidgetCeinture)
+    {
+        WidgetCeinture->SetVisibility(ESlateVisibility::Collapsed);
+    }
+
+    UE_LOG(LogMission, Display, TEXT("Le personnage %s quitte la maison (cache, sans collision ni entrees)."), *GetName());
+}
+
 // ---------------------------------------------------------------------------
 // Entrées des outils (T006) et de la mission (T007)
 // ---------------------------------------------------------------------------
@@ -433,6 +476,14 @@ void APersonnageNettoyeur::UtiliserMolette(float ValeurMolette)
     if (InteractionComponent && InteractionComponent->IsModeLancer())
     {
         InteractionComponent->AjusterPuissanceLancer(ValeurMolette);
+        return;
+    }
+
+    // D036 : objet tenu (Grab hors mode lancer, ou Pull) : la molette le fait tourner
+    // autour de la verticale, pour l'aligner sur une porte par exemple.
+    if (InteractionComponent && InteractionComponent->IsHoldingObject())
+    {
+        InteractionComponent->TournerObjetTenu(ValeurMolette);
         return;
     }
 

@@ -4,6 +4,598 @@
 
 ---
 
+## T011 — D038 champ de vision visible, D039 fuite en 3e personne — 2026-12-13
+
+**Objectif :**
+- **D038** : pendant la ronde, la zone que voit chaque policier est **dessinée au sol** (translucide), coupée par les murs et les meubles, et suit son regard (balayage compris). Rien avant ni après la ronde. Doit marcher dans un exécutable Shipping (pas de `DrawDebug`).
+- **D039** : **S'échapper** (pendant le nettoyage ou pendant la ronde) dans un niveau avec policiers : le personnage quitte la maison (caché, sans collision, sans touches, ce qu'il porte est **emporté**), la **vraie ronde** se joue, vue **en troisième personne** derrière le premier policier, jusqu'à l'écran de résultat (`Echappe`). Seules les preuves réellement touchées par les rayons comptent. Niveau sans policier : ronde simulée comme avant.
+
+**Étape du GDD :** §9 (inspection) ; décisions D031–D033, D038, D039 (et D026 / D028 pour « emporté »).
+**Branche :** `tache/T011-maison` (pas de commit : l'orchestrateur commite).
+
+### 1. Fichiers créés / modifiés
+- `Source/Nettoyeur/Nettoyeur.Build.cs` — **modifié** : dépendance privée vers le module `ProceduralMeshComponent`.
+- `Nettoyeur.uproject` — **modifié** : le plugin `ProceduralMeshComponent` est déclaré `Enabled: true` (il l'était déjà par défaut ; voir §3).
+- `Source/Nettoyeur/Police/Policier.h` / `.cpp` — **modifiés** :
+  - 3 composants nouveaux : `ChampVision` (`UProceduralMeshComponent`), `BrasCamera` (`USpringArmComponent`), `CameraSuivi` (`UCameraComponent`) ;
+  - 7 `UPROPERTY` nouvelles (catégories *Policier | Champ de vision* et *Policier | Camera*) ;
+  - `SuivreAvecCamera` (nouvelle `UFUNCTION`) ; `DemarrerChampVision`, `ArreterChampVision`, `MettreAJourChampVision` (privées) ;
+  - `Regarder` ignore les preuves emportées et le joueur échappé ; `LoguerEtat` affiche l'état du champ de vision.
+- `Source/Nettoyeur/Mission/MissionSubsystem.h` / `.cpp` — **modifiés** : `Echapper`, `LancerRonde`, `SignalerArrestation`, `CalculerResultat`, `LoguerEtat` ; nouveaux `EstJoueurEchappe` (`UFUNCTION`), `EstPreuveEmportee`, `FaireQuitterMaison`, membres `bJoueurEchappe` et `PreuvesEmportees` ; texte d'aide de `Nettoyeur.Mission.Echapper`.
+- `Source/Nettoyeur/PersonnageNettoyeur.h` / `.cpp` — **modifiés** : nouvelle `UFUNCTION` `QuitterMaison()`.
+- `Source/Nettoyeur/InteractionComponent.h` / `.cpp` — **modifiés** : nouvelle `UFUNCTION` `DesactiverVisee()`.
+- **Pourquoi aussi le personnage et la visée** (hors `Police/` et `Mission/`) : cacher le réticule et la ceinture, couper les touches et le mouvement sont des affaires du personnage (il crée ces widgets) ; vider la cible visée (pour cacher le prompt) n'est possible que dans `UInteractionComponent` (`SetCurrentFocus` est privée). Une fonction publique de plus dans chacun, rien d'autre ne change.
+- **Non modifiés :** la marche, le regard (cône, rayons, arrestation), `ACheminRonde`, la zone Dehors, la housse, le bilan hors fuite, l'écran de résultat, aucun asset.
+
+### 2. Implémentation du code
+
+#### 2.1 D038 — le champ de vision au sol (`Policier.cpp`)
+**Idée.** On ne peut pas « peindre » le cône de vision tel quel : il traverserait les murs. On fait comme les jeux d'infiltration : un **éventail de rayons** horizontaux part des yeux ; chaque rayon s'arrête au premier obstacle ; on relie les bouts des rayons à la pointe de l'éventail par des **triangles** posés au sol. La forme obtenue est exactement la zone « libre » vue depuis les yeux, coupée aux murs.
+
+<a id="notion-eventail-rayons"></a>
+> **Notion nouvelle — Éventail de rayons (champ de vision coupé par les obstacles)**
+> On répartit N directions à angles égaux entre −demi-angle et +demi-angle autour du regard. Pour chaque direction, un [Line Trace](#notion-line-trace-sweep) de la portée maximale ; la distance utile est celle de l'impact (`Impact.Distance`) ou la portée s'il n'y a rien. Les N bouts + la pointe forment un polygone en éventail. Plus N est grand, plus le contour suit finement les coins (32 rayons sur 90° = un rayon tous les 2,9°). Coût : N rayons à chaque recalcul (32 × 10 par seconde = 320 rayons/s, négligeable). (Ajoutée à `doc/notions.md`.)
+
+**Le composant.** `ChampVision` est un `UProceduralMeshComponent`, un composant de rendu dont on fournit soi-même les sommets et les triangles en C++.
+
+<a id="notion-procedural-mesh"></a>
+> **Notion nouvelle — Maillage procédural (`UProceduralMeshComponent`) : sommets, triangles, ordre des sommets**
+> Un maillage, c'est une liste de **sommets** (positions `FVector`) et une liste de **triangles**, chacun donné par **trois indices** de sommets (`TArray<int32>`, 3 entrées par triangle). On peut y ajouter une **normale** par sommet (direction « dehors » de la surface, ici `FVector::UpVector`) et des **UV** (coordonnées de texture, `FVector2D`).
+> - `CreateMeshSection_LinearColor(Section, Sommets, Triangles, Normales, UV, Couleurs, Tangentes, bCollision)` crée (ou remplace) une **section** (un morceau du maillage, avec son propre matériau, `SetMaterial(Section, …)`). `bCollision = false` : pas de collision à calculer.
+> - `UpdateMeshSection_LinearColor(...)` déplace seulement les sommets d'une section existante, **même nombre de sommets**, triangles inchangés : moins coûteux, bon pour une forme recalculée souvent.
+> - **Ordre des sommets d'un triangle** : il décide quelle face est la face **avant** (seule dessinée si le matériau n'est pas *Two Sided*). Pour le moteur, le dessus d'une boîte (`UKismetProceduralMeshLibrary::GenerateBoxMesh`, source du plugin) est donné dans un ordre tel que `(B − A) × (C − A)` (produit vectoriel) pointe vers le **bas**. On a suivi le même ordre.
+> - Le plugin **ProceduralMeshComponent** fournit ce composant : il faut son module dans le `.Build.cs` (voir [module d'un plugin](#notion-module-plugin)). Il fonctionne dans un exécutable Shipping (ce n'est pas un outil de debug). (Ajoutée à `doc/notions.md`.)
+
+**Où sont les sommets ?** En **coordonnées du monde** : le composant est attaché à la capsule (pour le ranger dans l'arbre des composants de `BP_Policier`) mais en [transformation absolue](#notion-transform-absolue), à l'origine, sans rotation ni échelle (`SetUsingAbsoluteLocation/Rotation/Scale(true)` + `SetRelativeTransform(Identity)`). Un sommet calculé en coordonnées du monde se dessine donc tel quel. C'est plus simple que de tout convertir dans le repère du policier, qui tourne et avance : la zone n'est pas « emportée » par le policier entre deux recalculs, c'est le recalcul (toutes les 0,1 s) qui la déplace. Décalage maximal entre deux recalculs : 15 cm à 150 cm/s, invisible (la pointe reste sous le corps, rayon 30 cm).
+
+**`MettreAJourChampVision` pas à pas :**
+1. **Origine** : la position de `PivotRegard` (les yeux, 160 cm du sol), abaissée de `AbaissementRayonsChampVision` (0 par défaut). **Direction centrale** : le seul **lacet** de `PivotRegard` (gauche / droite, balayage des arrêts compris). L'inclinaison de 15° vers le bas est ignorée : les rayons restent horizontaux.
+2. **Hauteur de la zone** : bas de la capsule (`GetActorLocation().Z − GetScaledCapsuleHalfHeight()`, le policier est posé au sol) + `HauteurChampVisionAuSol` (2 cm, pour ne pas [scintiller avec le sol](editeur-contenu.md#notion-z-fighting)).
+3. **Rayons** : `NombreRayonsChampVision` (32) directions `FRotator(0, Lacet + Angle, 0).Vector()`, angle de −`DemiAngleVision` à +`DemiAngleVision` (`FMath::Lerp`), longueur `PorteeVision` (15 m) : **les mêmes réglages que le vrai regard** (un seul endroit à changer). Canal **Visibility**, seul le policier est ignoré — exactement comme `VoitActeur` : un mur, un meuble, un objet (même déplaçable) ou le joueur coupent la zone là où ils coupent le regard. Les murs invisibles « Pawn seulement » ne la coupent pas (ils ignorent Visibility), comme pour le regard.
+4. **Sommets** : sommet 0 = pointe (sous les yeux), sommets 1..N = bouts des rayons, tous ramenés à la hauteur de la zone. **UV** : U = position dans l'éventail (0 à gauche, 1 à droite), V = distance / portée (0 à la pointe) : le matériau peut s'estomper avec la distance s'il le veut (facultatif).
+5. **Triangles** : `(0, i+1, i)` pour i = 1..N−1 → 31 triangles (voir l'ordre des sommets ci-dessus). Normales : toutes vers le haut.
+6. **Création ou mise à jour** : si le nombre de sommets n'a pas changé depuis la fois précédente (`NombreSommetsChampVision`), `UpdateMeshSection_LinearColor` ; sinon (premier calcul, ou `NombreRayonsChampVision` changé) `CreateMeshSection_LinearColor`. Les tableaux sont des membres (`SommetsChampVision`…) vidés par `Reset` : pas d'allocation dix fois par seconde.
+
+**Quand c'est visible.**
+- `BeginPlay` : caché (`SetVisibility(false)`), et le policier lui-même est caché jusqu'à la ronde.
+- `DemarrerRonde` → `DemarrerChampVision` : si `bAfficherChampVision` et `MateriauChampVision` sont remplis, matériau posé, premier calcul, visible, puis une [minuterie](#notion-timer) qui se répète toutes les `IntervalleChampVision` (0,1 s). **Pas de Tick en plus** : 10 calculs par seconde suffisent, et le Tick de marche ne tourne pas dans tous les états. Sans matériau : un message *Display* (« aucun MateriauChampVision… »), rien n'est dessiné, la ronde marche (pas de Warning : ce n'est pas une erreur de jeu).
+- `ArreterRonde` (fin du chemin, arrestation, fin de mission, `EndPlay`) → `ArreterChampVision` : minuterie coupée, caché. Sur l'écran de résultat, la zone n'existe donc plus.
+
+**Réglages du composant** (constructeur) : profil *NoCollision*, pas d'événements de chevauchement, pas d'effet sur la navigation, **pas d'ombre** (`SetCastShadow(false)`), ne reçoit pas les decals (les taches de sang ne se projettent pas dessus).
+
+**Limite connue (voulue par la règle « rayons horizontaux depuis les yeux »)** : à 160 cm, seuls les meubles **plus hauts que les yeux** (armoire, colonne, murs) coupent la zone ; un canapé ou une table ne la coupent pas. C'est cohérent pour le joueur (sa tête, à 160 cm, serait vue au-dessus d'un canapé), mais une preuve **au sol** derrière un canapé peut être dans la zone dessinée sans être vue. Le réglage `AbaissementRayonsChampVision` (ex. 100 cm) fait couper la zone par les meubles bas : à décider en jeu par le développeur.
+
+#### 2.2 D039 — la caméra du policier (`Policier.cpp`)
+<a id="notion-spring-arm"></a>
+> **Notion nouvelle — Spring Arm (bras de caméra) et caméra en troisième personne**
+> `USpringArmComponent` est un « bras » : son bout (la *socket* `USpringArmComponent::SocketName`) se trouve à `TargetArmLength` cm **derrière** son origine, dans la direction de sa rotation. On attache une `UCameraComponent` à ce bout. Avec `bDoCollisionTest = true`, il fait glisser à chaque image une petite sphère (`ProbeSize`, canal `ProbeChannel` = *Camera*) de son origine vers la caméra : si un mur coupe le trajet, la caméra se place **devant** le mur au lieu de passer derrière (sinon on verrait l'extérieur de la maison). Le propriétaire (le policier) est ignoré. `bEnableCameraLag` / `CameraLagSpeed` et `bEnableCameraRotationLag` / `CameraRotationLagSpeed` font suivre la caméra avec un léger retard (mouvement adouci). `bUsePawnControlRotation = false` : le bras suit la rotation de l'acteur, pas celle d'une souris. (Ajoutée à `doc/notions.md`.)
+
+Réglages (modifiables dans `BP_Policier`, composant `BrasCamera`, *Détails*) :
+- attaché à la **capsule**, pas à la tête : il suit la marche et les demi-tours, pas le balayage du regard (sinon la caméra tournerait de ±60° à chaque arrêt) ;
+- origine à **+60 cm** du centre (150 cm du sol), rotation **−20°** (plonge vers le policier), longueur **320 cm** → caméra ≈ 3 m derrière et ≈ 2,6 m au-dessus du sol, sous le plafond de 3 m ;
+- collision : sphère de **12 cm**, canal *Camera* ; retard : position 8, rotation 5.
+
+<a id="notion-view-target"></a>
+> **Notion nouvelle — Cible de vue (`SetViewTarget`, `SetViewTargetWithBlend`)**
+> L'image vient du **gestionnaire de caméra** du `PlayerController` (`APlayerCameraManager`), qui filme sa **cible de vue** (*view target*) : par défaut le pion possédé. `Controleur->SetViewTargetWithBlend(Acteur, Duree, VTBlend_Cubic)` change cette cible : le gestionnaire cherche alors une **caméra active** sur cet acteur et filme par elle, avec un **fondu** de `Duree` secondes (cubique : départ et arrivée doux). Le contrôleur **garde** son pion : seule l'image change. Attention : `GetPlayerViewPoint` (utilisé par la visée) rend désormais le point de vue de la nouvelle caméra. (Ajoutée à `doc/notions.md`.)
+
+`SuivreAvecCamera(Controleur)` fait exactement cela, avec `DureeTransitionCamera` (1 s). La mission l'appelle sur le **premier** policier en route (pas de changement de policier ensuite, comme demandé).
+
+#### 2.3 D039 — S'échapper (`MissionSubsystem.cpp`)
+**Nouveau chemin :**
+```
+Echapper()  phase Nettoyage -> RaisonFin = Echappe, chrono arrete, LancerRonde()
+            phase Ronde     -> deja parti ? rien. Sinon RaisonFin = Echappe et, s'il y a
+                               des policiers en route, FaireQuitterMaison() (ils continuent)
+LancerRonde()  phase Ronde ; TOUS les policiers prets partent (avant : seulement si le joueur
+               ne s'etait pas echappe) ; s'il y en a ET que le joueur s'echappe ->
+               FaireQuitterMaison() ; s'il n'y en a aucun -> SimulerRonde() + TerminerRonde()
+               (chemin T007 inchange, joueur echappe ou non)
+```
+`SimulerRonde` ne sert donc plus que dans un niveau **sans policier prêt**. Le cas « s'échapper pendant la ronde sans aucun policier en route » ne devrait pas exister (la ronde se termine quand le dernier policier finit) ; il garde l'ancien comportement par sécurité.
+
+**`FaireQuitterMaison()`** (privée), dans l'ordre :
+1. `bJoueurEchappe = true` ; la vue passe sur le premier policier en route (`SuivreAvecCamera`), même s'il n'y a pas de personnage.
+2. **Liste de ce que le joueur porte**, *avant* de lâcher quoi que ce soit — la même règle que `EstPorteParJoueur` (D028), sous forme de liste :
+   - `Joueur->GetAttachedActors(Liste, true, true)` : les acteurs attachés au joueur **et ceux attachés à eux** (le dernier `true` = récursif) : outils de la ceinture et en main ;
+   - l'objet tenu par le Physics Handle (`GrabbedComponent->GetOwner()`, Grab ou Pull) et ce qui lui est attaché (contenu de la housse).
+3. **Preuves emportées** : les `UEvidenceComponent` de ces acteurs ([`TInlineComponentArray`](#notion-cacher-detruire)), rangés dans `PreuvesEmportees` ([pointeurs faibles](#notion-tweakobjectptr)). **Pourquoi une liste figée ?** Juste après, le personnage lâche l'objet tenu : `EstPorteParJoueur` ne le dirait plus « porté », et le bilan le compterait « restant ». La liste garde la vérité du moment du départ.
+4. **Le personnage part** : `APersonnageNettoyeur::QuitterMaison()` (§2.4). Pour un autre pion (niveau de test), le minimum : touches coupées, sans collision, caché.
+5. **Ce qu'il emporte disparaît avec lui** : pour chaque acteur de la liste, physique coupée sur la racine (`SetSimulatePhysics(false)`), collision coupée, caché — voir [cacher plutôt que détruire](#notion-cacher-detruire). Sans collision, un objet qui simule encore tomberait sous le sol jusqu'à la limite basse du monde, serait **détruit** et sortirait du bilan. Caché et sans collision, il n'est ni vu (`GetActeurVisible` rend `nullptr` pour un acteur caché sans parent visible), ni évacué par une zone Dehors (pas de chevauchement), ni rangé dans la housse.
+6. Log : `Le joueur quitte la maison : N objet(s) emporte(s), dont M preuve(s).`
+
+**Qui lit quoi :**
+- `EstJoueurEchappe()` (`UFUNCTION BlueprintPure`) : le policier ne regarde plus le joueur ; `SignalerArrestation` est ignorée (`Arrestation ignoree : le joueur s'est echappe.`), donc même `Nettoyeur.Mission.Arreter` ne peut plus l'arrêter.
+- `EstPreuveEmportee(Preuve)` : `Preuve && bJoueurEchappe && PreuvesEmportees.Contains(Preuve)` (un `TWeakObjectPtr` se compare directement à un pointeur brut). Le policier saute ces preuves (en plus de `EstPorteParJoueur`, toujours vrai pour les outils attachés).
+- **Bilan** (`CalculerResultat`) : une preuve est « Emportée » si le joueur s'est échappé, qu'elle est Active, ni évacuée ni vue, et `EstPorteParJoueur(...) || EstPreuveEmportee(...)`. L'ordre exclusif Vue > Évacuée > Emportée > Restante (D028) ne change pas. Vues = seulement ce que les rayons ont touché ; Restantes = le reste laissé dans la maison (couteau caché, empreinte UV…). Le **verdict D034** reste juste : raison `Echappe`, pas `Arrete`, donc il dépend du score.
+- `LoguerEtat` (commande `Nettoyeur.Mission.Etat`) ajoute la ligne `Joueur echappe (D039) : oui | Preuves emportees en partant = M`.
+
+**Remise à zéro** : `Initialize` remet `bJoueurEchappe` et `PreuvesEmportees` à zéro (un nouveau monde = un nouveau sous-système, comme le reste).
+
+#### 2.4 Le personnage quitte la maison (`PersonnageNettoyeur.cpp`, `InteractionComponent.cpp`)
+`UInteractionComponent::DesactiverVisee()` :
+1. coupe le mode lancer **puis** relâche l'objet (dans cet ordre, sinon `ReleaseGrab` le **lancerait**, D019) ;
+2. vide la cible visée (`SetCurrentFocus(nullptr)` → `OnFocusChanged(nullptr)` → le prompt « E : S'échapper » disparaît) ;
+3. coupe le Tick du composant : sinon `UpdateFocus` viserait depuis `GetPlayerViewPoint`… qui est maintenant la caméra du policier, et des prompts apparaîtraient selon ce que filme le policier.
+
+`APersonnageNettoyeur::QuitterMaison()` :
+1. `InteractionComponent->DesactiverVisee()` ;
+2. `GetCharacterMovement()->StopMovementImmediately()` puis `DisableMovement()` ;
+3. `DisableInput(Controleur)` ;
+4. `SetActorEnableCollision(false)`, `SetActorHiddenInGame(true)` ;
+5. réticule et ceinture `Collapsed` (vue en troisième personne). Le HUD de mission reste : en phase Ronde il affiche déjà « La police inspecte… » (`UWidgetHudMission::Rafraichir`, T010).
+
+<a id="notion-retirer-joueur"></a>
+> **Notion nouvelle — Retirer le joueur de la partie sans le détruire (`DisableMovement`, `DisableInput`, Kill Z)**
+> - `UCharacterMovementComponent::DisableMovement()` met le mouvement en mode *None* : ni marche, ni **chute**. Indispensable si on coupe aussi la collision : sinon la gravité fait tomber le personnage à travers le sol jusqu'au **Kill Z** (altitude minimale du monde, *World Settings*), où le moteur **détruit** l'acteur — et avec lui les widgets qu'il a créés.
+> - `APawn::DisableInput(Controleur)` : le pion ne reçoit plus les touches (son composant d'entrée n'est plus consulté par le contrôleur). Les liaisons C++ et celles du graphe Blueprint sont coupées ensemble. Le contrôleur, lui, continue (l'écran de résultat passe ensuite en mode « UI seulement », [voir](#notion-pause-modes-entree)).
+> - Le personnage reste possédé et en mémoire : le bilan, le HUD et l'écran de résultat continuent de fonctionner. (Ajoutée à `doc/notions.md`.)
+
+**Ce qui marche comme avant à la fin :** `Terminer` → `OnMissionTerminee` → `GererFinMission` (rien n'est tenu : le relâchement ne fait rien), écran de résultat, pause, curseur, entrées « UI seulement ». La vue reste sur le policier derrière l'écran de résultat. « Retour au menu » recharge un niveau : tout repart de zéro.
+
+#### 2.5 Le regard du policier (`Policier.cpp`, `Regarder`)
+- Preuves : on saute aussi `Mission->EstPreuveEmportee(Preuve)`.
+- Joueur : `if (!Joueur || Mission->EstJoueurEchappe())` → `HeureDebutJoueurVu = −1`, on ne regarde pas. **Indispensable** : le personnage caché est toujours à sa place, sans collision ; un rayon vers lui ne toucherait rien, et `VoitActeur` considère « rien touché » comme une vue libre.
+- `LoguerEtat` (`Nettoyeur.Ronde.Etat`) : `… | Champ de vision = affiche / cache`.
+
+### 3. Configuration
+- `Source/Nettoyeur/Nettoyeur.Build.cs` : `PrivateDependencyModuleNames` + `"ProceduralMeshComponent"` (avant : absent). Privée : seul `Policier.cpp` inclut `ProceduralMeshComponent.h` ; `Policier.h` n'a qu'une [déclaration anticipée](#notion-declaration-anticipee).
+- `Nettoyeur.uproject`, section `Plugins` : ajout de `{ "Name": "ProceduralMeshComponent", "Enabled": true }` (avant : absent ; le plugin est `EnabledByDefault` dans le moteur, il était donc déjà actif). Pourquoi l'écrire : le code en dépend maintenant ; la ligne empêche qu'on le désactive par erreur dans *Edit → Plugins* et documente la dépendance.
+
+<a id="notion-module-plugin"></a>
+> **Notion nouvelle — Utiliser le module d'un plugin du moteur**
+> Certaines classes ne sont pas dans les modules de base (Engine…) mais dans un **plugin** (ici `Engine/Plugins/Runtime/ProceduralMeshComponent`). Il faut : (1) que le plugin soit **actif** (fenêtre *Edit → Plugins*, ou section `Plugins` du `.uproject`) ; (2) ajouter **son module** aux dépendances du `.Build.cs` ([module et Build.cs](#notion-modules-build-cs)), sinon l'`#include` est introuvable ou l'édition de liens échoue. Un plugin *Runtime* est embarqué dans l'exécutable du jeu. (Ajoutée à `doc/notions.md`.)
+
+Nouveaux réglages de `APolicier` (tous visibles dans `BP_Policier` → *Class Defaults* ou sur l'instance) :
+
+| Catégorie | Propriété | Défaut | Bornes | Rôle |
+|---|---|---|---|---|
+| Policier \| Champ de vision | `MateriauChampVision` | vide | — | matériau de la zone (à remplir : `M_ChampVision`) |
+| | `bAfficherChampVision` | vrai | — | faux = jamais dessinée |
+| | `NombreRayonsChampVision` | 32 | 3–128 | finesse du contour |
+| | `IntervalleChampVision` | 0,1 s | 0,02–1 | fréquence du recalcul |
+| | `HauteurChampVisionAuSol` | 2 cm | 0,5–20 | hauteur au-dessus du sol |
+| | `AbaissementRayonsChampVision` | 0 cm | 0–150 | rayons plus bas que les yeux (meubles bas) |
+| Policier \| Camera | `DureeTransitionCamera` | 1 s | 0–5 | fondu vers la caméra du policier |
+
+### 4. Étapes dans l'éditeur — procédure pour `editeur-contenu`
+Le code est compilé éditeur fermé ; à la réouverture, les nouveaux composants apparaissent seuls dans `BP_Policier`.
+
+**4.1 Créer le matériau `M_ChampVision`**
+1. **Content Browser** → dossier de `BP_Policier` (ex. `Content/Nettoyeur/Police/`) → clic droit dans le vide → **Material** → nommer `M_ChampVision` → double-clic.
+2. Clic sur le nœud résultat (*M_ChampVision*) → panneau **Détails** :
+   - **Blend Mode** = **Translucent** ;
+   - **Shading Model** = **Unlit** ;
+   - **Two Sided** = coché (la zone reste visible quel que soit l'ordre des triangles) ;
+   - catégorie *Translucency* : décocher **Apply Fogging** si le brouillard la ternit (facultatif).
+   - Voir la notion [matériau translucide non éclairé](editeur-contenu.md#notion-translucent-unlit-usage). Si la zone s'affiche avec le matériau gris par défaut en jeu, lire le log : un drapeau *Usage* manquant y est nommé.
+3. Graphe : touche **3** + clic → *Constant3Vector* couleur **jaune-orangé** (R 1, G 0,6, B 0,1) → relier à **Emissive Color**. Touche **1** + clic → *Constant* **0,25** → relier à **Opacity**.
+4. Facultatif (zone qui s'estompe au loin) : *TexCoord* (UV0) → *Component Mask* (G seulement) → *OneMinus* → *Multiply* par 0,35 → **Opacity** (V = 0 à la pointe, 1 à la portée maximale).
+5. **Apply** puis **Save**.
+
+**4.2 Régler `BP_Policier`**
+1. Ouvrir `BP_Policier` → **Class Defaults** → catégorie **Policier | Champ de vision** → **Materiau Champ Vision** = `M_ChampVision`. Les autres valeurs : défauts.
+2. Panneau **Composants** : `BrasCamera` (enfant de `Capsule`) et `CameraSuivi` (au bout du bras) existent déjà (hérités du C++). Pour régler la caméra : sélectionner `BrasCamera` → **Détails** → *Camera* : **Target Arm Length** (320) ; *Transform* : **Location Z** (60), **Rotation Y** (−20) ; *Camera Collision* : **Do Collision Test** coché, **Probe Size** 12, **Probe Channel** *Camera* ; *Lag* : **Enable Camera Lag** (vitesse 8), **Enable Camera Rotation Lag** (vitesse 5). Ne changer que si le développeur le demande après essai.
+3. Vérifier l'instance `Policier_1` posée dans `L_Maison` : ses *Détails* ne doivent pas surcharger `MateriauChampVision` (pas de flèche jaune « réinitialiser »).
+4. **Compile**, **Save**.
+
+### 5. Compilation et tests
+- **Compilation** : éditeur fermé (`Get-Process UnrealEditor` : aucun), `Build.bat NettoyeurEditor Win64 Development` → **Succeeded**, 0 erreur, 0 avertissement (UHT en `-WarningsAsErrors`). Après la correction de l'ordre des triangles et la réorganisation de `FaireQuitterMaison` : recompilé → **Succeeded**, 0 avertissement.
+- **Compilation Shipping** (vérification « marche dans un exécutable ») : `Build.bat Nettoyeur Win64 Shipping` → **Succeeded** en 86 s, 0 avertissement. Les commandes console restent dans `#if !UE_BUILD_SHIPPING` ; le champ de vision n'en dépend pas.
+- **Tests en jeu** : **non faits par moi** (tâche de la QA, et le matériau n'existe pas encore). Procédure ci-dessous.
+
+#### Procédure de test QA (valeurs attendues)
+Préalable : §4 fait (matériau assigné). Éditeur au premier plan. Les scores ci-dessous sont ceux de la maison **actuelle** (16 × 11 m, total 53) ; si `editeur-contenu` a déjà agrandi la maison (D040), reprendre ses valeurs d'équilibrage — les **relations** restent vraies.
+
+| # | Procédure | Attendu |
+|---|---|---|
+| V1 | `L_Maison`, Play, pendant le nettoyage | aucune zone au sol ; `Nettoyeur.Ronde.Etat` → `Etat = Cache … Champ de vision = cache` |
+| V2 | `Nettoyeur.Mission.FinChrono`, regarder le policier | une zone jaune translucide au sol, en éventail de 90°, devant lui ; coupée net par les murs et l'armoire / la colonne ; elle suit ses demi-tours et **balaie ±60° aux arrêts** ; `Ronde.Etat` → `Champ de vision = affiche` |
+| V3 | Pendant la ronde, `Nettoyeur.Ronde.Debug 1` | le cône jaune du debug et la zone au sol pointent dans la même direction (la zone est horizontale, le cône penche de 15°) |
+| V4 | Fin de la ronde (ou arrestation) | zone disparue sur l'écran de résultat ; `Ronde.Etat` → `Champ de vision = cache` |
+| V5 | Sans matériau (vider le champ dans BP_Policier, ne pas sauver) | aucune zone, log `aucun MateriauChampVision…` (Display), ronde normale, aucun crash |
+| E1 | Partie neuve, ne rien faire, **bouton S'échapper** (E) | fondu (1 s) vers une vue **derrière et au-dessus** du policier ; plus de réticule, de ceinture ni de prompt ; HUD « La police inspecte… » ; la zone au sol est visible ; logs `Le joueur s'echappe…`, `Ronde de police : 1 policier(s) en route.`, `Camera : la vue suit le policier Policier_1…`, `Le personnage … quitte la maison…`, `Le joueur quitte la maison : 0 objet(s) emporte(s), dont 0 preuve(s).` |
+| E2 | Laisser la ronde finir (≈ 75–81 s) | jamais `voit le joueur` ; près des murs, la caméra se rapproche au lieu de traverser ; résultat **`ECHEC | Raison = Echappe | 75.5 % | Vues = 11 | Restantes = 2 | Emportees = 0`** (couteau caché et empreinte non vus ; avant D039 : 12 vues, 86,8 %) ; verdict « trop de preuves vues », pas « la police t'a vu » ; curseur visible ; **Retour au menu** fonctionne |
+| E3 | Partie neuve, prendre la **lampe** (Grab), aller au bouton, S'échapper | la lampe disparaît avec le joueur ; log `… 1 objet(s) emporte(s), dont 1 preuve(s)` ; fin : `Vues = 10 | Emportees = 1`, score 37 / 53 = **69,8 %** |
+| E4 | Partie neuve, ramasser 2 outils (F) puis S'échapper | les outils ne restent pas dans la maison ; log `2 objet(s) emporte(s)` |
+| E5 | Partie neuve, FinChrono, se cacher (cachette 1), après ~20 s `Nettoyeur.Mission.Echapper` | la vue passe sur le policier, qui continue son chemin là où il était ; ce qu'il avait déjà vu reste vu ; fin `Raison = Echappe` |
+| E6 | Après E1 ou E5 : `Nettoyeur.Mission.Echapper` puis `Nettoyeur.Mission.Arreter` | `S'echapper : le joueur est deja parti.` puis `Arrestation ignoree : le joueur s'est echappe.` ; la ronde continue |
+| E7 | `Nettoyeur.Mission.Etat` pendant la ronde après la fuite | ligne `Joueur echappe (D039) : oui | Preuves emportees en partant = …` |
+| E8 | Niveau **sans policier prêt** : partie neuve, `DestroyAll Policier` (avant la ronde), puis S'échapper | ronde **simulée** immédiate comme avant D039 (`Ronde simulee : N preuve(s) vue(s)`), pas de changement de caméra, résultat tout de suite |
+| E9 | Non-régression : FinChrono sans fuite, joueur au milieu de la chambre ; puis cachettes 1 et 2 | arrestation comme avant (`Raison = Arrete`) ; en cachette : jamais vu |
+| E10 | Log | aucun Warning ni Error de `LogPolice` / `LogMission` |
+
+### 6. Git
+- Aucun commit (consigne : l'orchestrateur commite). Fichiers à committer : ceux du §1, cette entrée et `doc/notions.md`. Message proposé : `T011: dessiner le champ de vision des policiers et montrer la ronde en 3e personne quand on s'echappe (D038, D039)`.
+
+### 7. Résultat et points ouverts
+- **Compilé** (Editor Development et Game Shipping), **non testé en jeu**.
+- **À faire par `editeur-contenu`** : `M_ChampVision` + assignation dans `BP_Policier` (§4).
+- **Pièges / gestes clés (pour le Fil pédagogique)** :
+  - un joueur sans collision **tombe** et se fait détruire par le Kill Z si on ne coupe pas son mouvement ;
+  - la visée part de `GetPlayerViewPoint`, qui suit la **cible de vue** : changer de caméra sans couper la visée ferait apparaître des prompts « vus » par le policier ;
+  - « rien touché » = « vu » dans le test de ligne de vue : un joueur caché sans collision serait vu partout s'il n'était pas exclu explicitement ;
+  - l'ordre des sommets d'un triangle décide de la face visible (vérifié dans la source du moteur, et matériau *Two Sided* par sécurité).
+- **Questions pour l'orchestrateur / le développeur** :
+  1. Rayons à hauteur des yeux : les meubles bas ne coupent pas la zone (§2.1, limite). Garder 0, ou régler `AbaissementRayonsChampVision` (≈ 100 cm) ?
+  2. Ceinture cachée en vue 3e personne en plus du réticule (la fiche ne demandait que le réticule) : à confirmer.
+  3. Un outil propre emporté (pas une preuve) disparaît de la maison sans rien compter : cohérent avec D026, à confirmer.
+  4. Plusieurs policiers : la caméra suit le premier ; s'il finit avant les autres, elle reste sur lui à l'arrêt.
+
+---
+
+## T011 — D037 housse portée, intangible, poids selon le contenu — 2026-12-13
+
+**Objectif :** appliquer D037, qui reprend les remarques 1 et 3 du développeur (`doc/00_etat-projet.md`) :
+1. la housse est **intangible pour le joueur** ;
+2. elle se **porte avec Grab** au lieu d'être tirée avec R ;
+3. son **poids dépend de son contenu**, et ralentit le joueur en conséquence.
+
+**Étape du GDD :** §5 (interaction physique), corps et housse (T009). **Décision :** D037.
+**Branche :** `tache/T011-maison`
+
+> Remarque sur la touche *(corrigée après la QA, R7)* : D019 remplace D018. **Grab = clic droit maintenu** (porter), relâcher = poser ; le clic gauche pendant le port arme le mode lancer, refusé pour la housse (pas de Launch). La housse se porte donc en **maintenant le clic droit**.
+
+### 1. Fichiers modifiés
+- `Source/Nettoyeur/Corps/Housse.h` — **modifié** :
+  - `FacteurVitessePleine` est **retiré** ;
+  - deux `UPROPERTY` sont **ajoutées** (catégorie `Housse|Poids`) : `MasseContenuReference` (100 kg) et `FacteurVitesseChargee` (0,4) ;
+  - nouvelle fonction `GetMasseContenu()` ;
+  - commentaires de classe et de `GetFacteurVitesse` mis à jour.
+- `Source/Nettoyeur/Corps/Housse.cpp` — **modifié** :
+  - constructeur : profil Grab + Utiliser (au lieu de Pull + Utiliser), canal Pawn ignoré ;
+  - `BeginPlay` : canal Pawn ignoré une seconde fois ;
+  - `GetMasseContenu` (nouvelle fonction) et `GetFacteurVitesse` (nouveau calcul) ;
+  - `LoguerEtat` affiche la masse du contenu.
+- `Source/Nettoyeur/Outils/InventaireComponent.cpp` — **modifié** : deux commentaires seulement. Le code qui applique `GetFacteurVitesse()` à l'objet tenu ne change pas.
+- **Non modifiés :**
+  - ouvrir / fermer avec E, rangement, refus vide / ouverte, évacuation dehors, sang hors housse ;
+  - le corps (toujours tiré avec R) ;
+  - `UInteractionComponent` (Grab tient déjà la housse ; voir §2.2) ;
+  - aucun asset.
+
+### 2. Implémentation
+
+#### 2.1 Intangible pour le joueur
+```cpp
+CorpsPhysique->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+```
+- Le profil `PhysicsActor` bloque tous les canaux, dont **Pawn**, celui de la capsule du joueur (et des policiers). En ignorant Pawn, la capsule **traverse** la housse ; elle ne la pousse plus. C'est le réglage des outils (`AOutil`, QA T006 P3) et des parties de corps. Voir [canaux de collision](#notion-canaux-collision).
+- **Pourquoi c'était grave :** un objet léger (5 kg) coincé contre une capsule de personnage reçoit une poussée énorme. Il part à grande vitesse et peut traverser un mur fin entre deux pas de simulation : c'était la housse qui « disparaissait ».
+- **Ce qui ne change pas :** WorldStatic et WorldDynamic (murs, sol, meubles) et PhysicsBody (caisses, corps) restent en **Block** : la housse bute toujours contre le décor et les objets. **Visibility** reste en Block : la visée la trouve toujours, et la police la voit toujours.
+- **Écrit deux fois** :
+  - dans le constructeur, pour que les valeurs par défaut de `BP_Housse` affichent Pawn = Ignore ;
+  - dans `BeginPlay`, comme `AOutil`. Une instance posée dans un niveau peut garder une **surcharge** de collision enregistrée avant ce changement (voir [valeur surchargée](editeur-contenu.md#notion-valeur-surchargee)). Le `BeginPlay` passe après le chargement des valeurs de l'instance, il a donc le dernier mot.
+- `CanCharacterStepUpOn = ECB_No`, déjà fixé dans le constructeur, est redit au même endroit : le joueur ne « monte » pas sur un objet qu'il traverse.
+
+#### 2.2 Portée avec Grab, jamais lancée
+```cpp
+ProfilInteractions->AllowedInteractions.Add(EInteractionType::Grab);     // au lieu de Pull
+ProfilInteractions->AllowedInteractions.Add(EInteractionType::Utiliser);
+```
+- Le prompt affiche donc « Clic droit (maintenir) : Porter » (texte de `WBP_Interaction`, D019) et « E : Ouvrir la housse » ; « R (maintenir) : Tirer » disparaît. R sur la housse ne fait plus rien, car `Pull()` vérifie le profil.
+- **Pas de Launch** : `GetObjetLancable()` lit le profil de l'objet **tenu** et rend `nullptr`. Le clic gauche (armer le lancer) ne fait rien, et relâcher le clic droit **pose** simplement la housse (`ReleaseGrab` hors mode lancer).
+- **La molette** (D036) la fait tourner de 15° par cran autour de la verticale. En Grab, l'objet ne suit pas le lacet du joueur : c'est la molette qui l'aligne sur une porte.
+- **Un objet lourd en Grab ?** J'ai vérifié trois choses :
+  1. `UInteractionComponent::Grab` n'a **aucune limite de masse**. Il vérifie seulement le profil et que l'objet simule la physique.
+  2. Le Physics Handle tire l'objet par un ressort (`LinearStiffness` 750, `AngularStiffness` 1500). Sous Chaos, ce ressort est en **mode accélération** : dans le code du moteur, `FPBDJointSettings` règle `LinearDriveForceMode` et `AngularDriveForceMode` sur `EJointForceMode::Acceleration` par défaut. L'objet est donc tenu **de la même façon quelle que soit sa masse**. Voir [notion ressort en mode accélération](#notion-drive-acceleration).
+  3. La masse physique de la housse reste **5 kg** (`MasseKg`). Le contenu ne s'y ajoute pas, car ce ne serait pas utile au Grab (point 2). Une housse physique de 75 kg tirée par le même ressort pousserait en revanche les caisses et s'enfoncerait davantage dans un mur quand le joueur la presse contre. Le poids du contenu est donc rendu **par la vitesse du joueur** (§2.3), simple et sans effet de bord.
+- `UMissionSubsystem::EstPorteParJoueur` (contenu emporté si le joueur s'échappe) et la zone Dehors (« tenue par le joueur → rien ») lisent le Physics Handle. Ils marchent pareil en Grab et en Pull, sans changement.
+
+#### 2.3 Poids selon le contenu
+```cpp
+float AHousse::GetMasseContenu() const      // somme des MasseKg des ACorps / APartieCorps rangés
+float AHousse::GetFacteurVitesse() const
+{
+    const float Charge = Min(GetMasseContenu() / Max(MasseContenuReference, 1), 1);
+    return 1 - (1 - Clamp(FacteurVitesseChargee, 0.1, 1)) * Charge;
+}
+```
+- **« Envergure » = masse** : on additionne le réglage `MasseKg` de chaque objet rangé (corps 70 kg, tête ≈ 5, bras ≈ 4, jambe ≈ 10). On ne lit pas la masse physique (`GetMass()`) : un objet rangé est caché, sans physique ni collision, et sa masse physique n'est plus fiable.
+- **Calcul :** même forme que la charge des outils (`UInventaireComponent::MettreAJourVitesse`). C'est une interpolation linéaire entre 1 (vide) et `FacteurVitesseChargee` (à `MasseContenuReference` et au-delà).
+
+| Contenu | Charge | Facteur | Vitesse (base 600 cm/s, sans outil) |
+|---|---|---|---|
+| vide | 0 | 1 | 600 |
+| une tête 5 kg | 0,05 | 0,97 | 582 |
+| corps entier 70 kg | 0,70 | 0,58 | 348 |
+| corps + parties ≥ 100 kg | 1 | 0,40 | 240 |
+
+- Avec un corps entier, on retombe près de l'ancien 0,6 fixe : le jeu ne change pas brutalement.
+- **Ouverte ou fermée** : le facteur s'applique dans les deux cas, car ce qui est dedans pèse pareil. Avant, seule une housse **fermée et pleine** ralentissait. Les règles de rangement (ouverte) et d'évacuation (fermée) ne changent pas.
+- **Qui l'applique :** la ceinture (`UInventaireComponent::MettreAJourVitesse`, seule source de `MaxWalkSpeed`) multiplie la vitesse par `GetFacteurVitesse()` quand l'objet tenu par le Physics Handle est une housse. Elle recalcule au début et à la fin de chaque tenue. Le contenu ne peut pas changer pendant qu'on porte la housse : un objet porté n'est jamais rangé (`RangerSiPossible`), et le joueur ne tient qu'un objet à la fois.
+- Remplacer `FacteurVitessePleine` est sans risque pour les assets. Je l'ai vérifié en lecture seule (MCP Unreal, puis recherche du nom dans les fichiers) : ni `BP_Housse`, ni `L_Maison.umap`, ni l'instance de `Lvl_FirstPerson` n'enregistrent cette propriété.
+
+#### 2.4 Vérification de `BP_Housse` et des instances (lecture seule)
+- Je n'ai rien modifié ni sauvegardé. J'ai lu le CDO de `BP_Housse_C` par `ue_python` :
+  - `MasseKg` 5, `FacteurVitessePleine` 0,6 ;
+  - interactions [Pull, Utiliser] ;
+  - `CorpsPhysique` : profil `PhysicsActor`, Pawn = Block, Visibility = Block.
+  
+  Ces valeurs sont **celles du C++ actuel** (avant compilation).
+- Je n'ai trouvé dans le fichier `BP_Housse.uasset` aucun nom de propriété `AllowedInteractions`, `BodyInstance`, `CollisionResponses`, `MasseKg` ni `FacteurVitessePleine`. Le Blueprint ne **surcharge** donc ni les interactions ni la collision. Il enregistre seulement les différences avec le C++ (voir [notion delta](editeur-contenu.md#notion-tmap-delta)), et prendra les nouvelles valeurs C++ tout seul.
+- Dans `L_Maison.umap`, il n'y a pas de `AllowedInteractions` (le profil de l'instance n'est pas surchargé). Il y a **un** `CollisionResponses`, que je ne peux pas attribuer sans ouvrir le niveau : un autre acteur ou l'instance de housse. Le `BeginPlay` (§2.1) rend la housse intangible dans tous les cas. Contrôle visuel conseillé : procédure, étape 2.
+
+### 3. Notions
+<a id="notion-drive-acceleration"></a>
+> **Notion nouvelle — Ressort du Physics Handle en « mode accélération » (masse indifférente)**
+> - Le [Physics Handle](#notion-physics-handle) relie l'objet tenu à un point cible par une contrainte (*joint*) munie d'un **ressort** (*drive*) : raideur (`Stiffness`) et amortissement (`Damping`).
+> - Un ressort peut fonctionner de deux façons :
+>   - en **force** : il applique une force F = raideur × écart ; un objet deux fois plus lourd accélère deux fois moins, il traîne et pend ;
+>   - en **accélération** : il impose directement une accélération a = raideur × écart, et le moteur calcule la force nécessaire (F = masse × a). Tout objet suit la cible de la même façon, qu'il pèse 1 kg ou 100 kg.
+> - Sous Chaos (UE5), le joint du Physics Handle est en mode **accélération** par défaut (`EJointForceMode::Acceleration`). Conséquence pratique : on ne règle pas « ce qu'on peut porter » par la masse physique. Pour qu'un objet lourd se sente lourd, il faut agir ailleurs : vitesse du joueur (ce que fait la housse), refus de saisie au-delà d'une masse, ou raideur plus faible.
+> - Revers : un objet très lourd tenu de force contre un mur pousse le mur avec une force proportionnelle à sa masse. C'est une raison de ne pas gonfler la masse physique sans besoin.
+
+### 4. Configuration
+- Sur `BP_Housse` (ou une instance), Details → **Housse | Poids** :
+  - `Masse Contenu Reference` : 100 kg (bornes 1 à 300 dans le curseur) ;
+  - `Facteur Vitesse Chargee` : 0,4 (bornes 0,1 à 1).
+- `Facteur Vitesse Pleine` disparaît du panneau. Aucun `.ini`.
+
+### 5. Compilation
+**Non faite par moi : l'éditeur est ouvert.** Les `.h` changent (une `UPROPERTY` retirée, deux ajoutées, une `UFUNCTION` ajoutée) : il faut **fermer l'éditeur**, puis lancer `Build.bat` depuis PowerShell (commande dans `CLAUDE.md` §7). Attendu : 0 erreur, 0 nouvel avertissement.
+
+### 6. Procédure de test (humain)
+1. Éditeur fermé, compiler ; vérifier « Result: Succeeded ». Rouvrir le projet.
+2. **Contrôle éditeur**, sans rien modifier :
+   - ouvrir `L_Maison` et sélectionner la housse ; Details → composant `CorpsPhysique` → Collision → Collision Presets → déplier. **Pawn** doit être sur **Ignore** ;
+   - si Pawn est sur Block avec une **flèche jaune** à côté (surcharge d'instance), cliquer la flèche jaune pour revenir à la valeur par défaut, puis sauvegarder le niveau. Même contrôle dans `BP_Housse` (Class Defaults) ;
+   - le composant `ProfilInteractions` doit lister **Grab** et **Utiliser**.
+3. **Play** dans `L_Maison`. Viser la housse : le prompt montre « Clic droit (maintenir) : Porter » et « E : Ouvrir la housse », sans ligne « R ».
+4. **Intangible :**
+   - marcher sur la housse posée au sol : on la traverse, elle ne bouge pas ;
+   - courir dedans (plusieurs passages, de face et de biais) : elle reste en place et ne traverse aucun mur ;
+   - la viser après coup : toujours saisissable.
+5. **Elle bloque toujours le décor :** la porter contre un mur (elle bute), la poser sur une caisse ou contre une caisse physique (elle la pousse ou repose dessus, sans la traverser).
+6. **R sur la housse** : rien ne se passe. **Clic gauche** en la tenant : pas d'arc de lancer. **Relâcher le clic droit** : elle est posée (lâchée), pas lancée.
+7. **Molette** en la tenant : elle tourne de 15° par cran. L'aligner sur la porte P1 et la passer.
+8. **Poids :**
+   - porter la housse **vide** et traverser une pièce : vitesse normale ;
+   - l'ouvrir (E), y ranger le corps (le tirer avec R dans la housse) ;
+   - la porter de nouveau (ouverte puis fermée) : le joueur est **nettement plus lent**, autour de 58 % de sa vitesse ;
+   - console `Nettoyeur.Housse` : la ligne montre `Masse contenu = 70.0 kg | Facteur de vitesse = 0.58` (avec le corps par défaut) ;
+   - ajouter une partie (tête, bras) : facteur un peu plus bas ;
+   - la poser : la vitesse redevient normale.
+9. **Sortie par la porte arrière, portée :** housse fermée et pleine, la porter dehors (porte arrière / P2), puis la lâcher dans la zone Dehors (relâcher le clic droit). Le contenu est évacué et la housse disparaît, comme avant.
+10. **Refus inchangés :**
+    - housse **vide** fermée lâchée dehors : refus « vide » ;
+    - housse **ouverte** et pleine lâchée dehors : refus, puis la fermer (E) dans la zone : elle est évacuée ;
+    - un corps hors de la housse saigne toujours quand on le traîne.
+11. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
+
+### 7. Points ouverts
+- **Gestes éditeur :** aucun n'est obligatoire. Seul le contrôle de l'étape 2 est à faire (surcharge de collision éventuelle de l'instance dans `L_Maison`, inoffensive grâce au `BeginPlay`).
+- **Touche de Grab :** *(réglé)* D037 est juste : D019 s'applique (clic droit maintenu) ; le code ne dépend pas de la touche.
+- **Hauteur de port :** en Grab, la housse est tenue à `HoldDistance` (150 cm) devant la caméra, à hauteur des yeux quand on regarde droit devant. Pour passer une porte, regarder un peu vers le bas la garde sous le linteau. Si ça gêne, il faudra une distance ou une hauteur de port propres à la housse, hors fiche.
+- La fiche T009 et le GDD parlent encore de housse « traînée (Pull) » et de `FacteurVitessePleine` : mise à jour à faire par l'orchestrateur.
+- Le policier (Pawn) traverse aussi la housse : sans effet au MVP, car il ne la déplace pas.
+
+---
+
+## T011 — correctif R5 : l'objet tiré tourne avec le joueur, et la molette tourne l'objet tenu — 2026-12-11
+
+**Objectif :** corriger R5 du rapport QA T011 (revérification n° 1) : en Pull (**R**), la housse (190 × 70 cm) et le corps (162 cm) gardaient l'orientation de la saisie et ne passaient que les portes (100 cm) alignées avec cette orientation. Le trajet entrée → salon → cuisine → dehors de `L_Maison` était impossible.
+**Étape du GDD :** §5 (interaction physique, traîne). **Décision :** D036 (`doc/decisions.md`), option (b) du rapport QA, révisée par le développeur.
+**Branche :** `tache/T011-maison`
+
+**Historique du correctif (deux versions) :**
+1. **Version 1** (commit `35b74bd`) : en Pull, l'objet tourne automatiquement avec le joueur autour de la verticale (§2.1 à 2.3).
+2. **Version 2** (cette révision, demandée par le développeur) : la version 1 est **gardée et complétée** par la **molette**. Pendant qu'on tient un objet (Pull, ou Grab hors mode lancer), chaque cran le fait tourner de 15° autour de la verticale (§2.4). Une étape intermédiaire, qui remplaçait le suivi automatique par la molette seule, a été écartée avant d'être finie : le développeur veut les deux. Tourner sur soi reste le geste naturel pour traîner ; la molette permet d'ajuster l'angle sans se retourner.
+
+### 1. Fichiers modifiés
+- `Source/Nettoyeur/InteractionComponent.h` — **modifié** :
+  - nouveau membre privé `double PullYawOffset` (version 1). Pas d'`UPROPERTY` : c'est un état interne, comme `bIsGrabbing` et `HeldTargetRotation` juste au-dessus ; rien à régler dans l'éditeur, rien à garder pour le ramasse-miettes ;
+  - nouvelle `UPROPERTY` `PasRotationMolette` (15°, bornes 1 à 90, catégorie `Interaction|Tenir`) (version 2) ;
+  - nouvelle `UFUNCTION` `TournerObjetTenu(float ValeurMolette)` (version 2).
+- `Source/Nettoyeur/InteractionComponent.cpp` — **modifié** :
+  - `Pull()` mémorise l'écart ;
+  - `UpdateHold()`, partie Pull, réapplique l'écart ;
+  - nouvelle fonction `TournerObjetTenu`.
+- `Source/Nettoyeur/PersonnageNettoyeur.cpp` / `.h` — **modifiés** (version 2) : l'aiguillage de la molette `UtiliserMolette` gagne un cas « objet tenu → rotation », et son commentaire est mis à jour.
+- **Non modifiés :** la saisie Grab et le lancer, la recherche du sol (D035), le prompt (`WidgetInteraction`), aucun asset, aucun `.ini`.
+
+### 2. Implémentation
+
+#### 2.1 Avant / après
+| | Avant (T002 → D035) | Après (D036) |
+|---|---|---|
+| Orientation visée par le Physics Handle | figée à la saisie (`HeldTargetRotation` fixé dans `Pull()`) | lacet = lacet de la vue + écart mémorisé ; tangage et roulis de la saisie |
+| Le joueur tourne de 90° | l'objet est déplacé autour du joueur **sans tourner** | l'objet est déplacé **et tourne de 90°** : il garde la même orientation **par rapport au joueur** |
+
+```
+Vue de dessus. Joueur ☺ regarde vers le haut ; housse ▭ en long devant lui.
+
+AVANT : il tourne à droite de 90°        APRÈS : il tourne à droite de 90°
+         ▭▭▭                                      ▭▭▭
+          ☺   →   ☺ ▭▭▭ (toujours                  ☺   →   ☺ ▮  (la housse a tourné :
+                        en travers)                            ▮   elle reste « en travers »
+                                                               ▮   du regard, comme au départ)
+```
+Le joueur garde donc la main sur l'orientation : pour passer une porte, il oriente la housse en tournant sur lui-même, puis la tire à travers.
+
+#### 2.2 À la saisie (`Pull()`)
+```cpp
+FVector ViewLocation;
+FRotator ViewRotation;
+GetViewPoint(ViewLocation, ViewRotation);
+PullYawOffset = FRotator::NormalizeAxis(HeldTargetRotation.Yaw - ViewRotation.Yaw);
+```
+- `HeldTargetRotation` reste fixée à la rotation actuelle de l'objet (inchangé) : c'est elle qui garde **le tangage et le roulis** de la saisie (un corps couché sur le côté reste couché sur le côté).
+- `PullYawOffset` est l'**écart de lacet** entre l'objet et le regard du joueur : « la housse est tournée de 90° par rapport à moi ». Voir [notion angle relatif et normalisation](#notion-angle-relatif-normalize).
+- [Point de vue du joueur](#notion-player-view-point) : `GetViewPoint` (déjà utilisé par Grab et `UpdateHold`).
+
+#### 2.3 À chaque image (`UpdateHold`, branche Pull)
+```cpp
+HeldTargetRotation.Yaw = FRotator::NormalizeAxis(ViewRotation.Yaw + PullYawOffset);
+PhysicsHandle->SetTargetLocationAndRotation(HeldTargetLocation, HeldTargetRotation);
+```
+- Seul le **lacet** (Yaw) de la cible est réécrit ; Pitch et Roll ne bougent pas.
+- **Pourquoi changer le Yaw d'un `FRotator` tourne bien autour de la verticale du monde :** un `FRotator` s'applique dans l'ordre roulis, puis tangage, puis **lacet autour de l'axe Z du monde** en dernier. Modifier le Yaw revient donc à faire pivoter l'objet tel quel autour de la verticale, sans toucher à son inclinaison.
+- **Pas de lissage ajouté :** le Physics Handle n'impose pas la rotation d'un coup, il tire l'objet vers elle par un ressort angulaire ([Physics Handle](#notion-physics-handle)). Un `RInterpTo` en plus ferait un second lissage, ce que la dette n° 10 a justement retiré pour la position.
+- **Passage de 180° à −180° :** la cible est normalisée, et le Physics Handle travaille en quaternions (il prend toujours le plus court chemin) : pas de tour complet parasite quand le joueur passe ce cap.
+
+#### 2.4 Version 2 : la molette tourne l'objet tenu
+**Aiguillage unique de la molette** (`APersonnageNettoyeur::UtiliserMolette`, D021 / D022). Il est testé dans cet ordre :
+
+| Situation | Effet d'un cran |
+|---|---|
+| Mode lancer armé (clic droit maintenu) | puissance du lancer (`AjusterPuissanceLancer`, inchangé) |
+| Objet tenu (Grab hors mode lancer, ou Pull) | **rotation de l'objet** (`TournerObjetTenu`, nouveau) |
+| Rien de tenu | outil précédent / suivant (inchangé) |
+
+Avant, la molette ne faisait rien avec un objet tenu hors mode lancer : l'inventaire refuse de changer d'outil quand on porte quelque chose.
+
+**`TournerObjetTenu`** :
+```cpp
+if (!IsHoldingObject() || bModeLancer || FMath::IsNearlyZero(ValeurMolette)) return;
+const double Pas = FMath::Sign(ValeurMolette) * PasRotationMolette;
+if (bIsGrabbing)
+    HeldTargetRotation.Yaw = FRotator::NormalizeAxis(HeldTargetRotation.Yaw + Pas);
+else
+    PullYawOffset = FRotator::NormalizeAxis(PullYawOffset + Pas);
+```
+- **Un cran = un pas** de `PasRotationMolette`, quelle que soit la souris : seul le **signe** de la valeur compte (`FMath::Sign`), comme pour `AjusterPuissanceLancer`. Molette vers le haut (+1) = lacet qui augmente = rotation **vers la droite vue de dessus** (sens des aiguilles d'une montre). Dans Unreal, X pointe devant, Y à droite et Z en haut, donc un lacet de +90° pointe vers +Y, à droite.
+- **Grab** : l'objet ne suit pas le lacet du joueur (inchangé), donc on tourne directement la rotation tenue `HeldTargetRotation`. La branche Grab d'`UpdateHold` la renvoie au Physics Handle à chaque image.
+- **Pull** : `UpdateHold` **recalcule** le lacet à chaque image (lacet de la vue + écart). Changer `HeldTargetRotation.Yaw` serait écrasé à l'image suivante : on change donc **l'écart** `PullYawOffset`. L'objet tourne de 15° par rapport au joueur et continue de le suivre quand il tourne.
+- **Mode lancer** : la fonction ne fait rien, la molette règle la puissance. La double vérification (aiguillage + fonction) protège un appel direct depuis un Blueprint.
+- Pas de lissage : le ressort angulaire du Physics Handle tourne l'objet progressivement (voir §2.3).
+
+**`PasRotationMolette`** : `UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Tenir", meta = (ClampMin = "1.0", ClampMax = "90.0", Units = "deg"))`.
+- Catégorie `Interaction|Tenir`, à côté de `HoldDistance` et `HoldInterpSpeed`, car elle règle l'objet tenu. `PasMolette` (puissance) reste dans `Interaction|Lancer vise`.
+- `Units = "deg"` fait afficher « ° » dans le panneau Details.
+- Pour la régler : `BP_PersonnageNettoyeur` → composant `InteractionComponent` → Details → Interaction → Tenir.
+
+**Prompt :** aucun texte « Molette : Tourner » n'a été ajouté. Le prompt C++ (`UWidgetInteraction::RafraichirPrompt`) n'affiche **aucune ligne pendant qu'on tient un objet** (il ne liste que les interactions possibles sur la cible visée quand on a les mains libres). Il n'existe donc pas de prompt de l'objet tenu à compléter. En créer un est une nouvelle fonctionnalité (point ouvert §7).
+
+#### 2.5 Ce qui ne change pas
+- **D035** : le rayon de sol part toujours du bas de l'objet + 50 cm (`PullStepHeight`). Le bas de l'objet est lu dans ses `Bounds` (boîte alignée sur les axes du monde) : quand l'objet tourne, cette boîte change en X/Y mais **pas son bas en Z** tant que l'objet reste à plat.
+- **Évitement des objets simulés** (dette n° 9), **lâcher au bord du vide**, **lissage unique** de la position (dette n° 10) : intacts.
+- **Grab** : sans molette, l'objet garde l'orientation de sa saisie (la branche Grab d'`UpdateHold` ne lit pas `PullYawOffset`). **Lancer** et **puissance** : inchangés.
+- **Position** de l'objet : toujours `HoldDistance` devant le joueur, à l'horizontale.
+
+#### 2.6 Effet à connaître
+L'objet tourne autour de **son origine** (point saisi par le Physics Handle), pas autour du joueur. En tournant vite sur place avec une housse de 190 cm, ses extrémités balaient un cercle et peuvent pousser un meuble ou buter contre un mur (le Physics Handle n'est qu'un ressort : un mur l'emporte, l'objet n'est pas téléporté à travers).
+
+### 3. Notions
+<a id="notion-angle-relatif-normalize"></a>
+> **Notion nouvelle — Angle relatif (écart de lacet) et normalisation d'angle (`FRotator::NormalizeAxis`)**
+> - **Lacet (Yaw)** : rotation autour de l'axe vertical, en degrés (voir [Pitch / Yaw / Roll](#notion-player-view-point)). C'est le « cap » : 0° = vers +X, 90° = vers +Y.
+> - **Angle relatif** : au lieu de retenir l'orientation absolue de l'objet (« la housse regarde vers 90° »), on retient son orientation **par rapport à autre chose** (« la housse est tournée de 90° par rapport au regard du joueur »). Écart = lacet de l'objet − lacet du joueur ; puis, à chaque image, lacet voulu = lacet du joueur + écart. Si le joueur tourne, l'objet tourne d'autant : l'écart reste constant. C'est le même principe qu'un objet « attaché » à un autre, mais limité à un seul axe. Pour tourner l'objet **par rapport au joueur** (ici avec la molette), on modifie l'écart, pas l'angle final, qui est recalculé à chaque image.
+> - **Normalisation** : un angle a une infinité d'écritures (10°, 370°, −350° désignent le même cap). Une soustraction de deux lacets peut donc donner 350° alors que l'écart réel est −10°. `FRotator::NormalizeAxis(Angle)` ramène n'importe quelle valeur dans l'intervalle **(−180°, 180°]** : 350 → −10, −190 → 170, 540 → 180. On normalise pour lire et comparer des valeurs simples, et pour éviter que les nombres grossissent à chaque tour.
+> - `NormalizeAxis` est une fonction **statique** de `FRotator` (on l'appelle sur le type, `FRotator::NormalizeAxis(...)`, pas sur une variable). Pour normaliser les trois angles d'un rotator : `MonRotator.Normalize()` ou `MonRotator.GetNormalized()`.
+> - **`double` plutôt que `float`** : depuis UE5, `FRotator` stocke ses angles en `double`. Garder l'écart en `double` évite une conversion (et un éventuel avertissement de perte de précision).
+
+### 4. Configuration
+- `PasRotationMolette` = 15° par défaut, réglable sur le composant `InteractionComponent` du personnage : Details → Interaction → Tenir.
+- Aucun `.ini`, aucune Input Action nouvelle : la molette (`IA_PuissanceLancer`, `ActionMolette`) est déjà liée en C++ à `UtiliserMolette`.
+
+### 5. Compilation
+**Non faite par moi : l'éditeur Unreal était ouvert** (`UnrealEditor`) aux deux versions du correctif. Le `.h` gagne un membre, une `UPROPERTY` et une `UFUNCTION` : la **taille et la réflexion de la classe changent**, ce que Live Coding ne sait pas appliquer. Il faut **fermer l'éditeur**, puis compiler depuis PowerShell :
+```
+& "C:/Program Files/Epic Games/UE_5.7/Engine/Build/BatchFiles/Build.bat" NettoyeurEditor Win64 Development -Project="C:/Users/ouz_s/Documents/Unreal Projects/Nettoyeur_PFR_gtech/Nettoyeur.uproject" -WaitMutex
+```
+Attendu : 0 erreur, 0 nouvel avertissement.
+
+### 6. Procédure de test (humain)
+1. Éditeur fermé, lancer la commande ci-dessus ; vérifier « Result: Succeeded ». Rouvrir le projet.
+2. Ouvrir `L_Maison`, **Play**. Dans l'entrée, viser la housse, **maintenir R**.
+3. **Tourner sur place** (souris à gauche / à droite) : la housse tourne avec le joueur et garde la même orientation par rapport à lui (si on l'a saisie par le côté, elle reste « en travers » du regard). Lever / baisser la souris : la housse ne se soulève pas, elle ne s'incline pas.
+4. **Molette en Pull** : toujours en tenant R, sans bouger la souris, faire un cran de molette. La housse tourne de 15° sur place, vers la droite pour un cran vers le haut. Six crans font un quart de tour. Tourner ensuite sur soi : elle suit toujours le joueur, avec ce nouvel angle.
+5. **Porte entrée → salon (P1)** : devant la porte, tourner la housse **cran par cran** pour mettre sa longueur dans l'axe de la porte, puis la tirer à travers en reculant. Elle doit passer. Variante : s'aligner en tournant sur soi.
+6. Continuer jusqu'au corps (salon), puis tirer le corps de même vers P3 → cuisine → P2 → dehors, en le réorientant devant chaque porte (molette ou rotation sur soi).
+7. Faire un tour complet (360°) en tenant R, puis une douzaine de crans de molette dans le même sens : l'objet ne doit ni sauter ni faire un tour en trop au passage de 180° / −180°.
+8. **Molette en Grab** : saisir un petit objet (clic gauche), puis faire des crans de molette. Il tourne de 15° par cran autour de la verticale, sans s'incliner. En tournant sur soi, il ne change pas d'orientation (comportement Grab inchangé).
+9. **Molette en mode lancer** : objet en main, maintenir le clic droit (arc affiché), puis molette. La **puissance** change (arc plus long ou plus court) et l'objet ne tourne pas.
+10. **Molette sans objet** : avec au moins deux outils dans la ceinture, mains libres, molette. L'outil en main passe au précédent ou au suivant, comme avant.
+11. Non-régression du Pull : la housse reste au sol (D035), passe contre une caisse physique sans être lâchée, et est lâchée au bord du vide (`Lvl_FirstPerson`).
+12. Réglage : dans `BP_PersonnageNettoyeur` → `InteractionComponent` → Details → Interaction → Tenir, `Pas Rotation Molette` vaut 15 et refuse 0 ou 120 (bornes 1 à 90).
+13. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
+
+### 7. Points ouverts
+- Le comportement de Pull change pour tous les objets tirés (D036), y compris `BP_ObjetPull_Test` de `Lvl_FirstPerson`. Le test de non-régression T002 « l'objet tiré garde son orientation » devient « l'objet tiré tourne avec le joueur ; la molette l'ajuste ».
+- **Prompt « Molette : Tourner »** : aucun prompt n'existe pendant qu'un objet est tenu (§2.4). S'il en faut un, c'est une évolution de `UWidgetInteraction::RafraichirPrompt`, côté C++ : une ligne quand `IsHoldingObject()` et hors mode lancer. Elle est à décider par l'orchestrateur, car elle est hors de ce correctif.
+- Si tourner une housse de 190 cm dans un couloir s'avère gênant (§2.6), une piste possible plus tard : limiter la vitesse de rotation de la cible. Hors fiche pour l'instant.
+
+---
+
+## T011 — correctif R1 : le Pull ne monte plus au plafond — 2026-12-11
+
+**Objectif :** corriger R1 du rapport QA T011 : dans `L_Maison`, un objet tiré (**R**, Pull), comme la housse ou le corps, était posé **sur le plafond** au lieu de rester au sol.
+**Étape du GDD :** §5 (interaction physique, traîne) ; correctif demandé par l'orchestrateur (option (a) du rapport QA).
+**Branche :** `tache/T011-maison`
+
+### 1. Fichiers modifiés
+- `Source/Nettoyeur/InteractionComponent.cpp` — **modifié** — `UpdateHold`, partie Pull : point de départ du rayon qui cherche le sol.
+- **Non modifiés :** `InteractionComponent.h` (aucune `UPROPERTY` / `UFUNCTION` ajoutée : **Live Coding suffit**), aucun asset, aucun `.ini`.
+
+### 2. Implémentation
+
+#### 2.1 Le défaut
+Pendant un Pull, à chaque image, le code lance un rayon vertical (Line Trace, canal Visibility) pour trouver le sol sous la position voulue de l'objet, puis pose l'objet dessus. Le rayon partait de **500 cm au-dessus de la position voulue** (qui est à la hauteur du joueur, environ 96 cm au-dessus du sol). Un Line Trace s'arrête au **premier** objet bloquant qu'il rencontre : dans une maison, c'est le dessus du plafond.
+
+```
+AVANT                                   APRÈS
+ z ≈ 596  ● départ du rayon               
+          │                              
+ z = 330  ┃ ← dessus du plafond : TOUCHÉ  ═══════ plafond (non atteint)
+          ┃   l'objet est posé ici        
+ z ≈ 96   ┃   (position voulue, joueur)   
+ z ≈ 75   ┃   (plateau de table : idem)  ─────── table (non atteinte)
+ z ≈ 58   ┃                               ● départ = bas de l'objet + 50
+ z ≈ 8    ┃   [objet]                       │ [objet]
+ z = 0    ▀▀▀ sol (jamais atteint)         ▀▀▀ sol : TOUCHÉ → objet posé au sol
+          fin du rayon : position voulue − 1500 cm (inchangée)
+```
+
+#### 2.2 La correction
+```cpp
+const double HeldBottomZ = HeldBounds.Origin.Z - HeldBounds.BoxExtent.Z;
+constexpr double PullStepHeight = 50.0;
+const FVector TraceStart(DesiredLocation.X, DesiredLocation.Y, HeldBottomZ + PullStepHeight);
+const FVector TraceEnd = DesiredLocation - FVector(0.f, 0.f, 1500.f); // inchangé
+```
+- Le rayon part toujours **à la verticale de la position voulue** (X, Y inchangés), mais sa hauteur de départ est **le bas actuel de l'objet + 50 cm**.
+- Le bas de l'objet se lit dans ses `Bounds` (boîte englobante, déjà utilisée juste au-dessous pour `OriginToBottom` ; voir [notion Bounds](#notion-bounds)). J'ai simplement sorti `HeldBottomZ` dans une variable pour l'utiliser deux fois.
+- `PullStepHeight` est une constante locale `constexpr` (voir [notion constexpr](#notion-constexpr)), pas une `UPROPERTY` : la consigne était de ne pas toucher le `.h` pour rester compatible avec Live Coding. Si le réglage doit devenir modifiable dans l'éditeur plus tard, il suffira d'en faire une `UPROPERTY` (éditeur fermé).
+
+**Pourquoi 50 cm ?** C'est l'équivalent, pour l'objet tiré, de la **marche maximale du personnage** (`MaxStepHeight`, 45 cm par défaut) : l'objet peut monter une marche ou une rampe que le joueur monte lui-même, puisque le rayon part au-dessus de cette marche et retombe sur son dessus. Mais 50 cm au-dessus du sol, on reste sous un plateau de table (~75 cm) et très loin sous un plafond (z 320) : le rayon ne peut plus les toucher.
+
+**Pourquoi partir du bas de l'objet et pas de la position voulue (hauteur du joueur) ?** La position voulue est à ~96 cm du sol : 96 + 50 dépasserait une table. Le bas de l'objet, lui, est au sol tant que l'objet glisse.
+
+#### 2.3 Ce qui ne change pas
+- **Ignorer les objets simulés** (dette n° 9) : la boucle qui relance le rayon en ignorant les caisses physiques est intacte.
+- **Lâcher au bord du vide** : si le rayon ne touche rien, `ReleaseGrab()` comme avant.
+- **Lissage** : un seul `VInterpTo` pour X, Y, Z (dette n° 10), intact.
+- **Descente d'une marche ou d'une plateforme** : l'objet est encore en haut (bas à z 20, par exemple), la position voulue est déjà au-dessus du niveau inférieur. Le rayon part de 20 + 50 = 70 et descend jusqu'à la position voulue − 1500 cm : il touche le sol inférieur (z 0), l'objet descend. Inchangé.
+- **Grab** (objet tenu devant la caméra) : non concerné, il ne lance aucun rayon de sol.
+
+#### 2.4 Changement de comportement assumé
+L'objet tiré **ne monte plus** sur une plateforme plus haute que ~50 cm au-dessus de son bas. Avant, il « sautait » sur tout ce qui était sous la position +500 cm. Contre une marche trop haute, le rayon part de l'intérieur du bloc (un Line Trace ne touche pas une surface qu'il quitte de l'intérieur), trouve le sol au pied du bloc, et l'objet bute contre le bloc : il est retenu, comme le joueur devant un muret. C'est le comportement voulu par la correction (même raison que la table), mais il touche le test de non-régression de T002 « montée sur plateforme » dans `Lvl_FirstPerson` si la plateforme mesure plus de 50 cm.
+
+### 3. Notions
+Aucune nouvelle : Line Trace, `constexpr` et `Bounds` sont déjà expliqués (index de `doc/notions.md`).
+
+### 4. Configuration
+Aucune.
+
+### 5. Compilation
+Non faite par moi : l'éditeur est ouvert. Le développeur lance **Live Coding** (`Ctrl+Alt+F11`) ; aucun `.h` modifié, donc pas besoin de fermer l'éditeur.
+
+### 6. Procédure de test (humain)
+1. Dans l'éditeur, `Ctrl+Alt+F11` (Live Coding) ; attendre « Live coding succeeded » en bas à droite.
+2. Ouvrir `L_Maison` (ou passer par le menu → Jouer), **Play**.
+3. Aller dans l'entrée, viser la housse, **maintenir R** et reculer jusqu'au salon : la housse **reste au sol** (z ≈ 8), elle ne monte pas au plafond.
+4. Tourner sur place en tenant R : la housse suit au sol, sans saut.
+5. Tirer un objet (housse ou corps) **sous une table** puis l'en ressortir : il reste au sol, il ne se pose pas sur le plateau.
+6. Non-régression dans `Lvl_FirstPerson` : tirer `BP_ObjetPull_Test` : il glisse au sol, passe contre une caisse physique sans être lâché, est **lâché au bord du vide**, descend d'une plateforme. Le monter sur une marche basse (≤ 50 cm) ; contre une plateforme plus haute, il doit buter (nouveau comportement, voir §2.4).
+7. Log (`Saved/Logs/Nettoyeur.log`) : aucun Warning ni Error nouveau.
+
+### 7. Points ouverts
+- Valider avec l'orchestrateur que l'objet tiré ne monte plus les plateformes de plus de 50 cm (§2.4) ; sinon, faire de `PullStepHeight` une `UPROPERTY` réglable (éditeur fermé).
+- Si un meuble a un plateau **plus bas que 50 cm au-dessus du bas de l'objet** (table basse, lit bas), le rayon le touchera et l'objet montera dessus. Un lit ou une table basse sont plus proches d'une marche que d'une table : acceptable, à surveiller dans `L_Maison`.
+
+---
+
 ## T010 — Ronde de police (code) — 2026-12-11
 
 **Objectif :** remplacer la ronde simulée de T007 par de **vrais policiers** qui suivent un chemin dans la maison, s'arrêtent, balaient du regard, voient les preuves (score final) et le joueur (arrestation), puis terminent la mission au bout de leur chemin.

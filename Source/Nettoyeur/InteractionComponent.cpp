@@ -212,10 +212,19 @@ void UInteractionComponent::Pull()
 
     bIsGrabbing = false;
 
-    // Pull conserve la hauteur et l'orientation initiales de l'objet :
-    // contrairement à Grab, l'objet ne suit pas le Pitch de la caméra.
+    // Pull part de la position et de l'orientation actuelles de l'objet : contrairement
+    // à Grab, l'objet ne suit jamais le Pitch de la caméra (son tangage et son roulis restent).
     HeldTargetLocation = Primitive->GetComponentLocation();
     HeldTargetRotation = Primitive->GetComponentRotation();
+
+    // D036 (QA T011, R5) : en revanche il tourne AVEC le joueur autour de la verticale.
+    // On mémorise l'écart de lacet objet / vue ; UpdateHold le réapplique à chaque image,
+    // et la molette le modifie (TournerObjetTenu).
+    // NormalizeAxis ramène l'écart entre -180 et 180 (ex. 350° devient -10°).
+    FVector ViewLocation;
+    FRotator ViewRotation;
+    GetViewPoint(ViewLocation, ViewRotation);
+    PullYawOffset = FRotator::NormalizeAxis(HeldTargetRotation.Yaw - ViewRotation.Yaw);
 
     if (IsHoldingObject())
     {
@@ -312,7 +321,7 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     FVector DesiredLocation = OwnerLocation + HorizontalForward * HoldDistance;
 
     // Cherche le sol SOUS la position voulue à chaque frame : la hauteur peut
-    // donc changer quand le joueur monte ou descend une plateforme.
+    // donc changer quand l'objet monte une marche (PullStepHeight) ou descend une plateforme.
     UWorld* World = GetWorld();
     if (!World)
     {
@@ -324,14 +333,23 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     QueryParams.AddIgnoredActor(OwnerActor);
     QueryParams.AddIgnoredActor(HeldComponent->GetOwner());
 
-    const FVector TraceStart = DesiredLocation + FVector(0.f, 0.f, 500.f);
-    const FVector TraceEnd = DesiredLocation - FVector(0.f, 0.f, 1500.f);
-
     // Distance entre le point tenu (l'origine du composant) et le bas de l'objet
     // (dette n° 11) : juste si l'origine du mesh n'est pas au centre (pivot à la base…).
     const FBoxSphereBounds& HeldBounds = HeldComponent->Bounds;
-    const double OriginToBottom =
-        HeldComponent->GetComponentLocation().Z - (HeldBounds.Origin.Z - HeldBounds.BoxExtent.Z);
+    const double HeldBottomZ = HeldBounds.Origin.Z - HeldBounds.BoxExtent.Z;
+    const double OriginToBottom = HeldComponent->GetComponentLocation().Z - HeldBottomZ;
+
+    // Hauteur de « marche » que l'objet tiré peut franchir (proche de la marche max du
+    // personnage, 45 cm). Le rayon part du BAS de l'objet + cette hauteur (QA T011, R1) :
+    // assez haut pour trouver le dessus d'une marche ou d'une rampe devant l'objet, mais
+    // sous un plafond (z 320) ou un plateau de table (~75 cm), qu'il ne doit pas toucher.
+    // Avant : départ à +500 cm au-dessus du joueur, le rayon touchait le dessus du plafond.
+    constexpr double PullStepHeight = 50.0;
+
+    // Départ en X/Y de la position voulue, en Z au-dessus du bas actuel de l'objet ;
+    // arrivée 1500 cm sous la position voulue : une descente reste trouvée.
+    const FVector TraceStart(DesiredLocation.X, DesiredLocation.Y, HeldBottomZ + PullStepHeight);
+    const FVector TraceEnd = DesiredLocation - FVector(0.f, 0.f, 1500.f);
 
     // Dette n° 9 : un Line Trace s'arrête au premier objet bloquant. Si c'est un objet
     // physique (une autre caisse), on l'ignore et on relance, jusqu'à trouver le sol
@@ -371,14 +389,18 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     HeldTargetLocation = FMath::VInterpTo(
         HeldTargetLocation, DesiredLocation, DeltaTime, HoldInterpSpeed);
 
-    // L'orientation reste celle de la saisie ; seul le déplacement au sol change.
+    // D036 : lacet = lacet de la vue + écart (mémorisé à la saisie, ajusté par la molette) ;
+    // tangage et roulis de la saisie conservés. En tournant (ou à la molette), le joueur
+    // aligne l'objet long (housse, corps) sur une porte.
+    // Pas de lissage ici : le Physics Handle tourne déjà l'objet progressivement (ressort angulaire).
+    HeldTargetRotation.Yaw = FRotator::NormalizeAxis(ViewRotation.Yaw + PullYawOffset);
     PhysicsHandle->SetTargetLocationAndRotation(HeldTargetLocation, HeldTargetRotation);
 }
 
 void UInteractionComponent::ReleaseGrab()
 {
     // Mode lancer : ReleaseGrab LANCE l'objet, à la vitesse que montre la trajectoire
-    // (appelé par ActionPrincipale, clic gauche, depuis D018).
+    // (au relâcher du clic droit quand le mode est armé, D019).
     if (bModeLancer)
     {
         if (UPrimitiveComponent* HeldComponent = GetObjetLancable())
@@ -536,6 +558,21 @@ void UInteractionComponent::EntrerModeLancer()
     }
 }
 
+void UInteractionComponent::DesactiverVisee()
+{
+    // Mode lancer coupé AVANT le relâchement : sinon ReleaseGrab lancerait l'objet (D019).
+    DefinirModeLancer(false);
+    RelacherObjet();
+
+    // Plus de cible : OnFocusChanged(nullptr) cache le prompt (UWidgetInteraction).
+    CurrentFocusComponent = nullptr;
+    SetCurrentFocus(nullptr);
+
+    // Plus de Tick : UpdateFocus partirait du point de vue du joueur, qui est désormais
+    // la caméra du policier (GetPlayerViewPoint suit la cible de vue).
+    SetComponentTickEnabled(false);
+}
+
 void UInteractionComponent::QuitterModeLancer()
 {
     // DefinirModeLancer ne fait rien (ni diffusion ni masquage) si le mode est déjà coupé.
@@ -568,6 +605,35 @@ void UInteractionComponent::AjusterPuissanceLancer(float ValeurMolette)
 
     PuissanceLancer = NouvellePuissance;
     OnPuissanceLancerChanged.Broadcast(PuissanceLancer);
+}
+
+void UInteractionComponent::TournerObjetTenu(float ValeurMolette)
+{
+    // En mode lancer, la molette appartient à la puissance (AjusterPuissanceLancer).
+    if (!IsHoldingObject() || bModeLancer || FMath::IsNearlyZero(ValeurMolette))
+    {
+        return;
+    }
+
+    // D036 (QA T011, R5) : un cran = un pas, quelle que soit la souris. Seul le lacet change,
+    // donc l'objet pivote autour de la verticale du MONDE (un FRotator applique le lacet en
+    // dernier, autour de l'axe Z du monde) sans changer d'inclinaison.
+    // NormalizeAxis garde l'angle entre -180 et 180 (sinon il grossirait à chaque tour).
+    // Pas de lissage ici : UpdateHold redonne la cible au Physics Handle à chaque image,
+    // et son ressort angulaire tourne l'objet progressivement.
+    const double Pas = FMath::Sign(ValeurMolette) * PasRotationMolette;
+
+    if (bIsGrabbing)
+    {
+        // Grab : le lacet ne suit pas le joueur ; on tourne directement l'orientation tenue.
+        HeldTargetRotation.Yaw = FRotator::NormalizeAxis(HeldTargetRotation.Yaw + Pas);
+    }
+    else
+    {
+        // Pull : UpdateHold recalcule le lacet à partir de la vue + PullYawOffset à chaque
+        // image ; c'est donc l'écart qu'il faut changer (changer le lacet serait écrasé).
+        PullYawOffset = FRotator::NormalizeAxis(PullYawOffset + Pas);
+    }
 }
 
 bool UInteractionComponent::IsModeLancer() const

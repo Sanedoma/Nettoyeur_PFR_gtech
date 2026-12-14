@@ -174,3 +174,34 @@
 ## D034 — Verdict explicite et réticule — 2026-12-11
 **Décision (développeur, pendant la validation de T010) :** l'écran de résultat affiche une ligne de **verdict** qui donne la cause (arrêté / trop de preuves vues avec score et seuil / réussite) ; « Score final (vu par la police) » devient « Score des preuves vues par la police ». Un **réticule** (petit carré blanc au centre, `UWidgetReticule`, créé par le personnage) indique où l'on vise ; caché sur l'écran de résultat.
 **Raison :** le développeur, resté caché, a cru avoir été vu (texte ambigu) ; la visée manquait de repère.
+
+## D035 — Pull : le sol se cherche depuis le bas de l'objet — 2026-12-11
+**Décision (orchestrateur, sur le renvoi QA T011 R1) :** le rayon qui cherche le sol pendant le Pull part du **bas de l'objet tenu + une hauteur de marche** (constante dans `InteractionComponent.cpp`), et non plus de 500 cm au-dessus de la position voulue. Correctif de code accepté dans T011 (tâche de niveau) parce qu'il bloque la mission dans la maison ; le reste de T011 reste sans code.
+**Raison :** dans `L_Maison`, le rayon touchait d'abord le dessus du plafond (et toucherait un plateau de table) : la housse et le corps tirés montaient au plafond, rendant la mission injouable. Le défaut n'apparaissait pas dans `Lvl_FirstPerson` (pas de plafond).
+
+## D036 — L'objet tiré tourne avec le joueur, et la molette fait tourner l'objet tenu — 2026-12-11
+**Décision (orchestrateur puis développeur, sur le renvoi QA T011 R5) :**
+- En **Pull**, l'objet tourne avec le joueur autour de la verticale : à la saisie on mémorise l'écart de lacet objet / vue, réappliqué à chaque image (inclinaison et roulis inchangés).
+- **En plus** (demande du développeur) : pendant qu'on tient un objet (Pull, ou Grab hors mode lancer), **chaque cran de molette le fait tourner** d'un pas réglable (`PasRotationMolette`, 15° par défaut). En Pull la molette modifie l'écart mémorisé ; en Grab elle tourne l'orientation tenue.
+- Aiguillage unique de la molette (`UtiliserMolette`) : lancer armé → puissance ; objet tenu → rotation ; sinon → outil suivant. Correctif de code accepté dans T011 comme D035.
+**Raison :** la housse (190 × 70 cm) et le corps (162 cm) ne passaient que les portes de 100 cm alignées avec leur orientation de départ ; le développeur veut aussi un contrôle explicite de l'orientation.
+
+## D037 — Housse portée (Grab), intangible pour le joueur, poids selon le contenu — 2026-12-13
+**Décision (développeur, pendant ses tests de T011) :** reprise immédiate des remarques 1 et 3 du 2026-12-11 :
+- la housse est **intangible pour le joueur** (comme les outils) : on ne peut plus la cogner, la pousser ni la faire « disparaître » en marchant dedans ; elle bloque toujours le décor et les objets ;
+- elle se **porte avec Grab** (clic droit maintenu) au lieu d'être tirée avec R (le corps seul reste tiré) ; elle ne se lance pas ;
+- son **poids dépend de son contenu** (masse / envergure des corps et parties rangés) : plus elle est chargée, plus le joueur ralentit.
+Correctif de code accepté dans T011 (comme D035, D036). Les remarques 2 (housse ouverte déplacée → sang ou éléments qui ressortent) et 4 (score de la police) restent pour plus tard.
+**Raison :** en test, la housse cognée partait et disparaissait ; la porter est plus naturel que la tirer.
+
+## D038 — Champ de vision des policiers visible en jeu — 2026-12-13
+**Décision (développeur, orchestrateur pour la forme) :** pendant la ronde, le champ de vision de chaque policier est **dessiné au sol** : une zone translucide (éventail de rayons horizontaux depuis les yeux, coupé par les murs et les meubles), recalculée quelques fois par seconde, aux mêmes réglages que le vrai regard (demi-angle, portée). Visible par le joueur ; cachée avant et après la ronde. Mise en œuvre : `UProceduralMeshComponent` (module `ProceduralMeshComponent`) + matériau translucide non éclairé.
+**Raison :** le joueur doit pouvoir lire où la police regarde pour se cacher (convention des jeux d'infiltration) ; le dessin de debug (`Ronde.Debug`) n'existe pas dans un exécutable Shipping.
+
+## D039 — S'échapper : la vraie ronde, vue en troisième personne — 2026-12-13
+**Décision (développeur) :** remplace la ronde **simulée** de D024/D025 quand le niveau a des policiers. Quand le joueur s'échappe (avant ou pendant la ronde), son personnage quitte la maison (caché, sans collision, ce qu'il porte est **emporté**, D026/D028) et la **vraie ronde** se joue : la caméra suit le policier **en troisième personne** (caméra derrière et au-dessus de lui) jusqu'à la fin du chemin, puis l'écran de résultat. Le joueur ne peut plus être arrêté. Niveau sans policier → ronde simulée comme avant.
+**Raison :** le développeur veut voir la phase de recherche ; corrige aussi la limite connue « fuir compte comme vues les preuves cachées » (seules les preuves réellement touchées par les rayons comptent).
+
+## D040 — Maison agrandie — 2026-12-13
+**Décision (développeur, mesures par l'orchestrateur) :** `L_Maison` est agrandie d'environ **25 %** (≈ 20 × 14 m au lieu de 16 × 11), portes intérieures à **120 cm** de large ; même organisation des pièces, mêmes ouvertures extérieures, même contenu. Chemin de ronde, cachettes, zones Dehors, murs invisibles et équilibrage sont refaits et revérifiés.
+**Raison :** pièces jugées étroites en test, surtout pour porter la housse.

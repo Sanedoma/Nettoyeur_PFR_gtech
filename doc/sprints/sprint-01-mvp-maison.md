@@ -46,7 +46,7 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 | T008 | Évacuer dehors | Volume « Dehors » derrière les portes et fenêtres : une preuve portable qui y entre devient **traitée** (emplacement HorsZone, ne compte plus) puis disparaît. Règle par type : le corps et ses parties sont refusés hors housse. Comptage pour le résultat | gameplay-cpp, editeur-contenu | T007 | ✅ Validé (2026-12-10) |
 | T009 | Corps et housse | Corps proxy lourd (traîné avec R) ; états du corps en données (poignardé, décapité, démembré, cloué…) ; parties éparpillées saisissables (= preuves) ; sang qui coule sans housse (`CreerPreuve`, origine Joueur) ; housse unique : y mettre le corps et les parties, la fermer, la traîner dehors ; décrocher un corps cloué avec le pied-de-biche | gameplay-cpp, editeur-contenu | T008 | ✅ Validé (2026-12-10) |
 | T010 | Ronde de police | Policiers (pion simple) qui suivent un chemin de points entre les pièces ; regard par rayons (cône) ; preuve visible vue = **vue par la police** (compte dans le résultat) ; joueur vu = échec ; démarrage à la fin du chrono ; fin de ronde = fin de mission ; ronde simulée si le joueur s'échappe | gameplay-cpp, editeur-contenu | T007, T009 | ✅ Validé (2026-12-11) |
-| T011 | La maison (greybox) | Niveau `L_Maison` : intérieur de quelques pièces en formes grises, portes et fenêtres avec volumes Dehors, zone de spawn (outils, tableau, bouton), chemin de ronde, preuves de crime placées (taches, empreintes, arme, objets déplacés, corps et parties) ; réglage du chrono | editeur-contenu (+ A003 si livrée) | T010 | À faire |
+| T011 | La maison (greybox) | Niveau `L_Maison` : intérieur de quelques pièces en formes grises, portes et fenêtres avec volumes Dehors, zone de spawn (outils, tableau, bouton), chemin de ronde, preuves de crime placées (taches, empreintes, arme, objets déplacés, corps et parties) ; réglage du chrono | editeur-contenu (+ A003 si livrée) | T010 | ✅ Validé (2026-12-14) |
 | T012 | Exécutable du sprint | Réglages de packaging (carte par défaut = menu, cartes à inclure), build Windows, test de bout en bout, tag `sprint-01` | editeur-contenu, qa | T011 | À faire |
 | — | Fil pédagogique des tâches déjà validées | Rédiger la section « Fil pédagogique » de T000–T005, T002b, J001 (rattrapage, pour le cours) | orchestrateur | — | À faire (fin de sprint) |
 | A003 | Kit et blockout de la maison (art, facultatif) | Kit modulaire murs / portes / fenêtres pour remplacer la greybox de T011 | blender-modelisation | A001 | À faire (facultatif) |
@@ -54,7 +54,8 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 ## Suivi
 | Date | Événement |
 |---|---|
-| 2026-12-11 | T010 validée (3 re-vérifications QA : D033 traverser les objets, R2, R4, R5 capsule QueryOnly ; D034 verdict et réticule à la demande du développeur). 4 remarques notées pour plus tard (housse, score de la police). T011 à démarrer. |
+| 2026-12-14 | T011 validée (`L_Maison` 20 × 14 m ; 2 renvois QA ; ajouts du développeur D036–D040 : rotation à la molette, housse portée et intangible, champ de vision visible, fuite en 3e personne, maison agrandie). T012 à démarrer. |
+| 2026-12-11 | T010 validée (3 re-vérifications QA : D033 traverser les objets, R2, R4, R5 capsule QueryOnly ; D034 verdict et réticule à la demande du développeur). 4 remarques notées pour plus tard (housse, score de la police). T011 démarrée (nouveau niveau `L_Maison` ; `L_Maison01` et `Lvl_FirstPerson` inchangés). |
 | 2026-12-10 | T009 validée (QA : R1 « housse fermée sur place » corrigé par Live Coding). T010 démarrée. |
 | 2026-12-10 | T008 validée (QA du premier coup, lancers réels). T009 démarrée. |
 | 2026-12-10 | T007 validée (QA du premier coup ; règle D026 « on emporte ce qu'on porte »). T008 démarrée. |
@@ -62,6 +63,9 @@ Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avan
 | 2026-12-09 | Sprint ouvert : passage au MVP « maison » (D023, D024). T002b et T005 validées. T006 compilée (`c1cb991`) ; reste à créer les assets, QA, validation. |
 
 ## Journal du sprint
+### 2026-12-11 → 2026-12-14
+- T011 : nouvelle maison `L_Maison` (sans code au départ). QA n° 1 : objet tiré posé sur le toit (D035), couteau impossible à ramasser. QA n° 1 bis : housse bloquée aux portes → l'objet tiré suit le joueur, puis molette pour tourner (D036, à la demande du développeur). Pendant ses tests, le développeur a demandé : housse portée et intangible, poids selon le contenu (D037) ; champ de vision visible (D038) ; fuite vue en 3e personne avec la vraie ronde (D039, fin de la ronde simulée quand il y a des policiers) ; maison agrandie (D040). QA n° 2 : code OK, doc des touches et scénario de réussite corrigés. Deux interruptions par la limite d'usage (reprises sans perte). **Validée.** Fil pédagogique rempli.
+
 ### 2026-12-11
 - T010 : chemin de ronde, policier (marche, arrêts, regard par rayons, arrestation après un court temps de vue), ronde simulée gardée si le joueur s'est échappé. Le policier bloqué par une caisse → il traverse les objets mobiles (D033, choix du développeur) ; il les poussait → capsule QueryOnly. Le développeur a trouvé l'écran de fin trompeur (« vu par la police ») → ligne de verdict explicite ; réticule ajouté à sa demande (D034). **Validée.** Fil pédagogique rempli.
 - Remarques du développeur pour plus tard (housse intangible, sang / éléments qui ressortent d'une housse ouverte, housse portée avec Grab et poids selon le contenu, police qui ne compte que les preuves touchées) : voir `doc/00_etat-projet.md`.

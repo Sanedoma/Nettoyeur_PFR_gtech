@@ -22,10 +22,10 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 | Évacuer dehors | `Mission/ZoneDehors.*` (`AZoneDehors`, commande `Nettoyeur.TestEvacuer`), `bEvacuableSeul` dans le type de preuve ; preuve évacuée = HorsZone, contribution 0, gravité gardée au total, acteur caché ; refus « il faut la housse » ; bilan Évacuées / Emportées (D027, D028). Niveau de test : `ZoneDehors_Test` + couteau et partie de corps de test | ✅ Validé (T008, 2026-12-10) |
 | Mission, menus et résultat | `Source/Nettoyeur/Mission/` (`UMissionDataAsset`, `UMissionSubsystem`, `AConfigMission`, `ABoutonEchapper`, `ATableauObjectifs`, widgets HUD / tableau / résultat / menu, `AControleurMenu`), `Content/Nettoyeur/Mission/` (`DA_Mission_Maison` 8 min / 25 %), `L_MenuPrincipal` = Game Default Map ; phases Nettoyage → Ronde (**simulée** jusqu'à T010) → Résultat ; score final = preuves vues par la police (D025, D026) ; commandes `Nettoyeur.Mission.*` | ✅ Validé (T007, 2026-12-10) ; le faux « Mission terminée » est retiré |
 | Pull (R maintenu → l'objet glisse au sol, relâcher R → lâché) | `InteractionComponent.h/.cpp`, `BP_ObjetPull_Test` (profil [Pull]) | ✅ Validé en jeu (2026-11-12) |
-| Grab (clic gauche) | `InteractionComponent.h/.cpp` | 🟡 Codé mais **non testable** : aucun objet n'a le profil [Grab] ; relâcher le clic gauche ne lâche pas l'objet (le nœud `ReleaseGrab` n'est pas branché) |
+| Grab (clic droit maintenu, D019) | `InteractionComponent.h/.cpp` | 🟡 Codé mais **non testable** : aucun objet n'a le profil [Grab] ; relâcher le clic gauche ne lâche pas l'objet (le nœud `ReleaseGrab` n'est pas branché) |
 | Profil d'interactions par objet | `InteractionProfileComponent.h/.cpp`, `InteractionTypes.h` | ✅ Utilisé par Grab, Pull, le nettoyage et le prompt |
 | Personnage C++ | `PersonnageNettoyeur.h/.cpp` ; `BP_FirstPersonCharacter` en hérite. Composants : `InteractionComponent` (seule visée : sweep sphère, portée `TraceDistance` 300, debug `bAfficherDebug`) + `PhysicsHandle` (C++), `ComposantNettoyage` (ajouté **en Blueprint**) | ✅ |
-| Inputs | `IMC_Default` : ZQSD + flèches, Espace, E → `IA_Essuyer`, R → `IA_Pull`, clic gauche → `IA_Grab`, manette ; `IMC_MouseLook`. Les deux IMC sont ajoutés par `BP_FirstPersonPlayerController` | ✅ |
+| Inputs | `IMC_Default` : ZQSD + flèches, Espace, E → `IA_Essuyer`, R → `IA_Pull`, clic droit → `IA_Grab`, clic gauche → `IA_Lancer` (D019), manette ; `IMC_MouseLook`. Les deux IMC sont ajoutés par `BP_FirstPersonPlayerController` | ✅ |
 | Game Mode / maps | `BP_FirstPersonGameMode` ; Startup et Game Default = `Lvl_FirstPerson` | ✅ |
 | `L_Maison01` | Niveau de test « première maison » (1 preuve, pas d'objet Pull/Grab), référencé par rien | 🟡 Inutilisé pour l'instant |
 | `BP_ObjetGrab_Test1` | Profil [Pull] (pas Grab), racine Geometry Collection vide, placé dans aucun niveau | ❌ Mal configuré |
@@ -60,9 +60,9 @@ Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, l
 
 ## Remarques du développeur à reprendre (2026-12-11, après T010)
 Notées à la validation de T010, **pas encore planifiées** (à reprendre après le Sprint 1 ou dans une tâche dédiée) :
-1. **Housse intangible comme les outils** : le joueur ne doit pas la bousculer / la pousser en marchant.
+1. *(Repris dans T011, D037)* **Housse intangible comme les outils** : le joueur ne doit pas la bousculer / la pousser en marchant.
 2. **Housse ouverte déplacée maladroitement** : du sang coule, ou certains éléments rangés en ressortent.
-3. **Porter la housse avec Grab, pas Pull** ; son poids augmente selon l'envergure des corps qu'elle contient.
+3. *(Repris dans T011, D037)* **Porter la housse avec Grab, pas Pull** ; son poids augmente selon l'envergure des corps qu'elle contient.
 4. **La police ne compte que les preuves touchées par ses rayons**, pas les preuves encore dans la scène. État actuel à clarifier : le numérateur du score final ne contient déjà que les preuves vues (D025), mais le dénominateur est le total de **toutes** les preuves du niveau (45), et l'écran de résultat liste aussi les preuves restantes ; à revoir (formule et/ou présentation) avant de trancher par une décision.
 
 ## Points en attente du développeur
@@ -72,11 +72,11 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
-`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11). Aucune n'est encore mergée.
+`master` (T001) ← `tache/T002-lancer-objet` (✅) ← `tache/J001-tache-de-sang` (✅ QA, en attente du développeur) ← `tache/T003-preuves-score` (✅) ← `tache/T004-nettoyage-preuves` (✅) ← `tache/T002b-lancer-vise` (✅ 2026-12-09) ← `tache/T005-types-preuve` (✅ 2026-12-09) ← `tache/T006-outils-inventaire` (✅ 2026-12-09) ← `tache/T007-mission-menus` (✅ 2026-12-10) ← `tache/T008-evacuer-dehors` (✅ 2026-12-10) ← `tache/T009-corps-housse` (✅ 2026-12-10) ← `tache/T010-ronde-police` (✅ 2026-12-11) ← `tache/T011-maison` (✅ 2026-12-14). Aucune n'est encore mergée.
 `organisation/retirer-blend1` : retire de `master` la sauvegarde `SM_TacheSang.blend1` commitée directement (d2099c7) ; à merger après validation.
 
 ## Tâche en cours
-Aucune (T010 validée le 2026-12-11). Prochaine : **T011** — la maison (greybox).
+Aucune (T011 validée le 2026-12-14). Prochaine : **T012** — exécutable du sprint.
 
 ## Sprint en cours
 **Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.
@@ -100,6 +100,7 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T008 | Évacuer dehors | ✅ Validé (2026-12-10), non mergé (D011) |
 | T009 | Corps et housse | ✅ Validé (2026-12-10), non mergé (D011) |
 | T010 | Ronde de police | ✅ Validé (2026-12-11), non mergé (D011) |
-| T011–T012 | Sprint 1 (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
+| T011 | La maison (greybox) + D035–D040 | ✅ Validé (2026-12-14), non mergé (D011) |
+| T012 | Exécutable du sprint (voir `doc/sprints/sprint-01-mvp-maison.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |

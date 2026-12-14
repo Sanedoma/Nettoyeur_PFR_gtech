@@ -24,7 +24,7 @@ UWidgetInteraction::UWidgetInteraction(const FObjectInitializer& ObjectInitializ
 	// L'ordre d'ajout est l'ordre d'affichage des lignes.
 	TextesInteractions.Add(EInteractionType::Wipe, LOCTEXT("Wipe", "E : Nettoyer"));
 	TextesInteractions.Add(EInteractionType::Pull, LOCTEXT("Pull", "R (maintenir) : Tirer"));
-	TextesInteractions.Add(EInteractionType::Grab, LOCTEXT("Grab", "Clic gauche : Saisir"));
+	TextesInteractions.Add(EInteractionType::Grab, LOCTEXT("Grab", "Clic droit (maintenir) : Porter"));
 	TextesInteractions.Add(EInteractionType::Ramasser, LOCTEXT("Ramasser", "F : Ramasser"));
 	TextesInteractions.Add(EInteractionType::Utiliser, LOCTEXT("Utiliser", "E : Utiliser"));
 	TextesInteractions.Add(EInteractionType::Decrocher, LOCTEXT("Decrocher", "E : Décrocher"));

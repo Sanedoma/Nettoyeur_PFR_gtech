@@ -104,12 +104,24 @@ public:
 
 	/**
 	 * Aiguillage de la molette (T006, une seule fonction) : en mode lancer armé, règle
-	 * la puissance (UInteractionComponent::AjusterPuissanceLancer, inchangée) ; sinon
-	 * change d'outil en main (cran vers le haut = emplacement précédent, vers le bas =
-	 * suivant). ValeurMolette : +1 / -1 par cran.
+	 * la puissance (UInteractionComponent::AjusterPuissanceLancer, inchangée) ; sinon, si
+	 * un objet est tenu (Grab ou Pull), le fait tourner autour de la verticale (D036,
+	 * UInteractionComponent::TournerObjetTenu) ; sinon change d'outil en main (cran vers le
+	 * haut = emplacement précédent, vers le bas = suivant). ValeurMolette : +1 / -1 par cran.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Outils")
 	void UtiliserMolette(float ValeurMolette);
+
+	/**
+	 * D039 : le joueur s'échappe pendant une vraie ronde et quitte la maison. Lâche l'objet
+	 * tenu et coupe la visée (UInteractionComponent::DesactiverVisee), s'immobilise (plus de
+	 * gravité), coupe ses touches, ses collisions, se cache, et cache le réticule et la
+	 * ceinture (la vue passe en troisième personne derrière un policier). Le HUD de mission
+	 * reste (« La police inspecte… »). Appelée par UMissionSubsystem ; ce que le joueur
+	 * portait est caché par la mission elle-même.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Mission")
+	void QuitterMaison();
 
 protected:
 	/** Refuse le saut tant qu'un objet est tenu. */

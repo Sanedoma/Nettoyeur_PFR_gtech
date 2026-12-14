@@ -433,7 +433,7 @@ void UInventaireComponent::GererChangementTenue(bool bTientObjet)
 		RangerOutilEnMain();
 	}
 
-	// T009 : la housse pleine et fermee se traine plus lentement (debut et fin du Pull).
+	// T009 / D037 : porter une housse chargee ralentit (debut et fin de la tenue).
 	MettreAJourVitesse();
 }
 
@@ -476,8 +476,9 @@ void UInventaireComponent::MettreAJourVitesse()
 	 */
 	const float Charge = FMath::Min(GetPoidsTotal() / FMath::Max(PoidsDeReference, 0.1f), 1.0f);
 
-	// T009 : objet tenu qui ralentit le joueur. Seule la housse le fait (fermee et
-	// pleine : FacteurVitessePleine, 0,6 par defaut -> 600 x 0,6 = 360 cm/s sans outil).
+	// T009 / D037 : objet tenu qui ralentit le joueur. Seule la housse le fait, selon la
+	// masse de son contenu (AHousse::GetFacteurVitesse : un corps de 70 kg -> 0,58 par
+	// defaut -> 600 x 0,58 = 348 cm/s sans outil).
 	// Les autres objets tenus ne changent rien (comportement T006 inchange).
 	float FacteurObjetTenu = 1.0f;
 	const UPhysicsHandleComponent* Poignee = GetOwner() ? GetOwner()->FindComponentByClass<UPhysicsHandleComponent>() : nullptr;

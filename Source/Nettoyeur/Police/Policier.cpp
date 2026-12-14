@@ -1,6 +1,7 @@
 #include "Policier.h"
 
 #include "CheminRonde.h"
+#include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -12,10 +13,13 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
 #include "Nettoyeur/Mission/MissionSubsystem.h"
+#include "ProceduralMeshComponent.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -129,6 +133,51 @@ APolicier::APolicier()
 		FVector::ZeroVector, FVector(0.3f));
 	MeshCasquette = CreerForme(this, PivotRegard, TEXT("MeshCasquette"), Cube.Succeeded() ? Cube.Object : nullptr,
 		FVector(8.0f, 0.0f, 13.0f), FVector(0.4f, 0.32f, 0.08f));
+
+	// D038 : zone vue au sol. Ses sommets sont calcules en coordonnees du MONDE : le
+	// composant est attache (rangement dans l'arbre) mais en transformation absolue, a
+	// l'origine du monde, sans rotation ni echelle ; il ne suit donc pas le policier,
+	// c'est le recalcul (10 fois par seconde) qui deplace la zone.
+	ChampVision = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ChampVision"));
+	ChampVision->SetupAttachment(Capsule);
+	ChampVision->SetUsingAbsoluteLocation(true);
+	ChampVision->SetUsingAbsoluteRotation(true);
+	ChampVision->SetUsingAbsoluteScale(true);
+	ChampVision->SetRelativeTransform(FTransform::Identity);
+	// Dessin seulement : aucun rayon, balayage ni joueur ne le touche ; pas d'ombre ;
+	// les decals (taches de sang) ne s'y projettent pas.
+	ChampVision->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	ChampVision->SetGenerateOverlapEvents(false);
+	ChampVision->SetCanEverAffectNavigation(false);
+	ChampVision->SetCastShadow(false);
+	ChampVision->SetReceivesDecals(false);
+	ChampVision->SetVisibility(false); // visible seulement pendant la ronde
+
+	// D039 : camera en troisieme personne. Le bras part du haut du dos (60 cm au-dessus
+	// du centre = 150 cm du sol), recule de 320 cm et plonge de 20 degres : la camera est
+	// derriere et au-dessus du policier (≈ 2,6 m du sol), sous un plafond de 3 m.
+	// Attache a la capsule (pas a la tete) : il suit la marche, pas le balayage du regard.
+	BrasCamera = CreateDefaultSubobject<USpringArmComponent>(TEXT("BrasCamera"));
+	BrasCamera->SetupAttachment(Capsule);
+	BrasCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 60.0f));
+	BrasCamera->SetRelativeRotation(FRotator(-20.0f, 0.0f, 0.0f));
+	BrasCamera->TargetArmLength = 320.0f;
+	// Test de collision : une sphere de 12 cm glisse du pivot vers la camera (canal Camera) ;
+	// si un mur la coupe, la camera se place devant le mur au lieu de le traverser.
+	BrasCamera->bDoCollisionTest = true;
+	BrasCamera->ProbeSize = 12.0f;
+	BrasCamera->ProbeChannel = ECC_Camera;
+	// Le bras suit la rotation du policier (pas celle de la souris du joueur), avec un
+	// petit retard pour adoucir les demi-tours aux points du chemin.
+	BrasCamera->bUsePawnControlRotation = false;
+	BrasCamera->bEnableCameraLag = true;
+	BrasCamera->CameraLagSpeed = 8.0f;
+	BrasCamera->bEnableCameraRotationLag = true;
+	BrasCamera->CameraRotationLagSpeed = 5.0f;
+
+	CameraSuivi = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraSuivi"));
+	CameraSuivi->SetupAttachment(BrasCamera, USpringArmComponent::SocketName);
+	CameraSuivi->bUsePawnControlRotation = false;
 }
 
 void APolicier::BeginPlay()
@@ -141,6 +190,12 @@ void APolicier::BeginPlay()
 	SetActorEnableCollision(false);
 	SetActorTickEnabled(false);
 	OrienterRegard(0.0f);
+
+	// D038 : pas de zone vue avant la ronde.
+	if (ChampVision)
+	{
+		ChampVision->SetVisibility(false);
+	}
 
 	// R5 (D033) : la capsule n'existe que pour les REQUETES (balayages de marche,
 	// rayons du joueur, Character Movement du joueur qui bute dessus), pas dans la
@@ -208,6 +263,9 @@ bool APolicier::DemarrerRonde()
 	Monde->GetTimerManager().SetTimer(MinuterieRegard, this, &APolicier::Regarder,
 		FMath::Max(IntervalleRegard, 0.05f), true, 0.0f);
 
+	// D038 : la zone vue apparait au sol avec lui.
+	DemarrerChampVision();
+
 	UE_LOG(LogPolice, Display, TEXT("Policier %s : debut de la ronde (%d point(s), chemin %s)."),
 		*GetActorNameOrLabel(), Chemin->GetNombrePoints(), *Chemin->GetActorNameOrLabel());
 	return true;
@@ -220,6 +278,9 @@ void APolicier::ArreterRonde()
 		Monde->GetTimerManager().ClearTimer(MinuterieRegard);
 	}
 	SetActorTickEnabled(false);
+
+	// D038 : plus de zone vue une fois la ronde finie (fin du chemin, resultat, arrestation).
+	ArreterChampVision();
 
 	// R4 (QA T010) : il ne regarde plus, donc il ne « voit » plus le joueur (Ronde.Etat).
 	HeureDebutJoueurVu = -1.0;
@@ -453,6 +514,149 @@ void APolicier::OrienterRegard(float AngleLacet)
 }
 
 // ---------------------------------------------------------------------------
+// Camera de suivi (D039)
+// ---------------------------------------------------------------------------
+
+void APolicier::SuivreAvecCamera(APlayerController* Controleur)
+{
+	if (!Controleur)
+	{
+		return;
+	}
+
+	// La « cible de vue » du controleur devient ce policier : le gestionnaire de camera
+	// du joueur cherche alors une camera active sur lui (CameraSuivi) et filme par elle.
+	// Le fondu cubique part doucement et arrive doucement.
+	Controleur->SetViewTargetWithBlend(this, DureeTransitionCamera, EViewTargetBlendFunction::VTBlend_Cubic);
+	UE_LOG(LogPolice, Display, TEXT("Camera : la vue suit le policier %s (troisieme personne)."), *GetActorNameOrLabel());
+}
+
+// ---------------------------------------------------------------------------
+// Champ de vision visible (D038)
+// ---------------------------------------------------------------------------
+
+void APolicier::DemarrerChampVision()
+{
+	UWorld* Monde = GetWorld();
+	if (!Monde || !ChampVision || !bAfficherChampVision)
+	{
+		return;
+	}
+
+	if (!MateriauChampVision)
+	{
+		// Pas une erreur : la ronde fonctionne, seule l'aide visuelle manque.
+		UE_LOG(LogPolice, Display, TEXT("Policier %s : aucun MateriauChampVision (BP_Policier), la zone vue n'est pas dessinee."),
+			*GetActorNameOrLabel());
+		return;
+	}
+
+	ChampVision->SetMaterial(0, MateriauChampVision);
+	MettreAJourChampVision();
+	ChampVision->SetVisibility(true);
+
+	Monde->GetTimerManager().SetTimer(MinuterieChampVision, this, &APolicier::MettreAJourChampVision,
+		FMath::Max(IntervalleChampVision, 0.02f), true);
+}
+
+void APolicier::ArreterChampVision()
+{
+	if (UWorld* Monde = GetWorld())
+	{
+		Monde->GetTimerManager().ClearTimer(MinuterieChampVision);
+	}
+	if (ChampVision)
+	{
+		ChampVision->SetVisibility(false);
+	}
+}
+
+void APolicier::MettreAJourChampVision()
+{
+	UWorld* Monde = GetWorld();
+	if (!Monde || !ChampVision || !PivotRegard || !Capsule)
+	{
+		return;
+	}
+
+	const int32 NombreRayons = FMath::Clamp(NombreRayonsChampVision, 3, 128);
+	const float Portee = FMath::Max(PorteeVision, 1.0f);
+
+	// Origine des rayons : les yeux (eventuellement abaisses). Direction centrale : le
+	// LACET du regard seulement (gauche / droite, balayage compris) ; l'inclinaison vers
+	// le bas est ignoree, les rayons restent horizontaux.
+	const FVector Origine = PivotRegard->GetComponentLocation() - FVector(0.0f, 0.0f, AbaissementRayonsChampVision);
+	const float LacetRegard = PivotRegard->GetComponentRotation().Yaw;
+
+	// Hauteur de la zone : le sol sous le policier (bas de la capsule) + quelques cm.
+	const float ZZone = GetActorLocation().Z - Capsule->GetScaledCapsuleHalfHeight() + HauteurChampVisionAuSol;
+
+	// Comme le regard (VoitActeur) : canal Visibility, seul le policier est ignore.
+	// Murs, meubles, objets (meme deplacables) et le joueur coupent la zone.
+	FCollisionQueryParams Parametres(FName(TEXT("ChampVisionPolicier")), false, this);
+
+	SommetsChampVision.Reset(NombreRayons + 1);
+	UVChampVision.Reset(NombreRayons + 1);
+	NormalesChampVision.Reset(NombreRayons + 1);
+	TrianglesChampVision.Reset((NombreRayons - 1) * 3);
+
+	// Sommet 0 : la pointe de l'eventail, sous les yeux.
+	SommetsChampVision.Add(FVector(Origine.X, Origine.Y, ZZone));
+	UVChampVision.Add(FVector2D(0.5f, 0.0f));
+
+	// Sommets 1..N : bout de chaque rayon (impact, ou portee maximale), du bord gauche
+	// (-DemiAngle) au bord droit (+DemiAngle), a angles egaux.
+	for (int32 Index = 0; Index < NombreRayons; ++Index)
+	{
+		const float Alpha = static_cast<float>(Index) / static_cast<float>(NombreRayons - 1); // 0 -> 1
+		const float Angle = FMath::Lerp(-DemiAngleVision, DemiAngleVision, Alpha);
+		const FVector Direction = FRotator(0.0f, LacetRegard + Angle, 0.0f).Vector();
+
+		FHitResult Impact;
+		const bool bTouche = Monde->LineTraceSingleByChannel(Impact, Origine, Origine + Direction * Portee,
+			ECC_Visibility, Parametres);
+		const float Distance = bTouche ? Impact.Distance : Portee;
+
+		const FVector Bout = Origine + Direction * Distance;
+		SommetsChampVision.Add(FVector(Bout.X, Bout.Y, ZZone));
+		// UV : U = position dans l'eventail (0 a gauche, 1 a droite), V = distance / portee
+		// (0 a la pointe, 1 a la portee maximale) : le materiau peut s'estomper au loin.
+		UVChampVision.Add(FVector2D(Alpha, Distance / Portee));
+	}
+
+	// Triangles en eventail : (pointe, rayon i+1, rayon i). L'ORDRE des trois sommets
+	// decide quelle face est visible : on suit celui du moteur pour une face tournee vers
+	// le haut (dessus de la boite de UKismetProceduralMeshLibrary::GenerateBoxMesh), ou
+	// (B - A) x (C - A) pointe vers le BAS. Ici, rayon i+1 a un lacet plus grand que
+	// rayon i, donc (pointe, i+1, i) donne bien ce sens. Le materiau est quand meme en
+	// deux faces (Two Sided), par securite.
+	for (int32 Index = 1; Index < NombreRayons; ++Index)
+	{
+		TrianglesChampVision.Add(0);
+		TrianglesChampVision.Add(Index + 1);
+		TrianglesChampVision.Add(Index);
+	}
+
+	NormalesChampVision.Init(FVector::UpVector, SommetsChampVision.Num());
+
+	// Meme nombre de sommets que la fois precedente : on met seulement a jour leurs
+	// positions (moins couteux). Sinon (premiere fois, ou reglage change) : on cree la section.
+	const TArray<FLinearColor> SansCouleurs;
+	const TArray<FProcMeshTangent> SansTangentes;
+	if (NombreSommetsChampVision == SommetsChampVision.Num())
+	{
+		ChampVision->UpdateMeshSection_LinearColor(0, SommetsChampVision, NormalesChampVision, UVChampVision,
+			SansCouleurs, SansTangentes);
+	}
+	else
+	{
+		ChampVision->CreateMeshSection_LinearColor(0, SommetsChampVision, TrianglesChampVision, NormalesChampVision,
+			UVChampVision, SansCouleurs, SansTangentes, false);
+		NombreSommetsChampVision = SommetsChampVision.Num();
+	}
+}
+
+// ---------------------------------------------------------------------------
 // Regard (minuterie)
 // ---------------------------------------------------------------------------
 
@@ -487,8 +691,10 @@ void APolicier::Regarder()
 	{
 		for (UEvidenceComponent* Preuve : Registre->GetPreuves())
 		{
+			// D039 : ce que le joueur a emporte en s'echappant n'est plus dans la maison.
 			if (!Preuve || !Preuve->PeutEtreVueParPolice()
-				|| UMissionSubsystem::EstPorteParJoueur(Preuve->GetOwner(), Joueur))
+				|| UMissionSubsystem::EstPorteParJoueur(Preuve->GetOwner(), Joueur)
+				|| Mission->EstPreuveEmportee(Preuve))
 			{
 				continue;
 			}
@@ -533,8 +739,12 @@ void APolicier::Regarder()
 	}
 
 	// 2. Le joueur : la tete (point de vue) et le centre.
-	if (!Joueur)
+	//    D039 : un joueur echappe n'est plus dans la maison (son personnage cache, sans
+	//    collision, y est encore) : il n'est ni vu ni arrete. Sans ce test, un rayon
+	//    « libre » vers sa position cachee compterait comme une vue.
+	if (!Joueur || Mission->EstJoueurEchappe())
 	{
+		HeureDebutJoueurVu = -1.0;
 		return;
 	}
 
@@ -619,7 +829,7 @@ void APolicier::LoguerEtat() const
 {
 	const int32 NombrePoints = Chemin ? Chemin->GetNombrePoints() : 0;
 	const FVector Position = GetActorLocation();
-	UE_LOG(LogPolice, Display, TEXT("  %s | Etat = %s | Point %d/%d%s | Position = (%.0f ; %.0f ; %.0f) | Preuves vues = %d | Joueur vu = %s | Vitesse x%.1f | Debug = %s"),
+	UE_LOG(LogPolice, Display, TEXT("  %s | Etat = %s | Point %d/%d%s | Position = (%.0f ; %.0f ; %.0f) | Preuves vues = %d | Joueur vu = %s | Vitesse x%.1f | Debug = %s | Champ de vision = %s"),
 		*GetActorNameOrLabel(),
 		*NomEnumPolice(Etat),
 		FMath::Min(IndexPoint + 1, NombrePoints), NombrePoints,
@@ -628,7 +838,8 @@ void APolicier::LoguerEtat() const
 		NombrePreuvesVues,
 		HeureDebutJoueurVu >= 0.0 ? TEXT("oui") : TEXT("non"),
 		MultiplicateurTemps,
-		bAfficherDebugVision ? TEXT("oui") : TEXT("non"));
+		bAfficherDebugVision ? TEXT("oui") : TEXT("non"),
+		(ChampVision && ChampVision->IsVisible()) ? TEXT("affiche") : TEXT("cache"));
 }
 
 // ---------------------------------------------------------------------------

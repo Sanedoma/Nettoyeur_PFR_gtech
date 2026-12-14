@@ -12,13 +12,17 @@ class UStaticMeshComponent;
 /**
  * La housse mortuaire (T009, D029) : UNE seule, posee au spawn.
  *
- * - Objet physique traine avec R (profil Pull) ; E l'ouvre et la ferme (profil Utiliser).
+ * - Objet physique PORTE avec Grab (clic droit maintenu, D019, D037) ; E l'ouvre et la ferme (profil
+ *   Utiliser). Pas de Pull ni de Launch : on ne la traine pas, on ne la lance pas.
+ * - Intangible pour le joueur (canal Pawn ignore, D037, comme les outils) : il ne peut
+ *   plus la cogner. Elle bloque toujours le decor et les objets ; visee et police
+ *   (canal Visibility) inchangees.
  * - Ouverte : un corps (non cloue) ou une partie DEPOSE dans ZoneDepot (relache,
  *   lance, ou recouvert par la housse) y est RANGE : cache, sans physique ni
  *   collision, attache a la housse ; sa preuve passe a l'emplacement Contenant et
  *   il ne saigne plus. La detection est celle de la zone Dehors (UComposantDepot).
- * - Fermee : n'accepte plus rien ; pleine, elle se traine plus lentement
- *   (FacteurVitessePleine, applique par la ceinture du joueur a sa vitesse de marche).
+ * - Fermee : n'accepte plus rien. Plus son contenu est lourd, plus le joueur qui la
+ *   porte ralentit (GetFacteurVitesse, D037, applique par la ceinture a sa vitesse de marche).
  * - Dans la maison, son contenu reste vu par la police (pas de cachette au MVP).
  * - Fermee et jetee dans la zone Dehors : tout son contenu est evacue (HorsZone),
  *   puis elle disparait (AZoneDehors::EvacuerHousse). Ouverte : refusee.
@@ -53,7 +57,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
 	TObjectPtr<UComposantDepot> Depot;
 
-	/** Interactions : Pull et Utiliser (ajoutees par le constructeur). */
+	/** Interactions : Grab et Utiliser (ajoutees par le constructeur, D037). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
 	TObjectPtr<UInteractionProfileComponent> ProfilInteractions;
 
@@ -61,15 +65,29 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse")
 	bool bOuverteAuDepart = false;
 
-	/** Masse de la housse (kg), imposee au debut de la partie (le contenu ne s'y ajoute pas). */
+	/**
+	 * Masse physique de la housse (kg), imposee au debut de la partie. Le contenu ne s'y
+	 * ajoute pas (D037) : il ne compte que pour la vitesse du joueur (GetFacteurVitesse).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse",
 		meta = (ClampMin = "0.5", UIMax = "30.0", Units = "kg"))
 	float MasseKg = 5.0f;
 
-	/** Vitesse de marche multipliee par ce facteur quand on traine la housse FERMEE et PLEINE. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse",
+	/**
+	 * D037 : masse du contenu (kg) a partir de laquelle le ralentissement est maximal
+	 * (FacteurVitesseChargee). Moins lourd : ralentissement proportionnel.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Poids",
+		meta = (ClampMin = "1.0", UIMax = "300.0", Units = "kg"))
+	float MasseContenuReference = 100.0f;
+
+	/**
+	 * D037 : vitesse de marche multipliee par ce facteur quand le contenu atteint
+	 * MasseContenuReference (0,4 = 40 % de la vitesse). Housse vide : 1 (aucun effet).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Poids",
 		meta = (ClampMin = "0.1", ClampMax = "1.0"))
-	float FacteurVitessePleine = 0.6f;
+	float FacteurVitesseChargee = 0.4f;
 
 	/** Ligne du prompt quand elle est fermee. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Textes")
@@ -103,8 +121,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Housse")
 	FText GetTextePrompt() const { return bOuverte ? TexteFermer : TexteOuvrir; }
 
-	/** FacteurVitessePleine si fermee et pleine, sinon 1 (lu par UInventaireComponent). */
-	UFUNCTION(BlueprintPure, Category = "Housse")
+	/** D037 : masse totale du contenu (kg) : somme des MasseKg des corps et parties ranges. */
+	UFUNCTION(BlueprintPure, Category = "Housse|Poids")
+	float GetMasseContenu() const;
+
+	/**
+	 * D037 : facteur de vitesse du joueur qui porte la housse (lu par UInventaireComponent),
+	 * ouverte ou fermee : 1 vide, puis de 1 a FacteurVitesseChargee selon
+	 * GetMasseContenu() / MasseContenuReference (plafonne a 1).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Housse|Poids")
 	float GetFacteurVitesse() const;
 
 	/**

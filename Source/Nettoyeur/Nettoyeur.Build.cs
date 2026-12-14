@@ -14,6 +14,11 @@ public class Nettoyeur : ModuleRules
 		// leur police (FSlateFontInfo, alignements) : types des modules Slate et SlateCore.
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
+		// T011 (D038) : le champ de vision des policiers est un maillage construit en C++
+		// (UProceduralMeshComponent), fourni par le plugin ProceduralMeshComponent du moteur
+		// (actif par defaut, declare aussi dans Nettoyeur.uproject).
+		PrivateDependencyModuleNames.Add("ProceduralMeshComponent");
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 

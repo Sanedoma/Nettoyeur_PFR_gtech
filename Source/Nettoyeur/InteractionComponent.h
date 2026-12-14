@@ -55,6 +55,13 @@ public:
     float HoldInterpSpeed = 6.f;
 
     /**
+     * D036 : rotation de l'objet tenu (Grab hors mode lancer, ou Pull) autour de la verticale
+     * du monde, pour un cran de molette (degrés). Le Physics Handle fait la rotation en douceur.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Tenir", meta = (ClampMin = "1.0", ClampMax = "90.0", Units = "deg"))
+    float PasRotationMolette = 15.f;
+
+    /**
      * Impulsion du lancer (kg·cm/s), appliquée dans la direction de la caméra.
      * Dépend de la masse : vitesse de départ = LaunchImpulse / masse (un objet lourd part moins vite).
      */
@@ -224,12 +231,31 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Interaction|Lancer vise")
     void AjusterPuissanceLancer(float ValeurMolette);
 
+    /**
+     * D036 : fait tourner l'objet tenu (Grab ou Pull) de PasRotationMolette autour de la
+     * verticale du monde, dans le sens de ValeurMolette (> 0 = vers la droite vu de dessus,
+     * < 0 = vers la gauche). En Pull, c'est l'écart objet / vue (PullYawOffset) qui change,
+     * l'objet continuant de tourner avec le joueur. Tangage et roulis inchangés.
+     * Sans effet si rien n'est tenu ou en mode lancer (la molette y règle la puissance).
+     * Appelée par APersonnageNettoyeur::UtiliserMolette.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Tenir")
+    void TournerObjetTenu(float ValeurMolette);
+
     /** Vrai si le mode lancer est actif. */
     UFUNCTION(BlueprintPure, Category = "Interaction|Lancer vise")
     bool IsModeLancer() const;
 
     UFUNCTION(BlueprintPure, Category = "Interaction|Tenir")
     bool IsHoldingObject() const;
+
+    /**
+     * D039 : le joueur quitte la maison. Coupe le mode lancer (sans lancer), lâche l'objet
+     * tenu, vide la cible visée (le prompt se cache) et arrête la visée : la vue du joueur
+     * suit alors la caméra d'un policier, la visée ne doit pas partir de là.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Visee")
+    void DesactiverVisee();
 
 protected:
     virtual void BeginPlay() override;
@@ -261,6 +287,13 @@ private:
 
     FVector HeldTargetLocation = FVector::ZeroVector;
     FRotator HeldTargetRotation = FRotator::ZeroRotator;
+
+    /**
+     * Pull seulement (D036) : écart de lacet (degrés, entre -180 et 180) entre l'objet et la vue
+     * du joueur, mémorisé à la saisie et modifié par la molette. Chaque image, lacet de l'objet =
+     * lacet de la vue + cet écart : l'objet tourne avec le joueur autour de la verticale.
+     */
+    double PullYawOffset = 0.0;
 
     void UpdateFocus();
     void SetCurrentFocus(AActor* NewFocus);

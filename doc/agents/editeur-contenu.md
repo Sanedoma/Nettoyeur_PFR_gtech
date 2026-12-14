@@ -4,6 +4,844 @@
 
 ---
 
+## T011 — D040 maison agrandie, D038 matériau du champ de vision, D037 vérification de la housse — 2026-12-13
+
+**Objectif :** (1) donner au champ de vision des policiers (D038, code `gameplay-cpp`) son matériau ; (2) vérifier que la housse posée dans `L_Maison` est bien intangible et portée (D037) ; (3) agrandir la maison d'environ 25 % avec des portes de 120 cm (D040), puis refaire et revérifier tout ce qui dépend des cotes : chemin de ronde, cachettes, zones Dehors, murs invisibles, couteau masqué, équilibrage ; (4) tester en jeu D037, D038, D039 dans la nouvelle maison.
+**Étape du GDD :** §4 (niveau), §9 (inspection) ; décisions D037, D038, D039, D040.
+**Branche :** `tache/T011-maison` (non changée, **aucun commit** : l'orchestrateur commite). Aucun C++ touché, aucune compilation.
+
+> Tout a été fait dans l'éditeur ouvert par le MCP Unreal (`ue_python`), retraduit en gestes ci-dessous ; correspondance au §8. **Aucun graphe Blueprint** à monter (le matériau n'a que deux constantes). `Lvl_FirstPerson` et `L_Maison01` **ne sont pas modifiés** (`git status`).
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Police/M_ChampVision.uasset` — **créé** : matériau translucide non éclairé jaune-orangé de la zone vue par la police (LFS vérifié : `git check-attr filter` → `lfs`).
+- `Content/Nettoyeur/Police/BP_Policier.uasset` — **modifié** : *Class Defaults* → *Materiau Champ Vision* = `M_ChampVision`. Rien d'autre.
+- `Content/Nettoyeur/Maps/L_Maison.umap` — **modifié** : maison reconstruite en 20 × 14 m (murs refaits, tout le reste déplacé), chemin de ronde refait, *Duree Arret* de `Policier_1` remise à la valeur du Blueprint (3 s). Toujours **103 acteurs**, mêmes libellés et dossiers.
+- `doc/agents/editeur-contenu.md` (cette entrée), `doc/notions.md` (1 notion), `doc/taches/T011-maison.md` (tests du développeur, procédure QA, statut).
+- **Non modifiés :** `BP_Housse` (vérifié seulement), `DA_Mission_Maison` (480 s), `WBP_MenuPrincipal`, tous les autres Blueprints, `Lvl_FirstPerson`, `L_Maison01`.
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Aucune (ni Project Settings, ni `.ini`).
+
+### 4. Étapes dans l'éditeur
+
+#### 4.1 D038 — le matériau `M_ChampVision`
+1. **Navigateur de contenu** → `Content/Nettoyeur/Police/` → clic droit dans le vide → **Matériau (Material)** → nommer `M_ChampVision` → double-clic pour ouvrir l'**éditeur de matériau**.
+2. Cliquer le **nœud résultat** (le grand nœud `M_ChampVision` à droite) → panneau **Détails** :
+   - *Material* → **Blend Mode** = **Translucent** ;
+   - **Shading Model** = **Unlit** ;
+   - **Two Sided** = **coché**.
+   Voir la notion [matériau translucide non éclairé](#notion-translucent-unlit-usage) : *Translucent* laisse voir le sol à travers, *Unlit* ignore les lumières (la zone a la même couleur dans une pièce sombre ou éclairée), *Two Sided* dessine les triangles quelle que soit leur face.
+3. Graphe (2 nœuds, 2 connexions) :
+   - maintenir **3** + clic gauche dans le graphe → nœud **Constant3Vector** → dans ses Détails, *Constant* = **R 1 ; G 0,6 ; B 0,1** (jaune-orangé) ;
+   - maintenir **1** + clic gauche → nœud **Constant** → *Value* = **0,25** ;
+   - broche de sortie du **Constant3Vector** → broche **Emissive Color** du nœud résultat ;
+   - broche de sortie du **Constant** → broche **Opacity** du nœud résultat.
+4. **Appliquer (Apply)** puis **Enregistrer (Save)**. (Facultatif proposé par `gameplay-cpp`, non fait : estomper avec la distance via *TexCoord*. Le développeur jugera en jeu.)
+5. Ouvrir `Content/Nettoyeur/Police/BP_Policier` → bouton **Class Defaults** → catégorie **Policier | Champ de vision** → **Materiau Champ Vision** = `M_ChampVision` (menu déroulant, ou glisser l'asset depuis le Navigateur). Les autres valeurs restent par défaut (32 rayons, 0,1 s, 2 cm, abaissement 0). **Compiler** → **Enregistrer**.
+6. Vérification de l'instance : `L_Maison` → **Organiseur** → `Policier_1` → Détails → *Policier | Champ de vision* → *Materiau Champ Vision* affiche `M_ChampVision` **sans flèche jaune** : l'instance ne surcharge pas, elle hérite du Blueprint ([valeur héritée](#notion-valeur-surchargee)). Rien à corriger.
+
+#### 4.2 D037 — vérifier la housse posée dans `L_Maison`
+1. `L_Maison` → **Organiseur** → `Spawn/Housse` → Détails → composant **CorpsPhysique** → *Collision* → déplier *Collision Presets* : préréglage **Custom**, **Pawn = Ignore** ; WorldStatic, WorldDynamic, PhysicsBody, Visibility, Camera = **Block**. **Aucune flèche jaune** : ce sont exactement les valeurs du Blueprint (comparées une à une avec les *Class Defaults* de `BP_Housse`). Rien à réinitialiser.
+2. Composant **ProfilInteractions** → *Allowed Interactions* = **[Grab, Utiliser]**. Conforme.
+3. Le seul changement fait sur la housse est son **emplacement** (§4.5).
+
+#### 4.3 D040 — le nouveau plan (cotes en cm, repère du monde)
+X vers l'est, Y vers le sud, nord en haut (Y = 0). Murs **300 cm** de haut, **20 cm** d'épaisseur, **centrés** sur les lignes ci-dessous. Sol z = 0, plafond z 300 → 320. **Maison 20 × 14 m** (x 0 → 2000, y 0 → 1400), soit +25 % en largeur et +27 % en profondeur.
+
+**Méthode.** Plutôt que d'étirer l'ancienne maison (une mise à l'échelle × 1,25 aurait donné des portes de 125 cm, des murs de 25 cm et des cotes non rondes), j'ai gardé **les mêmes pièces dans le même ordre** et posé de nouvelles lignes de murs en nombres ronds, puis **reconstruit les murs** et **déplacé** tout le reste (meubles, preuves, spawn, lumières, zones, bloqueurs) : les acteurs gardent leurs libellés, leurs dossiers et leurs réglages d'instance (état du corps, type de l'empreinte, chemin du policier…). Ce que le jeu « connaît » ne change donc pas, seules les cotes changent.
+
+```
+x (cm)  0   130  250 375  565 685 750 870      1125     1380 1500 1565 1685       2000
+y=0     +-------------------[F1]-----------------+---------------[F2]-----------------+
+        |K|canape|  table      (500-620)         |  plan de travail (y 10-70)  chaise |
+        | |      |  basse                        |    bras                            |
+y=250   | |      |                               P3 ~traînée~               table     P2  -> DEHORS
+        |bout    |       CORPS      SALON        P3 (y 250-370)            +empreinte P2  (y 250-370)
+y=370   |  lampe                   11,05 x 6,05  |        CUISINE 8,55 x 6,05   frigo |
+y=625   +--P1--+----------------P4----------biblio+---------P5---------------------------+
+        |(130-250)            (750-870)          |     (1380-1500)                      |
+        |      P6 (y 680-800)        COULOIR 16,15 x 2,05                               |
+y=850   | ENTRÉE+-------P7--------------------------+-----P8---------+[col.]-[C2]--------+
+        | 3,55  |     (565-685)        lit        |  (1565-1685)                        |
+        |  x    |                                 | lavabo                              |
+y=1000  PE 7,55 |                                 |        SALLE DE BAIN 6,9 x 5,3      |
+        |outils |      CHAMBRE 9,15 x 5,3         |   bras    tache                     |
+y=1120  PE tabl.|   jambe                         |                                     |
+        |housse |armoire                          |                                     |
+        |bouton |[C1]                             | WC                     baignoire    |
+y=1400  +-------+-------------[F3]----------------+-----------------[F4]--------------+
+                              (785-905)                             (1595-1715)
+ PE = porte d'entrée (ouest, y 1000-1120)   P2 = porte arrière (est, y 250-370, alignée sur P3)
+ F1-F4 = fenêtres 120 x 100 cm, z 90 -> 190   P1, P3-P8 = portes intérieures 120 x 210 cm
+ K = couteau masqué (fente de 60 cm entre le mur ouest et le canapé, accès par le nord)
+ [C1] cachette derrière l'armoire (460 ; 1320)   [C2] cachette derrière la colonne (1795 ; 900)
+```
+
+| Pièce | Intérieur (entre faces de murs) | Ancienne |
+|---|---|---|
+| Salon | x 10 → 1115, y 10 → 615 : **11,05 × 6,05 m** | 8,8 × 4,8 |
+| Cuisine | x 1135 → 1990, y 10 → 615 : **8,55 × 6,05 m** | 6,8 × 4,8 |
+| Couloir | x 385 → 1990, y 635 → 840 : **16,05 × 2,05 m** | 12,8 × 1,8 |
+| Entrée | x 10 → 365, y 635 → 1390 : **3,55 × 7,55 m** | 2,8 × 5,8 |
+| Chambre | x 385 → 1290, y 860 → 1390 : **9,05 × 5,3 m** | 7,3 × 3,8 |
+| Salle de bain | x 1310 → 1990, y 860 → 1390 : **6,8 × 5,3 m** | 5,3 × 3,8 |
+
+| Ouverture | Mur (ligne) | Position | Taille |
+|---|---|---|---|
+| PE porte d'entrée | ouest (x = 0) | y 1000 → 1120 | 120 × 210 |
+| P2 porte arrière | est (x = 2000) | y 250 → 370 | 120 × 210 |
+| F1 fenêtre salon | nord (y = 0) | x 500 → 620 | 120 × 100, z 90 → 190 |
+| F2 fenêtre cuisine | nord | x 1500 → 1620 | idem |
+| F3 fenêtre chambre | sud (y = 1400) | x 785 → 905 | idem |
+| F4 fenêtre salle de bain | sud | x 1595 → 1715 | idem |
+| P1 entrée → salon | y = 625 | x 130 → 250 | 120 × 210 |
+| P4 salon → couloir | y = 625 | x 750 → 870 | idem |
+| P5 cuisine → couloir | y = 625 | x 1380 → 1500 | idem |
+| P3 salon → cuisine | x = 1125 | y 250 → 370 | idem (alignée sur P2) |
+| P6 entrée → couloir | x = 375 | y 680 → 800 | idem |
+| P7 couloir → chambre | y = 850 | x 565 → 685 | idem |
+| P8 couloir → salle de bain | y = 850 | x 1565 → 1685 | idem |
+
+**Écart (à valider par l'orchestrateur) :** les **portes extérieures** (PE et P2) font aussi **120 cm** (100 avant). D040 ne parle que des portes intérieures, mais la raison de D040 est de porter la housse : la housse pleine sort par P2, il serait incohérent qu'elle passe toutes les portes sauf la dernière. Les murs invisibles et les zones suivent.
+
+#### 4.4 Murs, sol, plafond
+1. **Organiseur** → dossier `Maison/Murs` → sélectionner les 39 anciens morceaux (clic sur le premier, Maj+clic sur le dernier) → **Suppr**. (Les murs sont des cubes sans réglage particulier : les refaire est plus sûr que de déplacer 39 morceaux un par un.)
+2. Refaire chaque morceau comme en T011 (§4.4 de l'entrée « La maison (greybox) ») : **Placer des acteurs** → *Formes* → **Cube** → glisser ; pour un pavé de x0 à x1, y0 à y1, z0 à z1 : *Emplacement* = milieux, *Échelle* = tailles / 100 ; *Matériaux → Élément 0* = `M_Mur` ; *Mobilité* **Static** ; F2 pour le libellé ; glisser dans `Maison/Murs`. Un mur percé = un morceau plein de chaque côté, un **linteau** au-dessus de la porte (z 210 → 300), ou une **allège** (z 0 → 90) + un linteau (z 190 → 300) pour une fenêtre.
+
+| Mur (préfixe) | Ligne | Étendue | Ouvertures | Morceaux |
+|---|---|---|---|---|
+| `Mur_Nord` | y = 0 | x −10 → 2010 | F1, F2 | 7 |
+| `Mur_Sud` | y = 1400 | x −10 → 2010 | F3, F4 | 7 |
+| `Mur_Ouest` | x = 0 | y 10 → 1390 | PE | 3 |
+| `Mur_Est` | x = 2000 | y 10 → 1390 | P2 | 3 |
+| `Mur_SalonCuisine_Couloir` | y = 625 | x 10 → 1990 | P1, P4, P5 | 7 |
+| `Mur_Salon_Cuisine` | x = 1125 | y 10 → 615 | P3 | 3 |
+| `Mur_Entree` | x = 375 | y 635 → 1390 | P6 | 3 |
+| `Mur_Couloir_Chambre_SdB` | y = 850 | x 385 → 1990 | P7, P8 | 5 |
+| `Mur_Chambre_SdB` | x = 1300 | y 860 → 1390 | — | 1 |
+
+   Exemple, `Mur_Nord` : `_1` x −10 → 500 (Emplacement (245 ; 0 ; 150), Échelle (5,1 ; 0,2 ; 3)) ; `_2` allège F1 x 500 → 620, z 0 → 90 ((560 ; 0 ; 45), (1,2 ; 0,2 ; 0,9)) ; `_3` linteau F1 z 190 → 300 ((560 ; 0 ; 245), (1,2 ; 0,2 ; 1,1)) ; `_4` x 620 → 1500 ((1060 ; 0 ; 150), (8,8 ; 0,2 ; 3)) ; `_5` / `_6` allège / linteau F2 (x 1500 → 1620) ; `_7` x 1620 → 2010 ((1815 ; 0 ; 150), (3,9 ; 0,2 ; 3)). **39 morceaux**, comme avant.
+3. Dalles (sélectionner, Détails → Transformation) :
+   - `Sol_Maison` : *Emplacement* (1000 ; 700 ; −10), *Échelle* (20,2 ; 14,2 ; 0,2) → x −10 → 2010, y −10 → 1410, z −20 → 0 ;
+   - `Plafond` : (1000 ; 700 ; 310), même échelle → z 300 → 320 ;
+   - `Sol_Dehors` : *Emplacement* (1000 ; 700 ; −11), échelle inchangée (80 × 80 m).
+
+#### 4.5 Meubles, spawn, preuves, lumières (déplacés)
+Pour chaque acteur : clic dans l'**Organiseur** → **Détails** → *Transformation* → *Emplacement* (et *Échelle* pour les meubles, cubes à pivot centré : Échelle = taille / 100). Tous les meubles sont posés au sol (bas à z = 0).
+
+| Meuble | x | y | haut | Note |
+|---|---|---|---|---|
+| `Salon_Canape` | 70 → 160 | 120 → 330 | 85 | **inchangé** (coin nord-ouest identique : fente du couteau de 60 cm) |
+| `Salon_BoutDeCanape` | 10 → 70 | 330 → 380 | 80 | inchangé |
+| `Salon_TableBasse` | 200 → 300 | 180 → 280 | 45 | inchangé |
+| `Salon_Bibliotheque` | 1070 → 1115 | 450 → 590 | 180 | contre le mur salon / cuisine |
+| `Cuisine_PlanDeTravail` | 1160 → 1980 | 10 → 70 | 90 | sous F2 |
+| `Cuisine_Frigo` | 1920 → 1990 | 525 → 615 | 190 | |
+| `Cuisine_Table` | 1620 → 1770 | 425 → 525 | 75 | porte l'empreinte, hors de l'axe P3 → P2 |
+| `Chambre_Lit` | 1090 → 1290 | 960 → 1120 | 50 | |
+| `Chambre_TableDeNuit` | 1230 → 1290 | 900 → 955 | 55 | |
+| `Chambre_Armoire` | 385 → 535 | 1180 → 1240 | 210 | **cachette 1** derrière (sud), entre l'armoire et le mur sud (150 cm) |
+| `SdB_Lavabo` | 1310 → 1360 | 1000 → 1080 | 85 | |
+| `SdB_WC` | 1310 → 1370 | 1310 → 1380 | 45 | |
+| `SdB_Baignoire` | 1700 → 1980 | 1310 → 1380 | 55 | |
+| `SdB_Colonne` | 1700 → 1750 | 860 → 945 | 200 | **cachette 2** à l'est, contre le mur nord |
+| `Entree_SocleBouton` | 20 → 60 | 1330 → 1370 | 95 | |
+
+| Acteur | Emplacement | Note |
+|---|---|---|
+| `PlayerStart` | (190 ; 1250 ; 100), Yaw −90 | regard vers le nord (P6 et P1 en face) |
+| `ConfigMission` | (100 ; 1300 ; 200) | `DA_Mission_Maison` inchangé |
+| `TableauObjectifs` | (357 ; 1062 ; 160), Yaw 180 | contre le mur est de l'entrée, face à la porte d'entrée |
+| `BoutonEchapper` | (40 ; 1350 ; 100) | sur le socle |
+| `Housse` | (230 ; 1330 ; 8,5) | contre le mur sud de l'entrée (premier essai à y 1345 : sa boîte touchait le mur, corrigé) |
+| `Outil_Eponge` / `_Serpillere` / `_Chiffon` / `_PiedDeBiche` | (300 ; 920 ; 3) / (290 ; 980 ; 2,5) / (300 ; 1040 ; 1,5) / (300 ; 1100 ; 2) | rotations inchangées |
+| `Policier_1` | (70 ; 1060 ; 92) | à l'intérieur, derrière la porte d'entrée ; *Duree Arret* **3** (voir §4.7) |
+
+| Preuve | Emplacement | Pièce | Gravité |
+|---|---|---|---|
+| `Corps_Demembre` (état Démembré, inchangé) | (650 ; 380 ; 11) | salon | 12 |
+| `Bras_Cuisine` | (1375 ; 175 ; 5) | cuisine | 4 |
+| `Jambe_Chambre` | (800 ; 1100 ; 7) | chambre | 4 |
+| `Bras_SdB` | (1500 ; 1150 ; 5) | salle de bain | 4 |
+| `Couteau_DerriereCanape` | (43 ; 200 ; 0,5) **inchangé** | salon, masqué | 6 |
+| `Lampe_Renversee` | (310 ; 510 ; 12,5) | salon | 3 |
+| `Chaise_Renversee` | (1840 ; 190 ; 22,5) | cuisine | 3 |
+| `Tache_Salon1` / `Tache_Salon2` | (590 ; 460 ; 0,1) / (810 ; 290 ; 0,1) | salon | 2 + 2 |
+| `Trainee_SalonCuisine1` / `2` | (1070 ; 310 ; 0,1) / (1180 ; 310 ; 0,1) | de part et d'autre du seuil P3 | 2 + 2 |
+| `Tache_SdB` | (1450 ; 1200 ; 0,1) | salle de bain | 2 |
+| `Empreinte_TableCuisine` | (1682 ; 463 ; 75) | sur la table (même coin relatif) | 7 (UV) |
+
+**Lumières** : les 6 Point Lights au centre de leur pièce, z 270 : `Lumiere_Entree` (190 ; 1010), `_Salon` (560 ; 310), `_Cuisine` (1560 ; 310), `_Couloir` (1190 ; 740), `_Chambre` (840 ; 1125), `_SdB` (1650 ; 1125). *Intensity* inchangée (60 cd) ; **Attenuation Radius 900 → 1100** (pièces plus grandes). `Soleil`, `SkyAtmosphere`, `SkyLight`, `Brouillard` recentrés en (1000 ; 700) (z inchangés).
+
+#### 4.6 Dehors : zones et murs invisibles (même règle qu'avant)
+Zones (`Box Extent` 150 inchangé) — **10 cm après** la face extérieure du mur, jamais à l'intérieur :
+
+| Zone | Emplacement | Boîte |
+|---|---|---|
+| `ZoneDehors_PorteEntree` | (−170 ; 1060 ; 150) | x −320 → −20 |
+| `ZoneDehors_PorteArriere` | (2170 ; 310 ; 150) | x 2020 → 2320 |
+| `ZoneDehors_FenetreSalon` | (560 ; −170 ; 150) | y −320 → −20 |
+| `ZoneDehors_FenetreCuisine` | (1560 ; −170 ; 150) | y −320 → −20 |
+| `ZoneDehors_FenetreChambre` | (845 ; 1570 ; 150) | y 1420 → 1720 |
+| `ZoneDehors_FenetreSdB` | (1655 ; 1570 ; 150) | y 1420 → 1720 |
+
+Murs invisibles (déplacés et redimensionnés, **réglages de collision inchangés** : Custom, Query Only, WorldStatic, tout Ignore sauf **Pawn = Block**, cachés en jeu) :
+
+| Bloqueur | x | y | z |
+|---|---|---|---|
+| `Bloqueur_PorteEntree` | −10 → 10 | 995 → 1125 | 0 → 215 |
+| `Bloqueur_PorteArriere` | 1990 → 2010 | 245 → 375 | 0 → 215 |
+| `Bloqueur_FenetreSalon` | 495 → 625 | −10 → 10 | 85 → 195 |
+| `Bloqueur_FenetreCuisine` | 1495 → 1625 | −10 → 10 | 85 → 195 |
+| `Bloqueur_FenetreChambre` | 780 → 910 | 1390 → 1410 | 85 → 195 |
+| `Bloqueur_FenetreSdB` | 1590 → 1720 | 1390 → 1410 | 85 → 195 |
+
+#### 4.7 Le chemin de ronde `Chemin_Ronde1`
+`Chemin_Ronde1` reste en (0 ; 0 ; 0) : ses points sont donc des coordonnées du monde. **Détails → Ronde → Points** : modifier les 20 éléments (*Position* X ; Y ; 0 et case *Arrêt*). Même logique qu'avant : le segment qui **arrive** à un arrêt **entre** dans la pièce (le policier regarde où il marche), les arrêts de la chambre et de la salle de bain sont **dans l'embrasure**.
+
+| # | Position | Arrêt | Rôle |
+|---|---|---|---|
+| départ | `Policier_1` (70 ; 1060) | | derrière la porte d'entrée |
+| 0 | (190 ; 720) | ☑ | seuil entrée → salon (P1), regard nord |
+| 1 | (190 ; 560) | ☐ | passe P1 |
+| 2 | (430 ; 430) | ☐ | contourne la table basse |
+| 3 | (620 ; 130) | ☑ | salon, sous F1 |
+| 4 | (950 ; 520) | ☑ | salon, coin sud-est |
+| 5 | (1020 ; 310) | ☐ | devant P3 |
+| 6 | (1250 ; 310) | ☑ | seuil cuisine, regard est |
+| 7 | (1560 ; 310) | ☐ | |
+| 8 | (1800 ; 330) | ☑ | cuisine, près de P2 |
+| 9 | (1440 ; 380) | ☐ | revient vers P5 |
+| 10 | (1440 ; 740) | ☑ | sort par P5, regard sud (couloir) |
+| 11 | (1625 ; 740) | ☐ | |
+| 12 | (1625 ; 960) | ☑ | **dans** la salle de bain, 100 cm après le mur (voir ci-dessous) |
+| 13 | (1625 ; 740) | ☐ | |
+| 14 | (1190 ; 740) | ☑ | couloir, regard ouest |
+| 15 | (625 ; 740) | ☐ | |
+| 16 | (625 ; 880) | ☑ | embrasure de la chambre (P7), regard sud |
+| 17 | (625 ; 740) | ☐ | |
+| 18 | (280 ; 740) | ☐ | passe P6 bien droit |
+| 19 | (160 ; 960) | ☑ | fin dans l'entrée |
+
+- **Pourquoi l'arrêt 12 est plus profond** : dans l'embrasure (880), la salle de bain plus large laissait tout son coin nord-est (≈ 2 × 2,4 m) hors de vue — une « cachette » beaucoup trop grande. À 960, le policier voit toute la pièce sauf une bande le long du mur nord, derrière la colonne : c'est la cachette 2. (`SdB_Colonne` a aussi été essayée plus étroite : sans effet, ce n'était pas elle qui cachait le coin.)
+- **Durée** : chemin de 58,9 m à 150 cm/s = 39,2 s de marche, 10 arrêts. Simulation : *Duree Arret* 4 s → 78,5 s ; 3,5 s → 73,5 s (mesuré **85,7 s** éditeur en arrière-plan, trop près de 90) ; **3 s → 69,5 s** simulé, **79,3 s** mesuré (arrière-plan). Retenu : **3 s**, c'est la valeur du Blueprint : sur `Policier_1`, *Policier | Chemin* → *Duree Arret* = **3** (la flèche jaune de l'ancienne surcharge à 4 disparaît ; on peut aussi cliquer la flèche « Réinitialiser à la valeur par défaut »).
+- **Contrôle « le policier ne se bloque pas »** : capsule de 35 × 90 cm (profil *Pawn*, objets physiques et housse ignorés, D033) glissée le long des 20 segments → **aucun obstacle**. En PIE : aucun `passage bloque` (5 rondes).
+
+#### 4.8 Les cachettes et le couteau masqué (revérifiés)
+Simulation de la ronde ([notion](#notion-simulation-ronde) : pas de 0,05 s, regard toutes les 0,2 s, balayage ±60°, cône 45° penché de 15°, rayons Visibility vers la tête (160 cm) et le centre (96 cm) du joueur) :
+- **Cachette 1 — chambre, derrière l'armoire** : zone **x 420 → 500, y 1275 → 1355** jamais vue (à x 520, vu à 60,8 s). Point conseillé **(460 ; 1320)** : `BugItGo 460 1320 100 0 90 0`.
+- **Cachette 2 — salle de bain, derrière la colonne** : bande **x 1785 → 1960, y 895 → 925** (entre le mur nord et y 930) jamais vue ; derrière la colonne, le rayon est en plus coupé par elle. Point conseillé **(1795 ; 900)** : `BugItGo 1795 900 100 0 180 0`.
+- Hors cachette (3 s) : centre de la chambre (840 ; 1125) vu à 58 s, salle de bain (1650 ; 1125) à 42 s, entrée (190 ; 1250) à 65 s.
+- **Couteau masqué** : coin nord-ouest du salon inchangé (canapé, bout de canapé, mur). Rayons Visibility **sans cône** (plus sévère que le jeu) depuis tout le chemin (pas de 10 cm), 5 hauteurs d'yeux (130 à 200 cm), 9 points du couteau : **0 libre sur 26 415**. Visée du joueur (sphère de 10 cm, 300 cm, tangage ≥ −70°) depuis le passage nord du canapé : **240** positions atteignent le couteau. Et en PIE, saisi pour de vrai (§5).
+- **Préparation des preuves** : la police voit les mêmes **11** preuves qu'avant (tout sauf le couteau et l'empreinte UV).
+
+#### 4.9 Enregistrer et relire
+**Fichier → Enregistrer tout (Ctrl+Maj+S)**, puis **Fichier → Ouvrir le niveau** → `L_MenuPrincipal`, puis à nouveau `L_Maison` (pour relire le fichier, pas la mémoire). Relu : 103 acteurs ; `Sol_Maison` x −10 → 2010, y −10 → 1410 ; linteau P1 x 130 → 250, z 210 → 300 ; linteau P2 y 250 → 370 ; canapé x 70 → 160 ; couteau x 37 → 43 ; armoire y 1180 → 1240 ; colonne x 1700 → 1750, y 860 → 945 ; `Bloqueur_PorteArriere` y 245 → 375 ; `ZoneDehors_PorteArriere` x 2020 → 2320 ; housse y 1275 → 1385 ; `Policier_1` (70 ; 1060 ; 92), *Duree Arret* 3, *Materiau Champ Vision* `M_ChampVision` ; les 20 points du chemin conformes au tableau.
+
+#### 4.10 Équilibrage (inchangé)
+Mêmes 13 preuves, **total 53** : sans rien faire, la police voit 40 → **75,5 %** (> 60 %) ; scénario minimal (housse avec corps + 3 morceaux par P2 ; couteau, lampe, chaise par les fenêtres ; aucune tache nettoyée) : 5 taches vues = 10 → **18,9 %** (< 25 %) ; en nettoyant 3 taches : 4 / 53 = 7,5 %. Chrono **480 s** gardé : la maison est plus grande (≈ +20 s de trajets), mais la housse se porte maintenant (plus rapide que la traîne) ; à revoir si le développeur manque de temps.
+
+### 5. Compilation et tests
+- **Compilation** : aucune. `BP_Policier` compilé sans erreur.
+- **Éditeur (avant PIE)** : chaque ouverture extérieure traversée par une petite sphère : profil **Pawn → bloqué par le Bloqueur** (6/6), profil **PhysicsActor → passe** (6/6), rayon **Visibility → libre** (6/6). Aucun objet de départ (preuve, outil, housse) n'interpénètre un mur ou un meuble (boîtes comparées).
+- **PIE 1 — ronde, cachette 1, *Duree Arret* 3,5** (essai) : jamais vu, 11 vues, `ECHEC | RondeTerminee | 75.5 % | Vues = 11 | Restantes = 2` ; durée **85,7 s** → trop près de 90 : passage à 3 s. **D038** : avant la ronde, `Ronde.Etat` → `Champ de vision = cache` ; pendant, `Champ de vision = affiche`, composant visible, matériau `M_ChampVision` ; sommets relevés au point 3 (sous F1) : le bord de l'éventail s'arrête à **y = 10** (face du mur nord) et à **x = 1115** (mur salon / cuisine) → **coupé par les murs** ; à l'écran de résultat : **caché**.
+- **PIE 2 — cachette 2** (`BugItGo 1795 900 100 0 180 0`, 3 s, vitesse 1) : arrêts 0, 3, 4, 6, 8, 10, 12, 14, 16, 19 (3,0 s), **aucun `passage bloque`**, **jamais `voit le joueur`**, `ECHEC | RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2` ; durée **79,3 s** (14:41:51,1 → 14:43:10,4).
+- **PIE 3 — hors cachette** (840 ; 1125) : `voit le joueur` après l'arrêt 14, en arrivant à la chambre, puis `joueur vu depuis 0.67 s, arrestation` → **`ECHEC | Raison = Arrete`** (66,6 s après le début de la ronde).
+- **PIE 4 — D037 + scénario de réussite** (vraies entrées de mouvement, [notion](#notion-slomo-pie)) :
+  1. joueur en (230 ; 1190) regard sud, tangage −50° → cible = `Housse` → `Grab` (clic droit maintenu) → tenue ; 6 crans de molette (`TournerObjetTenu`) → la housse tourne de 90° ;
+  2. demi-tour, marche vers le nord : la housse passe **P1** (120 cm) et entre au salon ; posée (relâcher le clic droit) en (444 ; 465) ;
+  3. **intangible** : le joueur traverse la housse au sol (aller-retour de (323 ; 449) à (560 ; 470)) → la housse n'a **pas bougé** (déplacement 0,00 cm) ;
+  4. `Nettoyeur.Housse ouvrir` puis `Nettoyeur.TestRanger` du corps et des 3 morceaux (raccourci : le rangement réel par traîne n'a pas été refait), `fermer` → `4 objet(s) … Masse contenu = 88.0 kg | Facteur de vitesse = 0.47` ;
+  5. ressaisie (clic droit maintenu), 6 crans dans l'autre sens (grand côté vers l'est), marche plein est sur y = 310 : la housse passe **P3** puis **P2** ; vitesse du joueur **283 cm/s** (600 × 0,47, D037) ; le joueur s'arrête au bloqueur (x 1942), la housse est dans la zone ; lâchée (relâcher le clic droit) → **`Housse evacuee dehors : Housse, 4 preuve(s) evacuee(s)`** ;
+  6. **couteau** : joueur en (61 ; 65), tangage −45°, lacet 97° → cible = `Couteau_DerriereCanape` (vraie visée) → saisi → marche jusqu'à (560 ; 170), regard nord → `EntrerModeLancer` + `ActionPrincipale` → `Preuve evacuee dehors : Couteau_DerriereCanape` (F1) ;
+  7. **lampe** → F1, **chaise** → F2 : même geste (viser, saisir, marcher, lancer) → `Preuve evacuee dehors` pour chacune ;
+  8. F3, F4 et PE : outil posé devant l'ouverture et lancé par une vitesse ([notion](#notion-test-lancer-script)) → `Outil jete dehors` : `Outil_Serpillere` (F3), `Outil_Chiffon` (F4), `Outil_Eponge` (PE) ;
+  9. **sorties à pied** : marche contre P2 → arrêt à x = 1956 ; contre PE → arrêt à x = 44 ; sauts (`LaunchCharacter` 900 cm/s vers dehors, 400–500 vers le haut) devant F1, F2 (debout sur le plan de travail), F3, F4 → reste dedans (y = 45 / 44 / 1355 / 1355) ;
+  10. cachette 1, `FinChrono`, vitesse 1 : jamais vu, 5 taches vues → **`SUCCES | RondeTerminee | Score final = 18.9 % | Vues = 5 | Restantes = 1 | Evacuees = 7 | Traitees = 7`** ; durée 79,3 s.
+  > Piège rencontré : l'éditeur en arrière-plan tourne à 3 images/s ; la housse tenue (ressort du Physics Handle) **oscillait** d'avant en arrière à chaque image et le test ne voulait rien dire. Avec `slomo 0.25` (le temps du jeu ralenti), chaque image ne fait plus avancer le jeu que de 0,08 s et la housse se tient normalement. En jeu réel (60 images/s), aucun réglage n'est nécessaire.
+- **PIE 5 — D039, s'échapper pendant le nettoyage** (partie neuve, `Nettoyeur.Mission.Echapper`) : logs `Le joueur s'echappe : la ronde se joue sans lui`, `Camera : la vue suit le policier Policier_1 (troisieme personne)`, `… quitte la maison (cache, sans collision ni entrees)`, `0 objet(s) emporte(s)` ; *view target* = `Policier_1` ; caméra relevée en (90 ; 1004 ; 259), (242 ; 603 ; 255), (456 ; 388 ; 259) : toujours derrière le policier, sous le plafond, dans la maison ; personnage caché et sans collision ; ronde complète (81,2 s) ; **`ECHEC | Raison = Echappe | Score final = 75.5 % | Vues = 11 | Restantes = 2`** : le **couteau caché n'est pas vu** (avant D039 : 86,8 %). **Retour au menu** (clic diffusé) → `LoadMap: L_MenuPrincipal`, `BP_GameModeMenu_C` ; **Jouer** → `LoadMap: L_Maison`, `Mission demarree … 480 s`.
+- **PIE 6 — D039, s'échapper pendant la ronde** (partie lancée depuis le menu, cachette 1, `FinChrono`, `Echapper` 22 s après) : `Le joueur s'echappe pendant la ronde : les policiers continuent sans lui`, caméra sur le policier, il finit son chemin (79,3 s au total) → **`ECHEC | Raison = Echappe | 75.5 % | Vues = 11 | Restantes = 2`**.
+- **Log** (14:39 → 14:56) : **aucun Warning ni Error** hors `LogPython` (une erreur de mes propres scripts de test).
+- **Non testés ici** (gestes à la souris, pour la QA / le développeur) : rendu visuel du champ de vision et de la caméra (l'éditeur était en arrière-plan, captures impossibles) ; rangement du corps par traîne réelle dans la housse ; nettoyage des taches ; S'échapper avec un objet en main (E3 du journal gameplay-cpp).
+
+### 6. Git
+Aucun commit (consigne). À committer : `Content/Nettoyeur/Maps/L_Maison.umap`, `Content/Nettoyeur/Police/BP_Policier.uasset`, `Content/Nettoyeur/Police/M_ChampVision.uasset` (nouveau, LFS), `doc/agents/editeur-contenu.md`, `doc/notions.md`, `doc/taches/T011-maison.md`. Message proposé : `T011: agrandir la maison (D040), créer M_ChampVision (D038) et revérifier la housse (D037)`.
+
+### 7. Résultat et points ouverts
+- **Fait** : D038 matériau assigné et vérifié en jeu ; D037 housse conforme (pas de surcharge), portée par les portes de 120 cm jusqu'à P2, intangible ; D040 maison 20 × 14 m reconstruite, chemin, cachettes, zones, bloqueurs, couteau masqué revérifiés ; ronde 79–81 s (arrière-plan), 69,5 s simulée ; 75,5 % / 18,9 % inchangés ; D039 testé dans les deux cas.
+- **Écarts à valider (orchestrateur)** : portes extérieures à 120 cm ; *Duree Arret* revenue à 3 s (valeur du Blueprint) ; arrêt 12 dans la salle de bain (pas dans l'embrasure) ; chrono gardé à 480 s.
+- **Observation D038** : par une fenêtre, l'éventail des rayons sort de la maison (les rayons partent à 160 cm, la fenêtre est ouverte de 90 à 190) : la zone jaune est donc aussi dessinée **dehors**, au sol, jusqu'à 15 m. C'est cohérent (la police voit par la fenêtre) mais peut surprendre ; à juger en jeu (réglage code, hors de mon périmètre).
+- **Geste du développeur** : aucun montage. Vérifier en jeu, éditeur au premier plan : l'aspect de la zone jaune (couleur, opacité 0,25), la caméra en troisième personne.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `AssetTools.create_asset("M_ChampVision", …, Material, MaterialFactoryNew)` + `set_editor_property("blend_mode" / "shading_model" / "two_sided")` | clic droit → Matériau ; nœud résultat → Détails |
+| `MaterialEditingLibrary.create_material_expression(Constant3Vector / Constant)` + `connect_material_property(…, MP_EMISSIVE_COLOR / MP_OPACITY)` + `recompile_material` | touche 3 / 1 + clic, relier les broches, Appliquer |
+| `get_default_object(BP_Policier_C).set_editor_property("materiau_champ_vision", …)` + `compile_blueprint` + `save_loaded_asset` | BP_Policier → Class Defaults → Materiau Champ Vision ; Compiler ; Enregistrer |
+| lecture `CorpsPhysique.get_collision_response_to_channel`, `allowed_interactions` (instance et CDO) | Détails de la housse → Collision, ProfilInteractions ; chercher une flèche jaune |
+| `destroy_actor` (murs) + `spawn_actor_from_class(StaticMeshActor)` + `set_static_mesh(Cube)` + `set_material(0, M_Mur)` + `set_actor_scale3d` + `set_actor_label` + `set_folder_path` | Organiseur → Suppr ; Placer des acteurs → Cube ; Détails → Transformation, Matériaux ; F2 ; glisser dans le dossier |
+| `set_actor_location` / `set_actor_scale3d` (meubles, preuves, spawn, zones, bloqueurs, lumières) ; `light_component.attenuation_radius` | Détails → Transformation ; Détails → Light → Attenuation Radius |
+| `CheminRonde.set_editor_property("points", [PointRonde(position, arret)])` ; `Policier_1.set_editor_property("duree_arret", 3)` | Détails → Ronde → Points ; Policier \| Chemin → Duree Arret |
+| `capsule_trace_single_by_profile(…, "Pawn")`, `line_trace_single`, `sphere_trace_single(_by_profile)`, simulation de la ronde | PIE + `Nettoyeur.Ronde.Debug 1`, marcher / lancer / se cacher, lire le log |
+| `editor_request_begin_play` / `end_play` ; `execute_console_command(…)` | bouton Jouer / Échap ; touche ² → commande |
+| PIE : `set_control_rotation`, `InteractionComponent.action_principale`, `tourner_objet_tenu(±1)`, `entrer_mode_lancer` | tourner la souris ; clic droit maintenu (porter) ; molette ; clic gauche (armer le lancer) *(touches D019, corrigé après QA R7)* |
+| PIE : rappel d'image (`register_slate_post_tick_callback`) qui appelle `add_movement_input` vers des points | marcher avec ZQSD |
+| PIE : `slomo 0.25` / `0.5` / `1` | (rien : en jeu normal à 60 images/s ce n'est pas nécessaire) |
+| PIE : `ProceduralMeshLibrary.get_section_from_procedural_mesh(ChampVision, 0)` | regarder la zone jaune au sol pendant la ronde |
+| PIE : `get_view_target`, `player_camera_manager.get_camera_location` | regarder l'écran après S'échapper |
+| PIE : `WBP_Resultat.bouton_retour_menu.on_clicked.broadcast()`, `WBP_MenuPrincipal.bouton_jouer…` | cliquer Retour au menu, puis Jouer |
+| `ue_save_all` ; `load_level` | Fichier → Enregistrer tout ; Fichier → Ouvrir le niveau |
+
+### 9. Pièges pour le fil pédagogique
+- **Agrandir un greybox, c'est redessiner le plan, pas étirer** : × 1,25 sur tout donnerait des murs de 25 cm et des portes de 125 cm. On garde les pièces et on choisit de nouvelles cotes rondes ; les acteurs gardent leurs noms et leurs réglages, seules les positions changent.
+- **Tout ce qui dépend des cotes est à refaire** : chemin, cachettes, zones, bloqueurs, lumières (rayon d'atténuation). Le coin du couteau a été gardé à l'identique exprès : une cachette d'objet validée ne se déplace pas sans tout revérifier.
+- **Une pièce plus grande crée des angles morts** : le coin de la salle de bain devenait invisible depuis l'embrasure. On avance l'arrêt dans la pièce plutôt que d'ajouter des meubles.
+- **La durée de la ronde se règle par les arrêts** : 39 s de marche + 10 × 3 s ; à 3 images/s, compter environ 10 s de plus.
+- **Une instance qui surcharge garde sa valeur** : la flèche jaune de *Duree Arret* (4) ; revenir à 3 = revenir au Blueprint.
+- **Le test physique dépend des images par seconde** : un objet tenu par ressort oscille à 3 images/s ; `slomo` rend le test fiable sans rien changer au jeu.
+
+<a id="notion-slomo-pie"></a>
+> **Notion nouvelle — Ralentir le temps du jeu (`slomo`) et piloter le personnage par ses vraies entrées pendant un test**
+> - `slomo 0.25` (console, en PIE) multiplie le temps du jeu par 0,25 : chaque image fait avancer la physique, les minuteries et le mouvement quatre fois moins. Quand l'éditeur est en arrière-plan (3 images/s), un pas de physique de 0,33 s est trop grand pour un ressort raide (celui du Physics Handle) : l'objet tenu dépasse sa cible, revient, repart. Ralenti, chaque pas ne dure plus que 0,08 s et le comportement redevient celui du jeu. `slomo 1` remet le temps normal. Ce n'est **pas** un réglage du jeu : rien n'est enregistré.
+> - Pour tester « à pied » sans manette, on peut appeler `AddMovementInput(direction, 1)` sur le personnage **à chaque image** (c'est exactement ce que font les touches ZQSD) : le *Character Movement* applique ses vraies règles (vitesse maximale, collisions, murs invisibles). Contrairement à une téléportation, un objet tenu suit normalement et ne traverse pas les murs.
+> (Ajoutée à `doc/notions.md`.)
+
+---
+
+## T011 — correctifs QA R2/R3 — 2026-12-11
+
+**Objectif :** corriger les remarques R2 (bloquant : le couteau masqué ne pouvait pas être ramassé) et R3 (mineur : matériau de `Sol_Dehors` mal noté) du rapport QA de T011.
+**Étape du GDD :** §4 (niveau), §9 (inspection). **Branche :** `tache/T011-maison` (non changée, **aucun commit** : l'orchestrateur commite). Aucun C++ touché (R1, le Pull, est corrigé en parallèle par `gameplay-cpp` ; je ne l'ai **pas** testé).
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Maps/L_Maison.umap` — canapé décalé, couteau recentré dans la fente, un meuble ajouté (`Salon_BoutDeCanape`). 103 acteurs (102 + 1).
+- `doc/agents/editeur-contenu.md` — cette entrée ; rectificatifs dans l'entrée T011 (§4.4 `Sol_Dehors`, §4.5, §4.8, §4.11, §5).
+- `doc/taches/T011-maison.md` — paragraphe « Correctifs R2/R3 » sous ma section Réalisation.
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.1 Le problème (R2), en clair
+La visée du joueur est une **sphère de 10 cm de rayon** poussée sur 300 cm depuis la caméra, et la caméra ne peut pas regarder plus bas que **−70°**. Le couteau était couché dans une fente de **25 cm** entre le mur ouest (face à x = 10) et le canapé (x = 35). Une sphère de 20 cm de diamètre qui descend en biais dans une fente de 25 cm touche forcément le bord du canapé ou le mur avant le couteau : on ne pouvait **jamais** le viser. Règle à retenir : **une cachette pour un objet à ramasser doit être au moins 2,5 fois plus large que la sphère de visée** et accessible sous un angle de moins de 70°.
+
+#### 4.2 Élargir la fente : déplacer le canapé
+1. Ouvrir `Content/Nettoyeur/Maps/L_Maison`.
+2. **Organiseur** → dossier `Maison/Meubles` → clic sur `Salon_Canape`.
+3. **Détails** → *Transformation* → *Emplacement* X : **80 → 115** (Y 225 et Z 42,5 inchangés). Le canapé va maintenant de x **70 à 160** : fente de **60 cm** (de 10 à 70).
+   > Pourquoi 60 et pas 50 : la capsule du joueur fait 68 cm de diamètre, il ne peut donc toujours pas **entrer** dans la fente (c'est voulu, le couteau reste « derrière »), mais la caméra peut se placer **au-dessus de son ouverture nord** (x ≈ 50) et viser vers le bas à environ −45°, bien loin de la limite de −70°.
+
+#### 4.3 Recentrer le couteau dans la fente
+1. Clic sur `Couteau_DerriereCanape` (dossier `Preuves`).
+2. **Détails** → *Emplacement* X : **28 → 43** (Y 200, Z 0,5, Yaw 90 inchangés). Le pivot de ce mesh est dans un coin : avec Yaw 90, le couteau couvre x **37 → 43**, y 200 → 230, c'est-à-dire le **milieu** de la fente (10 → 70).
+
+#### 4.4 Refermer le bout sud de la fente : `Salon_BoutDeCanape`
+Le premier contrôle des lignes de vue (§5) a montré qu'une fente plus large se voit **en enfilade depuis le sud** : en marchant de l'entrée vers le salon (segment départ → point 0 de la ronde), le policier regarde vers le nord, à travers la porte P1, **tout le long** de la fente, jusqu'au couteau (rayons libres depuis (131 ; 638) à (147 ; 580)). Il fallait donc fermer ce bout-là par un meuble.
+1. **Placer des acteurs** → *Formes* → **Cube** → glisser dans le viewport.
+2. **Détails** → *Emplacement* = **(40 ; 355 ; 40)** ; *Rotation* 0 ; *Échelle* = **(0,6 ; 0,5 ; 0,8)** → un petit meuble de 60 × 50 × 80 cm (x 10 → 70, y 330 → 380, z 0 → 80), collé au bout sud du canapé et au mur ouest.
+3. *Matériaux → Élément 0* = `MI_Maison_Bois` ; *Collision Presets* = **BlockAll** (défaut du cube) ; *Mobilité* = **Static** (comme les autres meubles).
+4. **Organiseur** → F2 → `Salon_BoutDeCanape` → le glisser dans le dossier `Maison/Meubles`.
+   > Premier essai à **60 cm** de haut : un rayon rasant passait encore au-dessus, depuis (136 ; 618). À **80 cm**, plus aucun.
+
+La fente ne s'ouvre plus que **par le nord**, dans le passage de 110 cm entre le mur nord et le canapé (y 10 → 120). Pour s'y rendre depuis la porte P1, on contourne la table basse par l'est (le passage entre le canapé, x 160, et la table basse, x 200, ne fait plus que 40 cm : le joueur ne s'y faufile pas).
+
+#### 4.5 R3 — `Sol_Dehors`
+J'ai corrigé **le journal**, pas le niveau : `Sol_Dehors` porte bien `WorldGridMaterial` (matériau par défaut du moteur, la grille grise à carreaux). Je le garde : il est neutre, et sa grille aide à juger les distances quand on regarde dehors. Rien à faire dans l'éditeur. (Pour vérifier : clic sur `Sol_Dehors` → **Détails** → *Matériaux* → *Élément 0*.)
+
+#### 4.6 Enregistrer
+**Fichier → Enregistrer tout (Ctrl+Maj+S)**. Contrôle « le fichier fait foi » : j'ai **rechargé** `L_Maison` depuis le disque (Fichier → Ouvrir le niveau) et relu les trois acteurs : canapé x 70 → 160, bout de canapé x 10 → 70 / y 330 → 380 / z 0 → 80, couteau x 37 → 43 ; 103 acteurs.
+
+### 5. Compilation et tests
+- **Compilation** : aucune.
+- **Éditeur — ce que la police peut voir** (rayons Visibility du niveau, *sans* tenir compte du cône de vision, donc plus sévère que le jeu) : depuis chaque point du chemin de ronde tous les **5 cm**, à 5 hauteurs d'yeux (130, 145, 162, 180, 200 cm), vers 9 points du couteau (centre et coins) :
+  - canapé décalé seul : **165 rayons libres sur 13 230**, tous depuis le segment départ → point 0 (et le retour 18 → 19) à travers P1 → refusé ;
+  - avec le bout de canapé de 60 cm : 3 positions encore libres ;
+  - avec le bout de canapé de **80 cm** : **0 rayon libre sur 43 335**.
+- **Éditeur — la visée du joueur** (sphère de 10 cm, 300 cm, tangage ≥ −70°) depuis le passage nord : **1 484** combinaisons (position, hauteur de caméra, point visé) atteignent le couteau, par exemple caméra en (44 ; 44 ; 160), tangage −43°.
+- **Éditeur — le chemin du policier** : capsule de 35 × 90 cm glissée le long des 20 segments (profil *Pawn*, objets physiques ignorés, D033) → **aucun obstacle**. Passage nord du canapé (capsule du joueur, de x 330 à 50 à y 65) → libre.
+- **PIE 1 — ronde complète, joueur dans la cachette 1** (`BugItGo 400 1010 100 0 90 0`, `Walk`, `Nettoyeur.Mission.FinChrono`, vitesse 1) :
+  - `ListePreuves` : 13 preuves, total 53,00, `Couteau_DerriereCanape … VuePolice=non` ;
+  - arrêts aux points 0, 3, 4, 6, 8, 10, 12, 14, 16, 19 ; **aucun `passage bloque`**, **jamais** `voit le joueur` ; 11 preuves vues, **pas le couteau** ;
+  - **`ECHEC | Raison = RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2`** (couteau, empreinte) — inchangé ;
+  - durée : 15:24:30,18 → 15:25:50,51 = **80,3 s** (dans 60–90 s).
+- **PIE 2 — le couteau à la vraie visée, puis un vrai lancer** :
+  1. Joueur posé en (50 ; 65), au nord du canapé, au-dessus de l'ouverture de la fente ; regard tourné vers le couteau (*Control Rotation* : tangage **−45°**, lacet 94°). Caméra mesurée en (51 ; 52 ; 168), couteau à **233 cm**.
+  2. `GetCurrentFocus` de l'`InteractionComponent` = **`Couteau_DerriereCanape`** (la vraie visée du jeu, pas un rayon à moi).
+  3. saisie (= clic droit maintenu, D019) → `IsHoldingObject` = **vrai** ; le couteau sort de la fente (z 0,5 → 56).
+  4. Joueur déplacé par petits pas de 40–50 cm (déplacement **avec collision**) le long du mur nord, puis vers (436 ; 238), face au nord, tangage +5° : le couteau tenu suit et se place devant la fenêtre F1 (473 ; 137 ; 137).
+  5. armer le lancer (= clic gauche pendant le port, D019) → `IsModeLancer` = vrai ; lancer (= relâcher le clic droit) → le couteau part → log **`Preuve evacuee dehors : Couteau_DerriereCanape (Couteau), gravite 6.00`** ; il finit dehors en y = −32.
+  > Un premier essai avait **téléporté** le joueur de 400 cm d'un coup : l'objet tenu, tiré vers le point de saisie, est passé de l'autre côté du mur. Ce n'est pas un défaut du jeu (on ne se téléporte pas en jouant), mais je l'ai jeté et refait le test pas à pas.
+- **Log** (sessions du correctif) : aucun Warning ni Error du jeu. Un seul Warning, du moteur : `Many (31) failed FindConsoleObject() for 'Walk'`, causé par la commande de triche `Walk` tapée en console pendant le test (sans rapport avec le niveau).
+- **Non testés ici** : la vraie traîne de la housse (R1, correctif C++ en cours, retest par la QA après Live Coding) ; la cachette 2 (salle de bain, loin du salon, rien n'y a changé).
+
+### 6. Git
+Aucun commit (consigne). En attente : `Content/Nettoyeur/Maps/L_Maison.umap` (LFS), `doc/agents/editeur-contenu.md`, `doc/taches/T011-maison.md`.
+
+### 7. Résultat et points ouverts
+- **R2 corrigé** : la preuve masquée reste invisible pour la ronde et se ramasse avec la vraie visée, puis s'évacue par un vrai lancer.
+- **R3 corrigé** côté doc.
+- **À l'orchestrateur** : l'écart « S'échapper compte le couteau comme vu » (86,8 %) est inchangé (code T007 / T010).
+- **Geste du développeur** : aucun montage. À la validation : aller au nord du canapé (contourner la table basse par l'est), regarder vers le bas dans la fente, maintenir le clic droit sur le couteau, puis le lancer (clic gauche pour l'arc, relâcher le clic droit) par la fenêtre du salon.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `actor.set_actor_location(...)` sur `Salon_Canape` et `Couteau_DerriereCanape` | Détails → Transformation → Emplacement |
+| `spawn_actor_from_class(StaticMeshActor)` + `set_static_mesh(Cube)` + `set_actor_scale3d` + `set_material(0, MI_Maison_Bois)` + `set_folder_path` + `set_actor_label` | Placer des acteurs → Cube → glisser ; Détails → Transformation, Matériaux ; Organiseur → F2, glisser dans le dossier |
+| `line_trace_single` (Visibility) depuis le chemin de ronde | PIE + `Nettoyeur.Ronde.Debug 1` : un rayon vert qui touche le couteau = vu |
+| `sphere_trace_single` (rayon 10 cm) depuis la caméra | en PIE, regarder le couteau : le prompt de saisie apparaît |
+| `capsule_trace_single_by_profile(…, "Pawn")` | lancer la ronde et chercher `passage bloque` dans le log ; marcher dans le passage |
+| `load_level(L_Maison)` puis relecture des acteurs | Fichier → Ouvrir le niveau, cliquer les acteurs, lire les Détails |
+| PIE : `pawn.set_actor_location` (avec collision), `controller.set_control_rotation`, `InteractionComponent.get_current_focus`, `action_principale`, `entrer_mode_lancer` | marcher (ZQSD), tourner la souris, clic droit maintenu pour porter, clic gauche pour armer, relâcher le clic droit pour lancer (D019) |
+| `ue_save_all` | Fichier → Enregistrer tout |
+
+### 9. Pièges pour le fil pédagogique
+- **Une cachette d'objet se dimensionne à la visée** : sphère de visée de 10 cm + limite de −70° du regard = une fente de 25 cm est inatteignable. Calculer avant de placer.
+- **Élargir une cachette ouvre des lignes de vue** : la fente de 60 cm se voyait en enfilade depuis l'entrée, à travers une porte. Toute modification d'une cachette se revérifie depuis **tout** le chemin de ronde.
+- **Un rayon « rasant » compte** : 60 cm de meuble ne suffisaient pas, 80 cm oui. On vérifie à plusieurs hauteurs d'yeux, pas seulement au centre.
+- **Le journal doit décrire le niveau tel qu'il est enregistré** (R3), et un test par téléportation ne vaut pas « testé à la main » (R2).
+
+---
+
+## T011 — La maison (greybox) : niveau `L_Maison`, meubles, preuves, dehors, ronde (éditeur) — 2026-12-11
+
+**Objectif :** le niveau de mission du sprint : une maison de plain-pied en formes grises où l'on joue une mission complète, du menu jusqu'à l'écran de résultat, avec un équilibrage qui oblige à vraiment nettoyer, évacuer et se cacher.
+**Étape du GDD :** §4 (niveau / maison), §9 (inspection) ; décisions D024, D027, D029, D031, D033.
+**Branche :** `tache/T011-maison` (non changée, **aucun commit** : l'orchestrateur commite). Aucune compilation C++ (aucun code).
+
+> Tout a été fait dans l'éditeur **ouvert** par le MCP Unreal (`ue_python`). Chaque action est retraduite en gestes ci-dessous ; le §8 donne la correspondance « appel MCP → geste manuel ». Aucun graphe Blueprint, aucun Concepteur : **rien à monter par le développeur**. `Lvl_FirstPerson` et `L_Maison01` **ne sont pas modifiés** (vérifié par `git status`).
+
+### 1. Fichiers créés / modifiés
+**Créés**
+- `Content/Nettoyeur/Maps/L_Maison.umap` — le niveau de mission. **Niveau simple** (pas World Partition, [notion](#notion-niveau-simple)) : tout est dans ce seul fichier, il n'y a **aucun** fichier dans `__ExternalActors__`.
+- `Content/Nettoyeur/Maison/` (dossier nouveau) :
+  - `MI_Maison_Bois`, `MI_Maison_Tissu`, `MI_Maison_Blanc`, `MI_Maison_Literie`, `MI_Maison_Bloqueur` — instances de `BasicShapeMaterial` pour distinguer les meubles (et les murs invisibles dans l'éditeur) ;
+  - `BP_Preuve_Chaise`, `BP_Preuve_Lampe` — objets saisissables et lançables qui portent une preuve « objet déplacé » (copies de `BP_Preuve_Couteau`).
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_ObjetDeplace.uasset` — type de preuve « Objet déplacé » (famille ObjetDeplace, gravité 3, Directe, évacuable seul). **Données seulement** : aucun code nécessaire.
+
+**Modifiés**
+- `Content/Nettoyeur/Mission/WBP_MenuPrincipal.uasset` — Class Defaults *Niveau Mission* : `Lvl_FirstPerson` → **`L_Maison`**.
+
+**Non modifiés** : `DA_Mission_Maison` (chrono gardé à 480 s, voir §4.10), `Lvl_FirstPerson`, `L_Maison01`, `BP_Policier`, tous les Blueprints existants.
+
+Tous les nouveaux fichiers passent par LFS (`git check-attr filter` → `lfs`).
+
+### 2. Implémentation du code
+Aucune. Rien ne manquait côté C++ : chaque besoin de la fiche s'est réglé avec les classes existantes (`AZoneDehors`, `ACheminRonde`, `APolicier`, `AConfigMission`, preuves…) et un Data Asset de type.
+
+### 3. Configuration
+Aucune (Project Settings inchangés : *Game Default Map* reste `L_MenuPrincipal` depuis T007, voir [Maps & Modes](#notion-maps-modes-world-settings) ; le menu envoie maintenant vers `L_Maison`).
+
+### 4. Étapes dans l'éditeur
+
+#### 4.0 Inventaire avant de commencer (fiche, travail attendu 1)
+Relevé dans `Lvl_FirstPerson` (lecture seule) :
+
+| Élément | Réglage repris dans `L_Maison` |
+|---|---|
+| World Settings → *GameMode Override* | `BP_FirstPersonGameMode` (personnage du jeu, HUD, ceinture, réticule) |
+| `ConfigMission` | *Mission* = `DA_Mission_Maison` (480 s, seuil 25 %, niveau menu `L_MenuPrincipal`) |
+| Zone Dehors | `AZoneDehors`, *Box Extent* réglable, profil *Trigger* posé par le C++ |
+| Ronde | `ACheminRonde` (points en coordonnées relatives au chemin, case *Arrêt*), `BP_Policier` (*Chemin* sur l'instance) |
+| Empreinte | une `BP_PreuveNettoyable` dont le composant `ComposantPreuve` a *Type Preuve* = `DA_TypePreuve_Empreinte` (surcharge d'instance) |
+| Types existants | Sang 2, Empreinte 7 (**UV seulement**), TracePas 3, Arme (couteau) 6, Corps 10, Partie de corps 4, OutilSouillé 3 ; **aucun type « objet déplacé » générique** → création de `DA_TypePreuve_ObjetDeplace` (autorisé par la fiche) |
+| États du corps | `DA_EtatCorps_Demembre` : bras et jambes cachés, **+2** de gravité (corps = 12) |
+
+#### 4.1 Plan de la maison (cotes en cm, repère du monde)
+X vers la droite (est), Y vers le bas (sud) ; le nord est en haut (Y = 0). Murs de **300 cm** de haut, **20 cm** d'épaisseur, **centrés** sur les lignes indiquées. Sol à z = 0, plafond de z 300 à 320.
+
+```
+x (cm) 0     300        900 1050       1600   (1 colonne = 50 cm, 1 ligne = 100 cm)
+y=0    +-------F1--------+-----F2------+
+       |canape           |plan travail |
+       |   SALON 9x5     | CUISINE 7x5 |
+y=250  |      corps      P3      table P2  (porte arriere)
+       |(couteau)        |             |
+y=500  +-P1--+-----P4----+---P5--------+
+y=600  |     P6   COULOIR 13x1,8       |
+y=700  |     +--P7----------+---P8-----+
+       |ENTR | CHAMBRE 7,5x4|SdB 5,5x4 |
+y=850  PE3x6 |armoire   lit |     col. |
+       |     |cach.1        |     cach2|
+       |     |              |lav.baign.|
+y=1100 +-----+-----F3-------+---F4-----+
+```
+
+| Ouverture | Mur | Position | Taille |
+|---|---|---|---|
+| PE porte d'entrée | ouest (x = 0) | y 800 → 900 | 100 × 210 cm |
+| P2 porte arrière (cuisine) | est (x = 1600) | y 200 → 300 | 100 × 210 cm |
+| F1 fenêtre salon | nord (y = 0) | x 390 → 510 | 120 × 100 cm, z 90 → 190 |
+| F2 fenêtre cuisine | nord | x 1190 → 1310 | idem |
+| F3 fenêtre chambre | sud (y = 1100) | x 615 → 735 | idem |
+| F4 fenêtre salle de bain | sud | x 1265 → 1385 | idem |
+| P1 entrée → salon | y = 500 | x 100 → 200 | 100 × 210 cm, sans battant |
+| P4 salon → couloir | y = 500 | x 600 → 700 | idem |
+| P5 cuisine → couloir | y = 500 | x 1100 → 1200 | idem |
+| P3 salon → cuisine | x = 900 | y 200 → 300 | idem |
+| P6 entrée → couloir | x = 300 | y 550 → 650 | idem |
+| P7 couloir → chambre | y = 700 | x 450 → 550 | idem |
+| P8 couloir → salle de bain | y = 700 | x 1250 → 1350 | idem |
+
+**Écarts au plan indicatif de la fiche (justifiés) :** 16 × 11 m respecté ; **4 fenêtres** (au lieu d'au moins 3) pour qu'il y ait une fenêtre dans chaque pièce à preuves ; une porte **salon → cuisine** (P3) **alignée** sur la porte arrière (même y 200–300) : c'est le **chemin de la housse pleine**, en ligne droite du salon jusque dehors (une housse de 190 cm qu'on traîne passe mal deux virages serrés dans un couloir) ; une porte entrée → salon (P1) **et** une porte couloir → salon (P4) : la maison fait une boucle, plus agréable à parcourir et utile à la ronde.
+
+#### 4.2 Créer le niveau (procédure)
+1. **Fichier → Nouveau niveau (New Level)** → **Niveau vide (Empty Level)** → **Créer**. *Pas* « Open World » : on veut un **niveau simple**, sans World Partition ([notion](#notion-niveau-simple)), comme `L_MenuPrincipal`.
+2. **Fichier → Enregistrer le niveau sous** → `Content/Nettoyeur/Maps/` → `L_Maison` → **Enregistrer**.
+3. **Fenêtre → Paramètres du monde (World Settings)** → *Game Mode* → **GameMode Override** = `BP_FirstPersonGameMode`. **Ctrl+S**.
+4. Dans l'**Organiseur (Outliner)**, j'ai rangé les acteurs dans des **dossiers** (clic droit → *Créer un dossier*, puis glisser les acteurs) : `Maison/Murs`, `Maison/Meubles`, `Eclairage`, `Dehors/Zones`, `Dehors/Bloqueurs`, `Spawn`, `Spawn/Outils`, `Preuves`, `Police`. Ça ne change rien au jeu, ça rend les 102 acteurs lisibles.
+
+#### 4.3 Matériaux de greybox (dossier `Content/Nettoyeur/Maison/`)
+1. **Navigateur de contenu** → `Content/Nettoyeur/` → clic droit → **Nouveau dossier** → `Maison`.
+2. Dans `Maison/` : clic droit → **Matériau → Instance de matériau** → nom (tableau) → double-clic → **Détails** → *Parent* = `BasicShapeMaterial` (`/Engine/BasicShapes/`, cocher **Afficher le contenu du moteur** dans les réglages du sélecteur s'il n'apparaît pas) → *Vector Parameter Values* → cocher **Color** → valeur → **Enregistrer**. Voir [instance de matériau](rendu.md#notion-material-instance).
+
+| Instance | Color (R ; G ; B) | Pour |
+|---|---|---|
+| `MI_Maison_Bois` | 0,30 ; 0,17 ; 0,08 | tables, armoire, bibliothèque, table de nuit, chaise |
+| `MI_Maison_Tissu` | 0,40 ; 0,07 ; 0,07 | canapé |
+| `MI_Maison_Blanc` | 0,80 ; 0,80 ; 0,78 | cuisine, salle de bain, lampe |
+| `MI_Maison_Literie` | 0,25 ; 0,35 ; 0,55 | lit |
+| `MI_Maison_Bloqueur` | 0 ; 0,9 ; 0,9 (cyan) | murs invisibles : on les voit dans l'éditeur, cachés en jeu |
+
+Murs et plafond : `M_Mur` ; sol : `M_Sol` (`Content/Nettoyeur/Materiaux/`, comme `L_Maison01`).
+
+#### 4.4 Murs, sol, plafond ([greybox](#notion-greybox))
+Chaque morceau est un **Cube** du moteur : **Placer des acteurs (Place Actors)** → *Formes (Shapes)* → **Cube** → glisser dans le viewport. Le cube fait 100 cm et son pivot est **au centre**. Pour un pavé qui va de x0 à x1, y0 à y1, z0 à z1 :
+- **Emplacement** = ((x0 + x1)/2 ; (y0 + y1)/2 ; (z0 + z1)/2) ;
+- **Échelle** = ((x1 − x0)/100 ; (y1 − y0)/100 ; (z1 − z0)/100) ;
+- *Matériaux → Élément 0* = `M_Mur` ; *Collision Presets* = **BlockAll** (défaut du cube) ; libellé (F2) dans l'Organiseur.
+
+**Un mur percé** se monte en **morceaux** autour de l'ouverture : morceau plein à gauche, morceau plein à droite, un **linteau** au-dessus (z 210 → 300 pour une porte ; z 190 → 300 pour une fenêtre) et, pour une fenêtre, une **allège** dessous (z 0 → 90). Exemple : le mur nord (y = 0, de x −10 à 1610) avec F1 (x 390–510) et F2 (x 1190–1310) donne 7 morceaux :
+
+| Libellé | x | y | z | Emplacement | Échelle |
+|---|---|---|---|---|---|
+| `Mur_Nord_1` | −10 → 390 | −10 → 10 | 0 → 300 | (190 ; 0 ; 150) | (4 ; 0,2 ; 3) |
+| `Mur_Nord_2` (allège F1) | 390 → 510 | −10 → 10 | 0 → 90 | (450 ; 0 ; 45) | (1,2 ; 0,2 ; 0,9) |
+| `Mur_Nord_3` (linteau F1) | 390 → 510 | −10 → 10 | 190 → 300 | (450 ; 0 ; 245) | (1,2 ; 0,2 ; 1,1) |
+| `Mur_Nord_4` | 510 → 1190 | −10 → 10 | 0 → 300 | (850 ; 0 ; 150) | (6,8 ; 0,2 ; 3) |
+| `Mur_Nord_5` / `_6` | 1190 → 1310 | | 0 → 90 / 190 → 300 | allège / linteau F2 | |
+| `Mur_Nord_7` | 1310 → 1610 | −10 → 10 | 0 → 300 | (1460 ; 0 ; 150) | (3 ; 0,2 ; 3) |
+
+Les autres murs suivent la même règle (39 morceaux en tout) :
+
+| Mur (préfixe du libellé) | Ligne | Étendue | Ouvertures | Morceaux |
+|---|---|---|---|---|
+| `Mur_Nord` | y = 0 | x −10 → 1610 | F1, F2 | 7 |
+| `Mur_Sud` | y = 1100 | x −10 → 1610 | F3 (615–735), F4 (1265–1385) | 7 |
+| `Mur_Ouest` | x = 0 | y 10 → 1090 | PE (800–900) | 3 |
+| `Mur_Est` | x = 1600 | y 10 → 1090 | P2 (200–300) | 3 |
+| `Mur_SalonCuisine_Couloir` | y = 500 | x 10 → 1590 | P1, P4, P5 | 7 |
+| `Mur_Salon_Cuisine` | x = 900 | y 10 → 490 | P3 | 3 |
+| `Mur_Entree` | x = 300 | y 510 → 1090 | P6 | 3 |
+| `Mur_Couloir_Chambre_SdB` | y = 700 | x 310 → 1590 | P7, P8 | 5 |
+| `Mur_Chambre_SdB` | x = 1050 | y 710 → 1090 | — | 1 |
+
+Les murs extérieurs le long de X débordent de 10 cm aux deux bouts (−10 et 1610) pour fermer les angles ; les murs intérieurs s'arrêtent sur la face des murs qu'ils touchent.
+
+Dalles :
+| Libellé | Étendue | Emplacement | Échelle | Matériau |
+|---|---|---|---|---|
+| `Sol_Maison` | x −10 → 1610, y −10 → 1110, z −20 → 0 | (800 ; 550 ; −10) | (16,2 ; 11,2 ; 0,2) | `M_Sol` |
+| `Plafond` | idem, z 300 → 320 | (800 ; 550 ; 310) | (16,2 ; 11,2 ; 0,2) | `M_Mur` |
+| `Sol_Dehors` | 80 × 80 m, dessus à z −1 | (800 ; 550 ; −11) | (80 ; 80 ; 0,2) | `WorldGridMaterial` (matériau par défaut du moteur, laissé tel quel : la grille aide à juger les distances dehors) — *corrigé R3, l'entrée disait à tort `BasicShapeMaterial`* |
+
+`Sol_Dehors` (1 cm sous le sol de la maison, pas de [Z-fighting](#notion-z-fighting)) reçoit les objets jetés dehors : sans lui, ils tomberaient sans fin.
+
+#### 4.5 Meubles (statiques, avec collision)
+Même geste (Cube, échelle, matériau). Collision **BlockAll** : ils arrêtent le joueur, le policier et les rayons de la police — c'est ce qui permet de **cacher** une preuve ou le joueur.
+
+| Libellé | x | y | z (haut) | Matériau | Rôle |
+|---|---|---|---|---|---|
+| `Salon_Canape` | ~~35 → 125~~ **70 → 160** (correctif R2) | 120 → 330 | 85 | Tissu | le couteau est caché derrière (fente de ~~25~~ **60 cm** contre le mur, voir « Correctifs QA R2/R3 ») |
+| `Salon_BoutDeCanape` (ajouté, R2) | 10 → 70 | 330 → 380 | 80 | Bois | ferme le bout sud de la fente : sans lui, la police verrait le couteau par la porte P1 |
+| `Salon_TableBasse` | 200 → 300 | 180 → 280 | 45 | Bois | |
+| `Salon_Bibliotheque` | 845 → 890 | 340 → 480 | 180 | Bois | |
+| `Cuisine_PlanDeTravail` | 930 → 1580 | 10 → 70 | 90 | Blanc | sous la fenêtre F2 (allège à 90) |
+| `Cuisine_Frigo` | 1520 → 1590 | 400 → 490 | 190 | Blanc | |
+| `Cuisine_Table` | 1280 → 1430 | 330 → 430 | 75 | Bois | porte l'empreinte |
+| `Chambre_Lit` | 840 → 1040 | 820 → 980 | 50 | Literie | |
+| `Chambre_Armoire` | 310 → 460 | 880 → 940 | 210 | Bois | **cachette 1** derrière (côté sud) |
+| `Chambre_TableDeNuit` | 980 → 1040 | 760 → 815 | 55 | Bois | |
+| `SdB_Baignoire` | 1300 → 1580 | 1010 → 1080 | 55 | Blanc | sous la fenêtre F4 |
+| `SdB_Lavabo` | 1070 → 1120 | 880 → 960 | 85 | Blanc | |
+| `SdB_WC` | 1070 → 1130 | 1010 → 1080 | 45 | Blanc | |
+| `SdB_Colonne` | 1360 → 1410 | 715 → 800 | 200 | Blanc | **cachette 2** derrière (côté est), ajoutée après la vérification des lignes de vue (§4.9) |
+| `Entree_SocleBouton` | 20 → 60 | 1030 → 1070 | 95 | `BasicShapeMaterial` | socle du bouton S'échapper |
+
+(Tous posés au sol : bas à z = 0.)
+
+#### 4.6 Éclairage
+1. **Placer des acteurs** → *Lumières (Lights)* → **Directional Light** → libellé `Soleil`, *Rotation* Y (Pitch) = **−45**, Z (Yaw) = **30** ; *Atmosphere Sun Light* coché. **Sky Atmosphere** (`SkyAtmosphere`), **Sky Light** (*Real Time Capture* coché), **Exponential Height Fog** (`Brouillard`) : c'est le ciel bleu qu'on voit par les fenêtres. Sans eux, les fenêtres sont des trous noirs.
+2. Une **Point Light** par pièce, à **z = 270** (sous le plafond), au centre de la pièce : `Lumiere_Entree` (150 ; 800), `Lumiere_Salon` (450 ; 250), `Lumiere_Cuisine` (1250 ; 250), `Lumiere_Couloir` (950 ; 600), `Lumiere_Chambre` (675 ; 900), `Lumiere_SdB` (1325 ; 900). **Détails** → *Light* → *Intensity Units* = **Candelas**, *Intensity* = **60** ; *Attenuation Radius* = **900**.
+   > Premier essai à 400 cd : l'intérieur était éblouissant et l'**exposition automatique** de la caméra s'est réglée sur lui, si bien que le ciel des fenêtres paraissait **noir**. À 60 cd, l'intérieur reste bien lisible et le ciel est bleu (captures en PIE). Voir [notion](#notion-lumiere-exposition).
+
+#### 4.7 Dehors : zones et murs invisibles (D027)
+**Zones Dehors** — **Placer des acteurs** → chercher `Zone Dehors` → glisser → **Détails** → composant **Boite** → *Box Extent* = **(150 ; 150 ; 150)** (une boîte de 3 × 3 × 3 m) :
+
+| Libellé | Emplacement | Boîte (monde) | Distance à l'intérieur |
+|---|---|---|---|
+| `ZoneDehors_PorteEntree` | (−170 ; 850 ; 150) | x −320 → −20, y 700 → 1000 | 10 cm de la face extérieure du mur (x = −10) |
+| `ZoneDehors_PorteArriere` | (1770 ; 250 ; 150) | x 1620 → 1920, y 100 → 400 | idem (face à 1610) |
+| `ZoneDehors_FenetreSalon` | (450 ; −170 ; 150) | y −320 → −20 | idem |
+| `ZoneDehors_FenetreCuisine` | (1250 ; −170 ; 150) | y −320 → −20 | idem |
+| `ZoneDehors_FenetreChambre` | (675 ; 1270 ; 150) | y 1120 → 1420 | idem |
+| `ZoneDehors_FenetreSdB` | (1325 ; 1270 ; 150) | y 1120 → 1420 | idem |
+
+Chaque zone commence **10 cm après** la face extérieure du mur : elle ne touche **jamais** l'intérieur (remarque QA de T008), mais un objet qui franchit l'ouverture y entre aussitôt. Elle est large (3 m) et haute (z 0 → 300) pour attraper aussi un objet lancé en cloche.
+
+**Murs invisibles** ([notion](#notion-mur-invisible-pawn)) — un **Cube** dans l'épaisseur de chaque ouverture extérieure, un peu plus grand qu'elle :
+
+| Libellé | x | y | z |
+|---|---|---|---|
+| `Bloqueur_PorteEntree` | −10 → 10 | 795 → 905 | 0 → 215 |
+| `Bloqueur_PorteArriere` | 1590 → 1610 | 195 → 305 | 0 → 215 |
+| `Bloqueur_FenetreSalon` | 385 → 515 | −10 → 10 | 85 → 195 |
+| `Bloqueur_FenetreCuisine` | 1185 → 1315 | −10 → 10 | 85 → 195 |
+| `Bloqueur_FenetreChambre` | 610 → 740 | 1090 → 1110 | 85 → 195 |
+| `Bloqueur_FenetreSdB` | 1260 → 1390 | 1090 → 1110 | 85 → 195 |
+
+Pour chacun, **Détails** :
+1. *Matériaux → Élément 0* = `MI_Maison_Bloqueur` (cyan, pour le voir dans l'éditeur).
+2. *Collision* → *Collision Presets* = **Custom…** ; *Collision Enabled* = **Query Only (No Physics Collision)** ; *Object Type* = **WorldStatic** ; dans le tableau *Collision Responses*, cliquer l'en-tête **Ignore** (tout passe à Ignore), puis cocher **Block** sur la seule ligne **Pawn**. Vérifier : Visibility = Ignore, Camera = Ignore, PhysicsBody = Ignore.
+3. *Collision* → *Generate Overlap Events* = **décoché**.
+4. *Rendu (Rendering)* → **Actor Hidden In Game** = **coché** ; *Lumière* → *Cast Shadow* = **décoché**.
+
+#### 4.8 Spawn et preuves
+**Spawn (entrée)** — glisser depuis le Navigateur de contenu ou *Placer des acteurs* :
+
+| Libellé | Asset / classe | Emplacement | Rotation | Note |
+|---|---|---|---|---|
+| `PlayerStart` | Player Start | (150 ; 950 ; 100) | Z (Yaw) = **−90** | regard vers le nord : salon (P1) et couloir (P6) en face |
+| `ConfigMission` | Config Mission | (100 ; 1000 ; 200) | 0 | *Mission* = `DA_Mission_Maison` ; **un seul** |
+| `TableauObjectifs` | `BP_TableauObjectifs` | (282 ; 850 ; 160) | Yaw **180** | contre le mur est de l'entrée, face au joueur ; planche de z 85 à 235 |
+| `BoutonEchapper` | `BP_BoutonEchapper` | (40 ; 1050 ; 100) | 0 | posé sur `Entree_SocleBouton` (95 cm) |
+| `Housse` | `BP_Housse` | (185 ; 1045 ; 8,5) | 0 | **une seule**, à plat contre le mur sud |
+| `Outil_Eponge` | `BP_Outil_Eponge` | (240 ; 780 ; 3) | 0 | sous le tableau |
+| `Outil_Serpillere` | `BP_Outil_Serpillere` | (220 ; 830 ; 2,5) | Y (Pitch) = 90 | couchée (100 cm de long : décalée de 20 cm pour ne pas toucher le mur) |
+| `Outil_Chiffon` | `BP_Outil_Chiffon` | (240 ; 880 ; 1,5) | 0 | |
+| `Outil_PiedDeBiche` | `BP_Outil_PiedDeBiche` | (230 ; 930 ; 2) | Pitch 90 | couché |
+
+**Le crime** — corps démembré dans le salon, ses morceaux ailleurs :
+
+| Libellé | Asset | Emplacement | Rotation | Pièce | Gravité | Vue par la ronde ? |
+|---|---|---|---|---|---|---|
+| `Corps_Demembre` | `BP_Corps`, *Etat Corps* = `DA_EtatCorps_Demembre` | (520 ; 300 ; 11) | 0 | salon | **12** (10 + 2) | oui |
+| `Bras_Cuisine` | `BP_PartieCorps_Bras` | (1100 ; 140 ; 5) | Pitch 90 | cuisine | 4 | oui |
+| `Jambe_Chambre` | `BP_PartieCorps_Jambe` | (620 ; 920 ; 7) | Pitch 90 | chambre | 4 | oui |
+| `Bras_SdB` | `BP_PartieCorps_Bras` | (1250 ; 900 ; 5) | Pitch 90, Yaw 90 | salle de bain | 4 | oui |
+| `Couteau_DerriereCanape` | `BP_Preuve_Couteau` | ~~(28 ; 200 ; 0,5)~~ **(43 ; 200 ; 0,5)** (R2) | Yaw 90 | salon, **entre le canapé et le mur** | 6 | **non (masquée)** |
+| `Lampe_Renversee` | `BP_Preuve_Lampe` | (250 ; 410 ; 12,5) | Pitch 90 (couchée) | salon | 3 | oui |
+| `Chaise_Renversee` | `BP_Preuve_Chaise` | (1470 ; 150 ; 22,5) | X (Roll) 90 (sur le flanc) | cuisine | 3 | oui |
+| `Tache_Salon1` | `BP_TacheSang` | (470 ; 370 ; 0,1) | Yaw 20 | salon | 2 | oui |
+| `Tache_Salon2` | `BP_TacheSang` | (650 ; 230 ; 0,1) | Yaw −30 | salon | 2 | oui |
+| `Trainee_SalonCuisine1` | `BP_TacheSang`, échelle (1,8 ; 0,6 ; 1) | (845 ; 250 ; 0,1) | 0 | salon, jusqu'au seuil P3 | 2 | oui |
+| `Trainee_SalonCuisine2` | `BP_TacheSang`, échelle (1,8 ; 0,6 ; 1) | (955 ; 250 ; 0,1) | 0 | cuisine, depuis le seuil P3 | 2 | oui |
+| `Tache_SdB` | `BP_TacheSang` | (1180 ; 960 ; 0,1) | Yaw 45 | salle de bain | 2 | oui |
+| `Empreinte_TableCuisine` | `BP_PreuveNettoyable`, échelle (0,25 ; 0,25 ; 0,02) | (1342 ; 368 ; 75) | 0 | sur la table de la cuisine | 7 | non (UV seulement) |
+
+Gestes particuliers :
+- **Corps** : après l'avoir glissé, **Détails → Corps → Etat Corps** = `DA_EtatCorps_Demembre` : bras et jambes disparaissent aussitôt dans le viewport ([OnConstruction](gameplay-cpp.md#notion-onconstruction)).
+- **Traînée** : deux taches étirées (*Échelle* X = 1,8, Y = 0,6 → 108 × 27 cm) bout à bout de part et d'autre du seuil P3 (2 cm d'écart pour éviter le [Z-fighting](#notion-z-fighting)) : du salon (x 791) à la cuisine (x 1009). Ce sont **deux** taches de la liste (5 taches en tout, dont la traînée).
+- **Empreinte** : glisser `BP_PreuveNettoyable` → **Détails** → composant **ComposantPreuve** → *Type Preuve* = `DA_TypePreuve_Empreinte` ; *Échelle* de l'acteur = **(0,25 ; 0,25 ; 0,02)**.
+  > **Piège** : la racine de ce Blueprint est le mesh lui-même, réglé à (0,8 ; 0,8 ; 0,02) dans le Blueprint. L'échelle de l'**acteur** placé **remplace** cette valeur (c'est la même). Mon premier essai à (0,3 ; 0,3 ; 1) a donné un pavé de 30 × 30 × **100 cm** sur la table. Il faut garder Z = 0,02. Le pivot de `SM_Cube` (gabarit) est dans un **coin** : l'empreinte couvre x 1342 → 1367, y 368 → 393.
+
+**Type et Blueprints « objet déplacé »** :
+1. `Content/Nettoyeur/Preuves/Types/` → clic droit → **Divers → Data Asset** → `EvidenceTypeDataAsset` → `DA_TypePreuve_ObjetDeplace` : *Famille* = **Objet déplacé** ; *Nom Affiche* = `Objet déplacé` ; *Description* = `Un objet renversé ou déplacé pendant le crime.` ; *Gravite Par Defaut* = **3** ; *Visibilite* = **Directe** ; *Evacuation → Evacuable Seul* = **coché**. **Enregistrer**.
+2. Clic droit sur `Content/Nettoyeur/Preuves/BP_Preuve_Couteau` → **Dupliquer** → `BP_Preuve_Chaise` → le **déplacer** dans `Content/Nettoyeur/Maison/` (glisser → *Déplacer ici*) ; même chose pour `BP_Preuve_Lampe`. ([Dupliquer ≠ enfant](#notion-dupliquer-blueprint).)
+3. Dans chacun, composant mesh racine (**StaticMesh**) :
+
+| | `BP_Preuve_Chaise` | `BP_Preuve_Lampe` |
+|---|---|---|
+| Static Mesh | `Cube` (moteur, pivot au centre) | `Cylinder` (moteur) |
+| Échelle | (0,45 ; 0,45 ; 0,9) → 45 × 45 × 90 cm | (0,25 ; 0,25 ; 0,6) → Ø 25 × 60 cm |
+| Matériaux → Élément 0 | `MI_Maison_Bois` | `MI_Maison_Blanc` |
+| Physique → Mass (kg) (case cochée) | **4** | **2** |
+
+   Hérités de la copie, vérifiés : *Simulate Physics* ✓, *Collision Presets* = PhysicsActor, *Generate Overlap Events* ✓ (indispensable pour la zone Dehors), *Use CCD* ✓, *Allowed Interactions* = [Grab, Launch].
+4. Composant **Evidence** → *Type Preuve* = `DA_TypePreuve_ObjetDeplace`. **Compiler** → **Enregistrer**.
+
+#### 4.9 La ronde : chemin, policier, cachettes
+1. **Placer des acteurs** → `Chemin Ronde` → *Emplacement* (0 ; 0 ; 0) (les points relatifs sont alors des coordonnées du monde) → libellé `Chemin_Ronde1`.
+2. *Ronde → Points* → **+** vingt fois ; pour chaque élément : *Position* (X ; Y ; 0) et la case *Arrêt* :
+
+| # | Position (x ; y) | Arrêt | Rôle |
+|---|---|---|---|
+| départ | `Policier_1` en (70 ; 850) | | juste derrière la porte d'entrée, **à l'intérieur** |
+| 0 | (150 ; 570) | ☑ | seuil entrée → salon, regard vers le salon |
+| 1 | (150 ; 430) | ☐ | entre dans le salon (P1) |
+| 2 | (350 ; 350) | ☐ | contourne la table basse |
+| 3 | (500 ; 110) | ☑ | salon, sous la fenêtre |
+| 4 | (760 ; 400) | ☑ | salon, coin sud-est (évite le corps) |
+| 5 | (820 ; 250) | ☐ | devant P3 |
+| 6 | (1000 ; 250) | ☑ | seuil cuisine, regard vers l'est |
+| 7 | (1250 ; 250) | ☐ | |
+| 8 | (1450 ; 270) | ☑ | cuisine, près de la porte arrière |
+| 9 | (1150 ; 300) | ☐ | évite la table |
+| 10 | (1150 ; 560) | ☑ | sort par P5, regard vers le sud (couloir) |
+| 11 | (1300 ; 560) | ☐ | |
+| 12 | (1300 ; 730) | ☑ | **dans l'embrasure** de la salle de bain (P8), regard vers le sud |
+| 13 | (1300 ; 560) | ☐ | |
+| 14 | (950 ; 560) | ☑ | couloir, regard vers l'ouest |
+| 15 | (500 ; 560) | ☐ | |
+| 16 | (500 ; 730) | ☑ | **dans l'embrasure** de la chambre (P7), regard vers le sud |
+| 17 | (500 ; 600) | ☐ | |
+| 18 | (220 ; 600) | ☐ | repasse P6 bien droit |
+| 19 | (120 ; 760) | ☑ | fin dans l'entrée |
+
+3. Glisser `BP_Policier` → *Emplacement* (**70 ; 850 ; 92**), *Rotation* 0 (face à l'intérieur) → libellé `Policier_1` → *Policier | Chemin* → *Chemin* = `Chemin_Ronde1` → *Duree Arret* = **4** (au lieu de 3, voir ci-dessous).
+
+**Pourquoi ces points.** Le policier regarde **dans sa direction de marche** ; à un arrêt il garde la direction du dernier segment et balaie ±60° (cône de ±45° en plus). Pour « regarder vers l'intérieur » d'une pièce, le **segment qui arrive** à l'arrêt doit donc **entrer** dans la pièce (ex. 11 → 12 va vers le sud). Il entre dans le salon et la cuisine ; pour la chambre et la salle de bain, il s'arrête **dans l'embrasure** (10 cm à l'intérieur), comme le demande la fiche (« arrêts au seuil, regard vers l'intérieur »).
+> Premier essai : arrêts à 50 cm **dans le couloir** (y = 640). Les montants de la porte cachaient alors presque toute la chambre (le joueur au milieu de la chambre n'était **jamais** vu) : trop facile. Dans l'embrasure, le policier voit toute la pièce sauf derrière les grands meubles.
+
+**Durée.** Chemin de 43,7 m à 150 cm/s = 29,1 s de marche ; 10 arrêts. Avec 3 s par arrêt (défaut), la simulation donnait **60,6 s** : trop près du bas de la plage 60–90 s. Plutôt que d'ajouter des points sans intérêt, j'ai mis *Duree Arret* = **4 s sur l'instance** (le Blueprint garde 3 s) : simulation **73 s**, balayage plus lent donc plus lisible. Mesuré en PIE : voir §5.
+
+**Contrôles faits avant de jouer** (refaisables à la main, voir §8) :
+- **Le policier ne se bloque pas** : une capsule de 35 × 90 cm, soulevée de 20 cm, glissée le long de chaque segment avec le profil *Pawn* (en ignorant les objets physiques, D033) : **aucun obstacle**. (Le premier tracé 18 → 19 (360 ; 600) → (120 ; 760) touchait le montant de P6 : corrigé en (500 ; 600) → (220 ; 600) → (120 ; 760).)
+- **Ce qu'il voit** : simulation de la ronde ([notion](#notion-simulation-ronde)) : il voit les **11** preuves directes sauf le **couteau** (derrière le canapé) ; l'empreinte est « UV seulement ».
+- **Cachettes** : grille de positions du joueur (tête à 160 cm, centre à 96 cm) testée contre toute la ronde :
+  - **Cachette 1 — chambre, derrière l'armoire** : zone **x 360 → 440, y 980 → 1040** (entre l'armoire et le mur sud). Point conseillé **(400 ; 1010)**. Le reste de la chambre est vu (arrêt 16).
+  - **Cachette 2 — salle de bain, derrière la colonne** : zone **x 1460 → 1540, y 780 → 900**. Point conseillé **(1500 ; 800)**. Sans la colonne, le coin était vu de loin, à travers deux portes (depuis la cuisine, à 23,8 s) : j'ai ajouté `SdB_Colonne` (§4.5).
+  - Hors cachette : chambre au centre (700 ; 900) vu à 59,6 s, salle de bain (1200 ; 850) vu à 43,8 s, entrée (150 ; 950) vu à 65,4 s.
+
+#### 4.10 Menu et chrono
+1. Ouvrir `Content/Nettoyeur/Mission/WBP_MenuPrincipal` → **Class Defaults** → *Menu* → **Niveau Mission** = `L_Maison` → **Compiler** → **Enregistrer**.
+2. `DA_Mission_Maison` → *Niveau Menu* : **inchangé** (`L_MenuPrincipal`). *Duree Nettoyage* : **inchangée, 480 s**. Justification (estimation d'une partie qui réussit, joueur qui connaît les commandes) :
+
+| Action | Temps estimé |
+|---|---|
+| Découvrir la maison (6 pièces) | 40 s |
+| Housse : entrée → salon (≈ 6 m traînés), l'ouvrir, y traîner le corps | 30 s |
+| Aller chercher les 3 morceaux (cuisine, chambre, salle de bain) et les lâcher dans la housse | 75 s |
+| Fermer, traîner la housse pleine (vitesse × 0,6) du salon à la porte arrière (≈ 11 m, en ligne droite par P3) | 25 s |
+| Trouver et jeter le couteau, la lampe, la chaise par les fenêtres | 45 s |
+| Prendre l'éponge, nettoyer 3 à 5 taches (4 essuyages chacune) | 40 à 60 s |
+| Rejoindre une cachette | 15 s |
+| **Total** | **≈ 4 min 30 à 5 min** |
+
+8 min laissent ≈ 3 min de marge pour une **première** partie (chercher le couteau, rater un lancer, revenir chercher un outil) sans être trop larges : à 6 min, une première partie serait presque impossible ; à 10 min, il n'y a plus de pression. **480 s** reste donc la bonne valeur (le Data Asset n'est pas modifié).
+
+#### 4.11 Équilibrage : total des gravités et scénario qui réussit
+**Total du niveau** (`Nettoyeur.ListePreuves` → 13 preuves, *Total maximal* = **53,00**) :
+
+| Preuves | Nombre × gravité | Somme | Vue par la ronde si on ne fait rien |
+|---|---|---|---|
+| Corps démembré | 1 × 12 | 12 | oui |
+| Parties de corps | 3 × 4 | 12 | oui |
+| Couteau (masqué derrière le canapé) | 1 × 6 | 6 | **non** |
+| Taches de sang (dont 2 de traînée) | 5 × 2 | 10 | oui |
+| Empreinte (UV seulement) | 1 × 7 | 7 | **non** |
+| Objets déplacés (lampe, chaise) | 2 × 3 | 6 | oui |
+| **Total** | 13 preuves | **53** | vues : 12 + 12 + 10 + 6 = **40** |
+
+- **Sans rien faire** : 40 / 53 = **75,5 %** (> 60 % ✓, seuil 25 %).
+- **Scénario qui réussit** (§5 test 4 ; *rectificatif R2* : dans cette première version, le couteau n'avait été sorti qu'en le **téléportant** devant la fenêtre — on ne pouvait pas le viser dans sa fente de 25 cm. Après le correctif R2, il a été **visé, saisi et lancé** par la fenêtre du salon pour de vrai, voir « Correctifs QA R2/R3 ») : corps + 3 morceaux dans la housse, housse fermée sortie par la **porte arrière** (24 évacués) ; lampe, chaise et couteau jetés par les fenêtres (12 évacués) ; **aucune** tache nettoyée. Vues : 5 taches = 10 → 10 / 53 = **18,9 %** → **SUCCÈS**. En nettoyant en plus 3 taches : 4 / 53 = 7,5 %.
+- **Ce qui ne suffit pas** : laisser le corps (12 + 12 = 24 vus de plus) échoue toujours ; évacuer corps et morceaux mais laisser lampe et chaise et toutes les taches : 16 / 53 = 30,2 % → échec. Il faut donc traiter **la plupart** des preuves, comme le demande la fiche.
+- Les preuves créées par le joueur (traces de sang en traînant le corps hors de la housse) **s'ajoutent** au total : bien ramener la housse jusqu'au corps.
+
+#### 4.12 Enregistrer
+**Fichier → Enregistrer tout (Ctrl+Maj+S)** : `L_Maison.umap`, le dossier `Maison/`, le type, `WBP_MenuPrincipal`.
+
+### 5. Compilation et tests
+- **Compilation C++** : aucune. **Blueprints** `BP_Preuve_Chaise`, `BP_Preuve_Lampe`, `WBP_MenuPrincipal` : compilés sans erreur.
+- **Éditeur (avant PIE)** : chemin de la ronde balayé (capsule *Pawn*) → aucun obstacle ; chaque ouverture extérieure traversée par une petite sphère : profil **Pawn → touche le Bloqueur**, profil **PhysicsActor → passe**, rayon **Visibility → libre** (6 / 6).
+- **PIE 1 — ronde complète, sans rien faire, joueur dans la cachette 1** (`BugItGo 400 1010 100 0 90 0` puis `Walk`, puis `Nettoyeur.Mission.FinChrono`, vitesse 1) :
+  - `ListePreuves` → 13 preuves, **total 53,00**, corps **12 (surchargée)** ;
+  - arrêts aux points 0, 3, 4, 6, 8, 10, 12, 14, 16, 19 (4,0 s), **aucun `passage bloque`**, **jamais** `voit le joueur` ;
+  - vues : `Lampe_Renversee` (2 s), puis corps, `Bras_Cuisine`, chaise, 4 taches (salon) ; `Bras_SdB`, `Tache_SdB` (arrêt 12) ; `Jambe_Chambre` (arrêt 16) → `fin du chemin (11 preuve(s) vue(s))` ;
+  - **`ECHEC | Raison = RondeTerminee | Score final = 75.5 % | Vues = 11 | Restantes = 2`** (couteau, empreinte). Identique à la simulation.
+  - **Durée : 80,8 s** (14:43:58,9 → 14:45:19,6). L'éditeur était en arrière-plan (≈ 3 images/s : chaque point et chaque arrêt « déborde » d'une image de 0,33 s) ; la simulation à pas fin donne 73 s. Dans les deux cas, **dans 60–90 s**.
+- **PIE 2 — ouvertures, housse, réussite, cachette 2** :
+  1. Objets lancés depuis l'intérieur à travers chaque ouverture (placés juste devant l'ouverture, vitesse de 400 cm/s vers dehors et 150 vers le haut, [notion](#notion-test-lancer-script)) : `Preuve evacuee dehors` pour **Lampe (F1), Chaise (F2), Couteau (F3)** ; `Outil jete dehors` pour **Serpillière (F4)** et **Chiffon (PE)**. *Rectificatif R2 : le couteau avait été **téléporté** devant F3, ce qui prouvait seulement que l'ouverture laisse passer l'objet ; il n'était **pas** ramassable à la main (QA, R2). Vrai test après correctif : « Correctifs QA R2/R3 ».*
+  2. `Housse ouvrir` → `TestRanger` corps + 3 morceaux → `Housse fermer` (4 objets, facteur 0,60) → housse poussée à 450 cm/s vers la **porte arrière** → `Housse evacuee dehors : Housse, 4 preuve(s)`.
+  3. Le joueur ne sort pas : téléporté devant chaque ouverture puis **projeté** vers dehors (`LaunchCharacter`, 900 cm/s) : porte d'entrée → arrêté à x = 45 (bloqueur à 10 + rayon 35) ; porte arrière → x = 1555 ; fenêtres : arrêté par l'allège / le plan de travail / la baignoire puis par le mur (le joueur, 192 cm de haut, ne passe pas une fenêtre de 100 cm), et le bloqueur en plus. Debout **sur** le plan de travail, poussé vers F2 : il reste à y = 44.
+  4. Joueur dans la **cachette 2** (`BugItGo 1500 800 100 0 90 0`, `Walk`), `Ronde.Vitesse 2`, `FinChrono` : aucune vue du joueur ; 5 taches vues → **`SUCCES | Score final = 18.9 % | Vues = 5 | Restantes = 1 | Evacuees = 7 | Traitees = 7`**. Conforme au calcul (10 / 53). *(Les 7 évacuations comptent le couteau téléporté de l'étape 1 : voir le rectificatif ci-dessus.)*
+- **PIE 3 — hors cachette** : joueur au centre de la chambre (700 ; 900), vitesse 1 → `voit le joueur` en arrivant au point 16, puis à l'arrêt `joueur vu depuis 0.67 s, arrestation` → **`ECHEC | Raison = Arrete`**.
+  > À vitesse **×4** avec l'éditeur en arrière-plan, l'arrêt ne dure que 1 s (3 images) : le joueur n'a été vu qu'une image et **pas arrêté**. Les tests de cachette et d'arrestation se font à vitesse 1 (ou ×2 au plus), éditeur au premier plan.
+- **PIE 4 — menu** : PIE sur `L_MenuPrincipal` → clic sur **Jouer** (diffusé sur le bouton, [notion](#notion-test-lancer-script)) → `LoadMap: /Game/Nettoyeur/Maps/L_Maison`, `Game class is 'BP_FirstPersonGameMode_C'`, `Mission demarree : DA_Mission_Maison … 480 s` ; `Nettoyeur.Mission.Echapper` → résultat ; clic **Retour au menu** → `LoadMap: /Game/Nettoyeur/Maps/L_MenuPrincipal`, `BP_GameModeMenu_C`.
+- **PIE 5 — visuel** (captures en PIE) : couloir depuis l'entrée (tableau lisible, portes, porte d'entrée) ; salon (canapé, table, fenêtre avec ciel bleu après réglage des lumières).
+- **Log** : depuis le début des tests (14:43), **aucun Warning ni Error** hors `LogPython` (mes propres erreurs de script pendant la construction, sans rapport avec le jeu).
+- **Non testés ici** (gestes à la souris, pour la QA) : lancers réels visés par chaque fenêtre, housse réellement traînée jusqu'à la porte arrière, nettoyage, HUD et prompts à l'écran.
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur). Fichiers en attente : `Content/Nettoyeur/Maps/L_Maison.umap`, `Content/Nettoyeur/Maison/` (7 assets), `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_ObjetDeplace.uasset`, `Content/Nettoyeur/Mission/WBP_MenuPrincipal.uasset` ; tous en LFS.
+
+### 7. Résultat et points ouverts
+- **Fait :** niveau `L_Maison` complet (6 pièces, 6 ouvertures extérieures, plafond, éclairage), spawn, 13 preuves, 6 zones Dehors, 6 murs invisibles, ronde de 20 points, 2 cachettes, menu → `L_Maison`.
+- **Écarts à la fiche** : 4 fenêtres au lieu de 3 ; porte salon → cuisine et double accès au salon (chemin de la housse, boucle) ; *Duree Arret* = 4 s sur l'instance du policier (durée de ronde) ; `SdB_Colonne` ajoutée pour la cachette 2 ; une seule empreinte (pour garder le score « sans rien faire » loin au-dessus de 60 % : avec deux, 40 / 60 = 66,7 %).
+- **Point pour l'orchestrateur — S'échapper avec une preuve masquée** : `Nettoyeur.Mission.Echapper` (PIE 4) a donné **12 vues, 86,8 %** : la ronde **simulée** (D024, D031 : « S'échapper → ronde simulée sans le joueur ») compte toute preuve Directe comme vue, **y compris le couteau caché** derrière le canapé, que la vraie ronde ne voit pas. Fuir avant la ronde est donc pénalisé par rapport à rester caché. Ce n'est pas un réglage du niveau (code de T007 / T010) : à trancher (accepter, ou faire jouer la vraie ronde sans le joueur).
+- **Lien avec la remarque 4 du développeur** (dénominateur) : l'empreinte (7) et le couteau masqué (6) gonflent le total sans jamais pouvoir être vus ; le seuil de 25 % reste atteignable (§4.11).
+- Geste du développeur : aucun montage ; seulement le contrôle visuel et la validation en jeu.
+
+### 8. Correspondance appel MCP → geste manuel
+| Appel MCP (`ue_python`) | Geste manuel équivalent |
+|---|---|
+| `LevelEditorSubsystem.new_level("/Game/Nettoyeur/Maps/L_Maison", is_partitioned_world=False)` | Fichier → Nouveau niveau → **Niveau vide** → Enregistrer sous |
+| `world_settings.set_editor_property("default_game_mode", BP_FirstPersonGameMode_C)` | Paramètres du monde → GameMode Override |
+| `EditorActorSubsystem.spawn_actor_from_class(StaticMeshActor)` + `set_static_mesh(Cube)` + `set_actor_scale3d` + `set_material(0, …)` | Placer des acteurs → Formes → Cube → glisser ; Détails → Transformation, Matériaux |
+| `set_actor_label`, `set_folder_path("Maison/Murs")` | Organiseur → F2 ; clic droit → Créer un dossier, glisser |
+| `set_collision_profile_name("Custom")`, `set_collision_enabled(QUERY_ONLY)`, `set_collision_object_type(WORLD_STATIC)`, `set_collision_response_to_all_channels(IGNORE)`, `set_collision_response_to_channel(PAWN, BLOCK)` | Détails → Collision → Collision Presets = Custom ; Collision Enabled ; Object Type ; en-tête Ignore ; ligne Pawn = Block |
+| `set_actor_hidden_in_game(True)`, `cast_shadow = False` | Détails → Rendu → Actor Hidden In Game ; Lumière → Cast Shadow |
+| `spawn_actor_from_class(DirectionalLight / SkyAtmosphere / SkyLight / ExponentialHeightFog / PointLight)` + `intensity_units`, `intensity`, `attenuation_radius`, `real_time_capture`, `atmosphere_sun_light` | Placer des acteurs → Lumières / Effets visuels ; Détails → Light |
+| `spawn_actor_from_class(ZoneDehors)` + `BoxComponent.box_extent` | Placer des acteurs → Zone Dehors ; composant Boite → Box Extent |
+| `spawn_actor_from_class(BP_…_C, position, rotation)` | glisser depuis le Navigateur de contenu ; Détails → Transformation |
+| `corps.set_editor_property("etat_corps", …)`, `config.set_editor_property("mission", …)`, `EvidenceComponent.type_preuve` | Détails de l'acteur placé → Corps / Mission / ComposantPreuve |
+| `AssetTools.create_asset(… MaterialInstanceConstant …)` + `MaterialEditingLibrary` | clic droit → Matériau → Instance de matériau ; Parent ; Color |
+| `AssetTools.create_asset(… DataAssetFactory(EvidenceTypeDataAsset))` + `set_editor_property` | clic droit → Divers → Data Asset → EvidenceTypeDataAsset ; Détails |
+| `EditorAssetLibrary.duplicate_asset(BP_Preuve_Couteau → Maison/BP_Preuve_Chaise)` + composants (`static_mesh`, `relative_scale3d`, `body_instance.mass_in_kg_override`) + `compile_blueprint` | clic droit → Dupliquer, déplacer ; Composants → StaticMesh → Détails ; Compiler, Enregistrer |
+| `CheminRonde.set_editor_property("points", [PointRonde(...)])`, `policier.set_editor_property("chemin" / "duree_arret", …)` | Détails → Ronde → Points (+, Position, Arrêt) ; Policier \| Chemin → Chemin, Duree Arret |
+| `get_default_object(WBP_MenuPrincipal_C).set_editor_property("niveau_mission", L_Maison)` | WBP_MenuPrincipal → Class Defaults → Niveau Mission |
+| `capsule_trace_single_by_profile(…, 35, 90, "Pawn")` le long des segments | poser le chemin, lancer la ronde avec `Nettoyeur.Ronde.Debug 1` et chercher `passage bloque` dans le log |
+| `sphere_trace_single_by_profile(…, "Pawn" / "PhysicsActor")`, `line_trace_single(Visibility)` à travers les ouvertures | en PIE : marcher contre l'ouverture ; lancer un objet par l'ouverture ; `Ronde.Debug 1` (rayons verts) |
+| simulation de la ronde (script de pas de 0,2 s, cône, rayons) | PIE + `Nettoyeur.Ronde.Debug 1`, caché à l'endroit testé, lire le log |
+| `ue_save_all` | Fichier → Enregistrer tout |
+| `editor_request_begin_play()` / `editor_request_end_play()` ; `load_level(L_MenuPrincipal)` | bouton **Jouer** / **Échap** ; Fichier → Ouvrir le niveau |
+| `execute_console_command(monde_PIE, "…")` | en PIE, touche **²** → commande → Entrée |
+| `root.set_world_location(…, teleport)` + `set_physics_linear_velocity(…)` (PIE) | **lancer** l'objet à la main : le prendre (clic droit maintenu), viser la fenêtre, clic gauche |
+| `pawn.launch_character(…)` (PIE) | marcher / sauter contre l'ouverture |
+| `bouton_jouer.on_clicked.broadcast()` (PIE) | cliquer **Jouer** dans le menu, puis **Retour au menu** |
+
+### 9. Pièges pour le fil pédagogique
+- **Une porte se construit en trois morceaux** (gauche, droite, linteau), une fenêtre en quatre (+ allège) : un mur est une liste de pavés autour des trous, pas un « mur avec un trou ».
+- **L'échelle d'un acteur dont la racine est le mesh remplace celle du Blueprint** : l'empreinte réglée à (0,3 ; 0,3 ; 1) est devenue un pavé d'un mètre de haut ([notion](gameplay-cpp.md#notion-echelle-heritee)).
+- **Le policier regarde là où il marche** : pour qu'il regarde dans une pièce à un arrêt, le dernier segment doit entrer dans la pièce. Un arrêt 50 cm trop en arrière dans le couloir, et les montants de la porte lui cachent toute la pièce.
+- **Une cachette se vérifie depuis tout le chemin, y compris à travers plusieurs portes** : le coin de la salle de bain était vu depuis la cuisine, en enfilade par deux portes. Une colonne de rangement a réglé le problème.
+- **Lumière intérieure trop forte = ciel noir** : la caméra s'adapte à ce qu'elle voit le plus ([notion](#notion-lumiere-exposition)).
+- **Un mur invisible bien réglé n'arrête que ce qu'on veut** : Pawn bloqué, physique et rayons libres. On le vérifie avec trois tests (joueur, objet, regard de la police).
+- **Le temps de la ronde dépend des arrêts** : 10 arrêts × 4 s = 40 s sur 73 s. On règle la durée par les arrêts, pas par la vitesse.
+- **Éditeur en arrière-plan = 3 images/s** : les durées mesurées sont un peu plus longues, et `Ronde.Vitesse 4` peut « rater » le joueur. Tester les cachettes à vitesse 1, éditeur au premier plan.
+- **Calculer l'équilibrage avant de jouer** : la somme des gravités et la liste « vue / pas vue » donnent le score sans rien faire et le scénario minimal qui réussit.
+
+<a id="notion-greybox"></a>
+> **Notion nouvelle — Greybox (ou *blockout*)**
+> Un niveau en **formes simples** (cubes gris, quelques couleurs pour distinguer les meubles) construit **avant** les vrais décors. Il sert à régler ce qui compte pour le jeu — tailles des pièces, largeur des portes, lignes de vue, cachettes, distances, durée d'une ronde — sans perdre de temps sur l'apparence. Tout y est facile à déplacer ; quand le jeu est bon, les artistes remplacent les cubes par les vrais modèles (ici, plus tard, le kit modulaire A003) **aux mêmes cotes**. Règle d'or : des cotes en nombres ronds, notées dans un plan, pour pouvoir tout reconstruire. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-niveau-simple"></a>
+> **Notion nouvelle — Niveau simple (sans World Partition)**
+> Un niveau **World Partition** (modèle « Open World », comme `Lvl_FirstPerson`) découpe le monde en cellules chargées selon la position du joueur et enregistre **chaque acteur dans son propre fichier** ([One File Per Actor](#notion-ofpa), dossier `__ExternalActors__`). Un **niveau simple** (Fichier → Nouveau niveau → **Niveau vide**, ou *Basique*) charge tout d'un coup et enregistre **tout dans le `.umap`**. Pour une maison de 16 × 11 m, le découpage ne sert à rien : un seul fichier est plus simple à suivre dans Git (un seul binaire LFS qui change). Inconvénient : deux personnes ne peuvent pas modifier le niveau en même temps — ce n'est pas un problème sur un projet solo. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-mur-invisible-pawn"></a>
+> **Notion nouvelle — Mur invisible qui ne bloque que le joueur**
+> Application de la [collision personnalisée](#notion-collision-custom) : un cube **caché en jeu** (*Actor Hidden In Game*) dont la collision est réglée pour ne répondre qu'à un seul canal. Chaque objet a un **type** (*Object Type* : Pawn pour le joueur et le policier, PhysicsBody pour un objet qui simule, WorldStatic pour le décor) et une **réponse** (Ignore / Overlap / Block) à chaque type et à chaque canal de rayon (Visibility, Camera). Deux objets se bloquent seulement si **les deux** répondent Block à l'autre. Ici : *Query Only* (pas de collision physique : un objet lancé, simulé par la physique, ne le « voit » pas), *Object Type* WorldStatic, tout en **Ignore** sauf **Pawn = Block**. Résultat : le joueur bute dessus (son déplacement teste le canal Pawn), le couteau lancé et la housse traînée passent, et les rayons de la police (Visibility) le traversent. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-lumiere-exposition"></a>
+> **Notion nouvelle — Intensité d'une Point Light (candelas) et exposition automatique**
+> Une **Point Light** éclaire dans toutes les directions jusqu'à son *Attenuation Radius*. Son *Intensity* se lit dans l'unité choisie (*Intensity Units*) : en **candelas**, 60 cd suffit pour une pièce de 5 m. La caméra du jeu a une **exposition automatique** (comme l'œil ou un téléphone) : elle s'ajuste à la lumière moyenne de l'image. Si l'intérieur est très éclairé, elle « ferme » et tout ce qui est moins lumineux — le ciel vu par une fenêtre — paraît noir. Pour équilibrer intérieur et extérieur, on baisse les lampes plutôt que de monter le soleil. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-test-lancer-script"></a>
+> **Notion nouvelle — Tester un comportement physique en PIE sans manette (téléporter, donner une vitesse, diffuser un clic)**
+> Pour vérifier qu'une ouverture laisse passer un objet, on peut, pendant le PIE, **placer** l'objet juste devant (téléportation) puis lui **donner une vitesse** (`SetPhysicsLinearVelocity`) : la suite est de la vraie physique, et c'est la vraie zone Dehors qui réagit. De même, `LaunchCharacter` pousse le joueur comme un saut, et le mouvement du personnage s'arrête vraiment sur le mur. Pour un bouton d'interface, on peut **diffuser** son événement *OnClicked* : le C++ abonné réagit comme à un clic. Ces raccourcis **ne remplacent pas** le test à la main (viser, lancer, cliquer) : ils prouvent que le niveau est bien réglé, la QA vérifie que c'est jouable. Ils ne **modifient** aucune propriété d'éditeur (règle QA). (Ajoutée à `doc/notions.md`.)
+
+---
+
+
 ## T010 — Ronde de police : matériaux, `BP_Policier`, chemin, policier et mur-cachette dans le niveau (éditeur) — 2026-12-11
 
 **Objectif :** donner au code de T010 son contenu : un policier bleu dont on voit la direction du regard, un chemin de ronde autour de la plate-forme, et un mur qui cache une preuve (le bras) et sert de cachette au joueur.

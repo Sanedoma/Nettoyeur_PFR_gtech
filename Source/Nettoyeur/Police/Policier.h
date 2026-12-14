@@ -6,8 +6,13 @@
 #include "Policier.generated.h"
 
 class ACheminRonde;
+class APlayerController;
+class UCameraComponent;
 class UCapsuleComponent;
+class UMaterialInterface;
+class UProceduralMeshComponent;
 class USceneComponent;
+class USpringArmComponent;
 class UStaticMeshComponent;
 
 /** Categorie de log de la ronde de police (filtre « LogPolice » dans l'Output Log). */
@@ -44,6 +49,12 @@ enum class EEtatPolicier : uint8
  *
  * Apparence : formes de base creees ici (corps, tete, casquette tournee vers le regard),
  * couleurs (materiaux) reglees dans le Blueprint BP_Policier.
+ *
+ * T011 :
+ * - D038 : pendant la ronde, la zone qu'il voit est dessinee au sol (ChampVision) :
+ *   un eventail de rayons horizontaux, recalcule toutes les IntervalleChampVision secondes.
+ * - D039 : une camera en troisieme personne (BrasCamera + CameraSuivi) que la mission
+ *   active (SuivreAvecCamera) quand le joueur s'est echappe.
  */
 UCLASS()
 class NETTOYEUR_API APolicier : public APawn
@@ -79,6 +90,25 @@ public:
 	/** Casquette : cube aplati qui depasse vers l'avant (la visiere montre le regard), sans collision. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Policier")
 	TObjectPtr<UStaticMeshComponent> MeshCasquette;
+
+	/**
+	 * D038 : zone vue, dessinee au sol pendant la ronde (maillage construit par le C++,
+	 * coordonnees du monde). Sans collision, sans ombre, cachee hors ronde.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Policier")
+	TObjectPtr<UProceduralMeshComponent> ChampVision;
+
+	/**
+	 * D039 : bras de camera (Spring Arm) derriere et au-dessus du policier. Il raccourcit
+	 * quand un mur passe entre lui et sa camera (test de collision). Longueur, angle et
+	 * retard se reglent dans ses Details (BP_Policier).
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Policier|Camera")
+	TObjectPtr<USpringArmComponent> BrasCamera;
+
+	/** D039 : camera au bout du bras, utilisee seulement quand le joueur s'est echappe. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Policier|Camera")
+	TObjectPtr<UCameraComponent> CameraSuivi;
 
 	// --- Chemin et deplacement -----------------------------------------------
 
@@ -160,6 +190,53 @@ public:
 		meta = (ClampMin = "0.0", ClampMax = "5.0", Units = "s"))
 	float TempsAvantArrestation = 0.5f;
 
+	// --- Champ de vision visible (D038) -------------------------------------------
+
+	/**
+	 * Materiau de la zone vue au sol : translucide, non eclaire, deux faces (M_ChampVision,
+	 * regle dans BP_Policier). Vide = rien n'est dessine (la ronde marche quand meme).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Champ de vision")
+	TObjectPtr<UMaterialInterface> MateriauChampVision;
+
+	/** Faux = la zone vue n'est jamais dessinee (le regard reste le meme). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Champ de vision")
+	bool bAfficherChampVision = true;
+
+	/**
+	 * Nombre de rayons de l'eventail, du bord gauche au bord droit du cone. Plus il y en a,
+	 * plus le contour suit finement les murs et les meubles (et plus c'est couteux).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Champ de vision",
+		meta = (ClampMin = "3", ClampMax = "128"))
+	int32 NombreRayonsChampVision = 32;
+
+	/** Temps entre deux recalculs de la zone (s). 0,1 = 10 fois par seconde. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Champ de vision",
+		meta = (ClampMin = "0.02", ClampMax = "1.0", Units = "s"))
+	float IntervalleChampVision = 0.1f;
+
+	/** Hauteur de la zone au-dessus du sol sous le policier (cm) : assez pour ne pas scintiller avec le sol. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Champ de vision",
+		meta = (ClampMin = "0.5", ClampMax = "20.0", Units = "cm"))
+	float HauteurChampVisionAuSol = 2.0f;
+
+	/**
+	 * Les rayons partent de cette distance SOUS les yeux (cm). 0 = a hauteur des yeux
+	 * (160 cm) : la zone montre ou la tete du joueur serait vue, seuls les meubles hauts
+	 * (armoire, colonne) la coupent. Vers 100 : les meubles bas la coupent aussi.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Champ de vision",
+		meta = (ClampMin = "0.0", ClampMax = "150.0", Units = "cm"))
+	float AbaissementRayonsChampVision = 0.0f;
+
+	// --- Camera de suivi (D039) ---------------------------------------------------
+
+	/** Duree du fondu entre la vue du joueur et la camera du policier (s). 0 = coupe franche. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Camera",
+		meta = (ClampMin = "0.0", ClampMax = "5.0", Units = "s"))
+	float DureeTransitionCamera = 1.0f;
+
 	/** Debug : dessine le cone, les rayons (vert = libre, rouge = bloque) et le chemin. Commande Nettoyeur.Ronde.Debug. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Debug")
 	bool bAfficherDebugVision = false;
@@ -181,6 +258,14 @@ public:
 	/** Mission terminee (resultat, arrestation, fuite) : s'immobilise, cesse de regarder. Reste visible s'il l'etait. */
 	UFUNCTION(BlueprintCallable, Category = "Policier")
 	void ArreterRonde();
+
+	/**
+	 * D039 : la vue de Controleur passe sur la camera de ce policier (troisieme personne),
+	 * avec un fondu de DureeTransitionCamera. Appelee par la mission quand le joueur
+	 * s'echappe. Sans effet si Controleur est nul.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Policier|Camera")
+	void SuivreAvecCamera(APlayerController* Controleur);
 
 	UFUNCTION(BlueprintPure, Category = "Policier")
 	EEtatPolicier GetEtat() const { return Etat; }
@@ -220,6 +305,30 @@ private:
 
 	/** Minuterie qui se repete : appelle Regarder toutes les IntervalleRegard secondes. */
 	FTimerHandle MinuterieRegard;
+
+	/** D038 : minuterie qui se repete : appelle MettreAJourChampVision toutes les IntervalleChampVision secondes. */
+	FTimerHandle MinuterieChampVision;
+
+	/** D038 : nombre de sommets de la section 0 du maillage (0 = pas encore creee). */
+	int32 NombreSommetsChampVision = 0;
+
+	/** D038 : tableaux du maillage, gardes d'un calcul a l'autre (pas d'allocation 10 fois par seconde). */
+	TArray<FVector> SommetsChampVision;
+	TArray<int32> TrianglesChampVision;
+	TArray<FVector> NormalesChampVision;
+	TArray<FVector2D> UVChampVision;
+
+	/** D038 : affiche la zone vue et lance sa minuterie (debut de ronde). Rien sans materiau. */
+	void DemarrerChampVision();
+
+	/** D038 : cache la zone vue et coupe sa minuterie (fin de ronde, fin de mission). */
+	void ArreterChampVision();
+
+	/**
+	 * D038 : eventail de NombreRayonsChampVision rayons horizontaux (canal Visibility)
+	 * dans le cone du regard, puis reconstruit le maillage au sol, coupe aux impacts.
+	 */
+	void MettreAJourChampVision();
 
 	/** Marche vers le point courant (appelee par Tick). */
 	void Marcher(float DeltaSeconds);
