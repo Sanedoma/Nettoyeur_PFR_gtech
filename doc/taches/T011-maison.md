@@ -1,6 +1,6 @@
 # T011 — La maison (greybox)
 
-**Statut :** Prêt pour QA (2026-12-13) — D040 (maison agrandie), D038 (matériau du champ de vision), D037 (vérification housse) faits par `editeur-contenu` ; D038/D039 codés par `gameplay-cpp`. Voir « Réalisation editeur-contenu — D040, D038, D037 » et la procédure QA Q1–Q19. *(Historique : renvoi QA n° 1 du 2026-12-11, R5 traité par D036/D037.)*
+**Statut :** Renvoyé à l'orchestrateur — revérification QA n° 2 (2026-12-14) : code D036–D039 et maison D040 OK ; **R6** scénario de réussite documenté en échec avec les vrais gestes (saignement : 27,1 %), **R7** touches fausses dans la doc (porter = clic droit maintenu, D019). Voir `doc/agents/qa.md`. *(Avant : Prêt pour QA (2026-12-13) — D040 (maison agrandie), D038 (matériau du champ de vision), D037 (vérification housse) faits par `editeur-contenu` ; D038/D039 codés par `gameplay-cpp`. Voir « Réalisation editeur-contenu — D040, D038, D037 » et la procédure QA Q1–Q19.)* *(Historique : renvoi QA n° 1 du 2026-12-11, R5 traité par D036/D037.)*
 **Agents :** `editeur-contenu` (niveau, placement, réglages), puis `qa` ; `gameplay-cpp` seulement si un manque bloquant apparaît (à signaler à l'orchestrateur, pas de code sans accord)
 **Branche :** `tache/T011-maison`, depuis `tache/T010-ronde-police` (D011)
 **Sprint :** 1 — MVP « la maison » (D023, D024)
@@ -109,9 +109,9 @@ Construire **le niveau de mission du sprint** : une petite maison en **formes gr
 - [x] Chaque ouverture extérieure évacue un objet lancé ou une housse fermée. Aucune preuve n'est évacuée au démarrage. Aucune zone ne touche l'intérieur.
 - [x] La ronde passe par toutes les pièces, dure 60 à 90 s et finit toujours. Le policier ne se bloque pas.
 - [x] Les 2 cachettes fonctionnent : pas d'arrestation. Hors cachette : arrestation.
-- [x] Équilibrage : le score sans rien faire est supérieur à 60 %. Un scénario de nettoyage documenté passe sous 25 % dans le temps du chrono.
-- [ ] Le log ne contient aucun Warning ni Error du jeu. Aucune régression des systèmes : nettoyage, outils, Grab, Pull, lancer, corps, housse, ronde. *(QA revérif. n° 1 : non coché — R1 corrigé (la housse reste au sol), mais R5 : la housse traînée ne passe pas la porte entrée → salon, le trajet housse → corps → porte arrière est impossible.)*
-- [x] Journaux, notions et **Fil pédagogique** conformes.
+- [ ] Équilibrage : le score sans rien faire est supérieur à 60 %. Un scénario de nettoyage documenté passe sous 25 % dans le temps du chrono. *(QA revérif. n° 2 : 75,5 % OK ; mais le scénario documenté (18,9 %, aucune tache nettoyée) donne **27,1 % ECHEC** joué avec les vrais gestes : le corps traîné et les morceaux portés saignent (+3 taches, total 59). R6.)*
+- [x] Le log ne contient aucun Warning ni Error du jeu. Aucune régression des systèmes : nettoyage, outils, Grab, Pull, lancer, corps, housse, ronde. *(QA revérif. n° 2 : log propre sur deux sessions ; R5 corrigé par D036/D037 : housse portée par P1, P3, P2.)*
+- [ ] Journaux, notions et **Fil pédagogique** conformes. *(QA revérif. n° 2 : R7, « clic gauche » pour porter / poser la housse dans la fiche (Q7, Q9, tests 5, 7, 8, 9, 11), `gameplay-cpp.md`, `editeur-contenu.md`, `00_etat-projet.md` ; le jeu suit D019 : clic droit maintenu = porter. Valeurs du scénario : R6.)*
 
 ## Consignes QA (rappel)
 - Pas de fonction Python branchée sur des delegates de jeu.
@@ -238,9 +238,9 @@ Preuves : 13, total 53 → corps 12, 3 morceaux × 4, couteau 6, 5 taches × 2, 
 - **D040** : maison agrandie d'environ 25 % (≈ 20 × 14 m), portes intérieures de 120 cm ; chemin, cachettes, zones, bloqueurs et équilibrage refaits (`editeur-contenu`).
 
 Critères ajoutés :
-- [ ] Pendant la ronde, la zone vue par chaque policier est visible au sol, coupée par les murs et les meubles, et suit son regard (arrêts compris) ; rien avant ni après la ronde.
-- [ ] S'échapper (pendant le nettoyage ou pendant la ronde) → caméra en 3e personne derrière le policier jusqu'à la fin du chemin → résultat `Echappe` ; seules les preuves touchées par les rayons sont vues (le couteau caché ne l'est pas) ; ce que le joueur portait est emporté.
-- [ ] Maison agrandie (~20 × 14 m, portes 120 cm), tous les critères de niveau ci-dessus revérifiés (sorties, zones, ronde 60–90 s, cachettes, > 60 % sans rien faire, < 25 % en scénario de réussite).
+- [x] Pendant la ronde, la zone vue par chaque policier est visible au sol, coupée par les murs et les meubles, et suit son regard (arrêts compris) ; rien avant ni après la ronde. *(QA revérif. n° 2 : caché / affiché / caché vérifié, capture en 3e personne ; découpage et balayage à confirmer à l'œil par le développeur.)*
+- [x] S'échapper (pendant le nettoyage ou pendant la ronde) → caméra en 3e personne derrière le policier jusqu'à la fin du chemin → résultat `Echappe` ; seules les preuves touchées par les rayons sont vues (le couteau caché ne l'est pas) ; ce que le joueur portait est emporté. *(QA revérif. n° 2 : 75,5 % Vues 11 couteau non vu ; lampe emportée ; ronde simulée sans policier non testable en jeu, code relu.)*
+- [ ] Maison agrandie (~20 × 14 m, portes 120 cm), tous les critères de niveau ci-dessus revérifiés (sorties, zones, ronde 60–90 s, cachettes, > 60 % sans rien faire, < 25 % en scénario de réussite). *(QA revérif. n° 2 : tout OK (ronde 71,1 s, sorties bloquées, cachettes, arrestation à vitesse 1, 75,5 %) sauf « < 25 % en scénario de réussite » : R6.)*
 
 ## Réalisation gameplay-cpp — D038, D039 (2026-12-13)
 **Statut de cette partie :** code compilé (Editor Development et Game Shipping, 0 erreur, 0 avertissement), **non testé en jeu** ; prêt pour QA **après** le geste éditeur ci-dessous. Détail : `doc/agents/gameplay-cpp.md`, entrée « T011 — D038 champ de vision visible, D039 fuite en 3e personne ».
