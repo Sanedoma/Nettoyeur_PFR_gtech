@@ -70,7 +70,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Inventaire")
 	FOnInventaireChange OnInventaireChange;
 
-	/** Diffuse un message pour le joueur (ceinture pleine). */
+	/** Diffuse un message pour le joueur (ceinture pleine ; T008 : tout message envoye par AfficherMessage). */
 	UPROPERTY(BlueprintAssignable, Category = "Inventaire")
 	FOnMessageInventaire OnMessageInventaire;
 
@@ -109,6 +109,22 @@ public:
 	/** Range l'outil en main dans sa ceinture (mains vides). Sans effet si rien n'est en main. */
 	UFUNCTION(BlueprintCallable, Category = "Inventaire")
 	void RangerOutilEnMain();
+
+	/**
+	 * T008 : oublie Outil s'il occupe un emplacement (l'emplacement se libere ;
+	 * s'il etait en main, mains vides). Ne touche pas a l'acteur lui-meme.
+	 * Appelee quand un outil est evacue dehors. Renvoie faux s'il n'y etait pas.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	bool RetirerOutil(AOutil* Outil);
+
+	/**
+	 * T008 : montre un message au joueur, a l'endroit du message de la ceinture
+	 * (diffuse OnMessageInventaire, affiche par WBP_Ceinture pendant DureeMessage).
+	 * Sert aux autres systemes, ex. « Il faut le mettre dans la housse » (AZoneDehors).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	void AfficherMessage(const FText& Message);
 
 	/** Outil tenu en main, ou nullptr (mains vides). */
 	UFUNCTION(BlueprintPure, Category = "Inventaire")

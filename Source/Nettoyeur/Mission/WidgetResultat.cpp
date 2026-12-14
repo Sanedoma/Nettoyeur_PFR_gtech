@@ -26,8 +26,10 @@ UWidgetResultat::UWidgetResultat(const FObjectInitializer& ObjectInitializer)
 		"{Raison}\n"
 		"Score final (vu par la police) : {Score} % (seuil : {Seuil} %)\n"
 		"Preuves vues par la police : {Vues}\n"
-		"Preuves restantes (non vues) : {Restantes}\n"
-		"Preuves traitées : {Traitees}\n"
+		"Preuves restantes dans la maison (non vues) : {Restantes}\n"
+		"Preuves emportées avec toi : {Emportees}\n"
+		"Preuves évacuées dehors : {Evacuees}\n"
+		"Preuves traitées (nettoyées + évacuées) : {Traitees}\n"
 		"Traces laissées par toi : {Traces}\n"
 		"Temps utilisé : {Temps}");
 }
@@ -91,6 +93,9 @@ void UWidgetResultat::AfficherResultat(const FResultatMission& Resultat)
 	Arguments.Add(TEXT("Seuil"), FText::AsNumber(Resultat.SeuilReussite, &UneDecimale));
 	Arguments.Add(TEXT("Vues"), FText::AsNumber(Resultat.NombrePreuvesVues));
 	Arguments.Add(TEXT("Restantes"), FText::AsNumber(Resultat.NombrePreuvesRestantes));
+	// T008 : nouvelles lignes du bilan (preuves emportees en s'echappant, evacuees dehors).
+	Arguments.Add(TEXT("Emportees"), FText::AsNumber(Resultat.NombrePreuvesEmportees));
+	Arguments.Add(TEXT("Evacuees"), FText::AsNumber(Resultat.NombrePreuvesEvacuees));
 	Arguments.Add(TEXT("Traitees"), FText::AsNumber(Resultat.NombrePreuvesTraitees));
 	Arguments.Add(TEXT("Traces"), FText::AsNumber(Resultat.NombreTracesJoueur));
 	Arguments.Add(TEXT("Temps"), UMissionSubsystem::FormaterTemps(Resultat.TempsUtilise));

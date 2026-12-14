@@ -289,6 +289,41 @@ void UInventaireComponent::RangerOutilEnMain()
 	}
 }
 
+bool UInventaireComponent::RetirerOutil(AOutil* Outil)
+{
+	if (!Outil)
+	{
+		return false;
+	}
+
+	// Find compare les pointeurs : marche meme si l'outil est cache ou sans collision.
+	const int32 Index = Emplacements.Find(Outil);
+	if (Index == INDEX_NONE)
+	{
+		return false;
+	}
+
+	Emplacements[Index] = nullptr;
+	if (Index == IndexEnMain)
+	{
+		IndexEnMain = INDEX_NONE;
+	}
+
+	UE_LOG(LogOutils, Display, TEXT("Outil retire de la ceinture : %s (emplacement %d)."), *Outil->GetActorNameOrLabel(), Index + 1);
+	NotifierChangement();
+	return true;
+}
+
+void UInventaireComponent::AfficherMessage(const FText& Message)
+{
+	// Un seul canal de message pour le joueur aujourd'hui : celui de la ceinture.
+	// Un message vide n'afficherait qu'une zone vide : on l'ignore.
+	if (!Message.IsEmpty())
+	{
+		OnMessageInventaire.Broadcast(Message);
+	}
+}
+
 void UInventaireComponent::ChangerOutilEnMain(int32 NouvelIndex)
 {
 	if (NouvelIndex == IndexEnMain)

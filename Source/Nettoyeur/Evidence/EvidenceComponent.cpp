@@ -175,11 +175,21 @@ void UEvidenceComponent::AppliquerTypePreuve()
 	}
 }
 
+bool UEvidenceComponent::PeutEtreEvacueeSeule() const
+{
+	// Sans type : rien ne l'interdit (comportement des preuves T003/T004).
+	return !TypePreuve || TypePreuve->bEvacuableSeul;
+}
+
 float UEvidenceComponent::GetContributionScore() const
 {
 	// Masquee contribue 0 en v1 : regle PROVISOIRE (GDD §5.5 demande une regle
 	// explicite ; elle pourra devenir une fraction quand l'inspection existera).
-	return Etat == EEvidenceState::Active ? Gravite * Intensite : 0.0f;
+	// T008 (D027) : une preuve evacuee reste Active (on ne l'a pas nettoyee) mais
+	// elle n'est plus dans la maison : elle contribue 0. Sa gravite reste dans
+	// GetContributionMaximale (total), sinon evacuer ferait monter le score des autres.
+	// Avant toute evacuation, l'emplacement vaut Scene : le score est inchange.
+	return Etat == EEvidenceState::Active && !EstEvacuee() ? Gravite * Intensite : 0.0f;
 }
 
 float UEvidenceComponent::GetContributionMaximale() const
@@ -193,8 +203,10 @@ bool UEvidenceComponent::PeutEtreVueParPolice() const
 {
 	// D024 / D025 : la police ne voit qu'a l'oeil nu. Une preuve nettoyee
 	// (Neutralisee), cachee (Masquee) ou incoherente (Invalide) n'est pas vue.
+	// T008 : une preuve evacuee dehors n'est plus dans la maison que la police inspecte.
 	return !bVueParPolice
 		&& Etat == EEvidenceState::Active
+		&& !EstEvacuee()
 		&& Visibilite == EEvidenceVisibilite::Directe;
 }
 

@@ -63,7 +63,7 @@ namespace
 		const bool bGraviteSurchargee = TypePreuve && Preuve->bSurchargerGravite;
 
 		return FString::Printf(
-			TEXT("[%d] %s (%s) TypePreuve=%s Famille=%s Gravite=%.2f%s Intensite=%.2f Etat=%s Visibilite=%s Origine=%s Decouverte=%s Emplacement=%s Contribution=%.2f/%.2f VuePolice=%s"),
+			TEXT("[%d] %s (%s) TypePreuve=%s Famille=%s Gravite=%.2f%s Intensite=%.2f Etat=%s Visibilite=%s Origine=%s Decouverte=%s Emplacement=%s Contribution=%.2f/%.2f VuePolice=%s Evacuee=%s"),
 			Index,
 			Proprietaire ? *Proprietaire->GetActorNameOrLabel() : TEXT("?"),
 			*Preuve->NomAffiche.ToString(),
@@ -80,7 +80,9 @@ namespace
 			Preuve->GetContributionScore(),
 			Preuve->GetContributionMaximale(),
 			// T007 : vue par la police, avec l'intensite figee au moment ou elle a ete vue.
-			Preuve->bVueParPolice ? *FString::Printf(TEXT("oui (%.2f)"), Preuve->IntensiteVueParPolice) : TEXT("non"));
+			Preuve->bVueParPolice ? *FString::Printf(TEXT("oui (%.2f)"), Preuve->IntensiteVueParPolice) : TEXT("non"),
+			// T008 : evacuee dehors (emplacement HorsZone) : contribue 0, garde sa gravite au total.
+			Preuve->EstEvacuee() ? TEXT("oui") : TEXT("non"));
 	}
 }
 
@@ -369,6 +371,11 @@ void UEvidenceSubsystem::RecalculerScore()
 	 * (GraviteRetiree) reste au denominateur. Exemple : sang (2) neutralise +
 	 * empreinte (7) a 0,5 -> 100 x 3,5 / 9 = 38,9 % ; on detruit le sang ->
 	 * 100 x 3,5 / (7 + 2 retires) = 38,9 % (inchange).
+	 *
+	 * T008 (D027) : une preuve evacuee dehors reste dans le registre (son acteur est
+	 * cache, pas detruit) : GetContributionScore vaut 0, GetContributionMaximale
+	 * garde sa gravite. Exemple : 2 taches (2) + empreinte (7) + couteau (6), tout
+	 * actif -> 100 % ; couteau evacue -> 100 x 11 / 17 = 64,7 % (total inchange : 17).
 	 */
 	float SommeContributions = 0.0f;
 	float SommeMaximale = GraviteRetiree;

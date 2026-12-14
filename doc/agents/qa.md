@@ -4,6 +4,84 @@
 
 ---
 
+## QA T008 — Évacuer dehors — 2026-12-10
+**Verdict :** ✅ **Validé QA** (3 corrections de doc mineures pour `gameplay-cpp`, non bloquantes ; contrôles visuels laissés au développeur). Branche `tache/T008-evacuer-dehors`, HEAD `b9620c8`, éditeur ouvert, MCP Unreal joignable.
+
+**Méthode.** 7 sessions de PIE (`editor_request_begin_play()` / `editor_request_end_play()`). Pendant le PIE, uniquement : commandes console `Nettoyeur.*` ; téléportation du pion et `set_control_rotation` (viser) ; injection d'entrées dans le vrai graphe (`inject_input_vector_for_action` : F `IA_RamasserOutil`, G `IA_LacherOutil`, E `IA_Essuyer`, `IA_Emplacement1/2`, `IA_Lancer`, `IA_PuissanceLancer`, `IA_Move`) ; appels `Grab` / `ReleaseGrab` / `Pull` / `RelacherPull` de `InteractionComponent` (le maintien du clic droit ne peut pas être simulé de façon fiable par appels successifs) ; lectures (positions, `bHidden`, collision, physique, chevauchement de la boîte, trajectoire prédite, textes des widgets). Aucun delegate Python, aucun `set_editor_property`. État final : aucun paquet modifié (`get_dirty_content_packages` = [], `get_dirty_map_packages` = []), `git status` propre hormis ce rapport et la fiche.
+
+### Compilation
+- C++ : Build.bat au commit `7eed06a`, 0 erreur, 0 avertissement (journal de l'orchestrateur). **Pas recompilé** (éditeur ouvert) ; la classe `ZoneDehors`, `bEvacuableSeul` et les nouveaux champs du bilan sont présents et fonctionnent en PIE.
+- Blueprints `BP_Preuve_Couteau`, `BP_Preuve_PartieCorps_Test` : chargés sans message.
+
+### Critères d'acceptation
+- [x] **Compilation** — voir ci-dessus.
+- [x] **Lancer le couteau → disparaît, HorsZone, score, total** — lancer **réel** : couteau saisi, joueur au bord de la plate-forme (250 ; −150), lacet −31,9°, tangage −21°, puissance 0,5 (un cran de molette), trajectoire prédite jusqu'à (718 ; −387 ; 1), relâché en mode lancer. Le couteau a frôlé le bloc du bord de la plate-forme et est entré dans la boîte de 5 cm (boîte englobante x 494,6 → 524,9, la zone commence à x 520) : c'est le cas « rebond sur le bord » de la fiche, et il est bien évacué. Log `Preuve evacuee dehors : Couteau_Test (Couteau), gravite 6.00 …`. État : `bHidden` vrai, collision non, physique non. **Score 100 % → 71,4 %** (15 / 21), **total 21** inchangé. `ListePreuves HorsZone` : `[3] Couteau_Test … Emplacement=HorsZone Contribution=0.00/6.00 VuePolice=non Evacuee=oui`.
+- [x] **Relâcher pendant un Grab dans la zone** (Q2) — couteau saisi, porté dans la boîte, **tenu ≈ 7 s dans la boîte** (`IsOverlappingActor` = vrai) : pas évacué, aucun log. `ReleaseGrab` (simple lâcher, pas de lancer) à l'image 803 → `Preuve evacuee dehors` à l'image **804**, caché à (678,8 ; −380,5 ; 135,9). Score 54,2 % (scénario Q9, voir plus bas).
+- [x] **Outil souillé : ceinture → rien ; posé → évacué et hors ceinture** (Q4–Q6) — serpillière ramassée (F), un essuyage (E) sur `BP_TacheSang_1` → `devient une preuve … 0.25` ; `TestReduire 1 1`, `TestIntensite 5 1` → **91,7 %, total 24** (22 / 24). Traversée de la zone serpillière **rangée** puis **en main** (téléportation dedans, `IA_Move`, sortie, retour) : aucun log, 91,7 %, `Inventaire : 1/4 … En main = [1] BP_Outil_Serpillere`. **G** dans la zone → `Outil lache` puis `Preuve evacuee dehors : BP_Outil_Serpillere (Outil souillé), gravite 3.00` ; caché à (630 ; −380 ; 2), physique coupée (pas de chute sans fin) ; **79,2 %** (19 / 24), total 24 ; `Inventaire : 0/4`, `[1] (vide)` ; `ListePreuves HorsZone` : serpillière `Emplacement=HorsZone Contribution=0.00/3.00`. Le **lancer** d'un outil n'existe pas (profil [Ramasser] seulement, D028) : non testable, conforme à la décision.
+- [x] **Partie de corps refusée** (Q3) — lancer réel (tangage −19,5°, arrivée prédite (715 ; −398)) ; elle est dans la boîte (`IsOverlappingActor` vrai) → log `Evacuation refusee : PartieCorps_Test (Partie de corps (test), type DA_TypePreuve_PartieCorps_Test) ne peut pas sortir seul (bEvacuableSeul = faux) : il faut la housse.` ; reste **visible**, collision et physique actives (elle a ensuite roulé hors de la zone) ; score **inchangé** (71,4 %), contribution 4.00/4.00. Message : `WBP_Ceinture.TexteMessage` contient « Il faut le mettre dans la housse » (masqué après *Durée Message* au moment de ma lecture). **L'affichage à l'écran est à voir par le développeur** (la capture MCP ne montre pas l'UMG).
+- [x] **Fin de mission : évacuée non vue, bilan juste** —
+  - **Q9** (même session que Q4–Q6 + Q7 + Q2) : couteau et serpillière évacués, tache 1 neutralisée, chiffon jeté (pas une preuve). `FinChrono` → `Ronde simulee : 2 preuve(s) vue(s)` → `SUCCES | RondeTerminee | 25.0 % | Vues = 2 | Restantes = 1 | Emportees = 0 | Evacuees = 2 | Traitees = 3 | Traces du joueur = 1`. **Calcul :** total = 2 + 2 + 7 + 6 + 4 + 3 = **24** ; vues = tache 2 (2 × 1) + partie de corps (4) = 6 → 100 × 6 / 24 = **25,0 %** ≤ seuil 25 → succès ; restante = empreinte (UV) ; évacuées = couteau + serpillière = 2 ; traitées = 1 neutralisée + 2 évacuées = 3 ; trace = serpillière (créée par le joueur). `ListePreuves` : couteau et serpillière `VuePolice=non Evacuee=oui`. **Écran lu** (`TexteDetails`) : « La police a terminé sa ronde. / Score final (vu par la police) : 25,0 % (seuil : 25,0 %) / Preuves vues par la police : 2 / Preuves restantes dans la maison (non vues) : 1 / Preuves emportées avec toi : 0 / Preuves évacuées dehors : 2 / Preuves traitées (nettoyées + évacuées) : 3 / Traces laissées par toi : 1 / Temps utilisé : 02:05 », titre « MISSION RÉUSSIE ».
+  - **Q10** : éponge ramassée, un essuyage, `TestReduire 1 1`, `TestIntensite 5 1`, éponge **rangée**, **E injecté sur le bouton** → `Bouton S'echapper utilise par BP_FirstPersonCharacter_C_0` → `ECHEC | Echappe | 50.0 % | Vues = 3 | Restantes = 1 | Emportees = 1 | Evacuees = 0 | Traitees = 1 | Traces = 1`. **Calcul :** total 24 ; vues = tache 2 (2) + couteau (6) + partie (4) = 12 → 50,0 % ; emportée = éponge ; restante = empreinte.
+  - **Q11** : couteau tenu en Grab + `Nettoyeur.Mission.Echapper` → `ECHEC | 38.1 % | Vues = 3 | Restantes = 1 | Emportees = 1 | Evacuees = 0 | Traitees = 0`. **Calcul :** vues = 2 + 2 + 4 = 8 ; 8 / 21 = 38,1 % ; couteau `VuePolice=non`.
+  - **Évacuation puis S'échapper** (session 1) : `ECHEC | 38.1 % | Vues = 3 | Restantes = 1 | Emportees = 0 | Evacuees = 1 | Traitees = 1` (8 / 21).
+- [x] **Objet sans preuve non touché** (Q8) — `BP_ObjetGrab_Test1` lancé à travers la zone (dans la boîte à l'image suivante, `IsOverlappingActor` vrai) : reste visible, physique active, aucun log de la zone. Joueur téléporté **dans** la zone (chevauchement vrai) puis ressorti : aucun log.
+- [x] **Non-régression** — voir ci-dessous.
+- [x] **Doc** — conforme ; 3 corrections mineures demandées (voir « Relecture documentation »).
+
+### Non-régression
+- **Nettoyage** : serpillière en main, E sur `BP_TacheSang_1` → intensité 1,0 → 0,5 (serpillière) ; éponge → 1,0 → 0,75. Souillure de l'outil (0,25) inchangée.
+- **Outils / ceinture** : F (ramasser), `Emplacement1/2` (en main / ranger), G (poser), `Nettoyeur.Inventaire` (poids, vitesse 528 cm/s avec la serpillière) : conformes.
+- **Grab / lancer** : saisie, mode lancer (`IA_Lancer`), molette (0,6 → 0,5 en un cran), arc prédit, lancer à ≈ 900 cm/s ; caisse sans preuve lancée normalement.
+- **Pull** : `BP_ObjetPull_Test` tiré de 66 cm, `RelacherPull` → lâché.
+- **Mission** : E sur le bouton S'échapper, `Echapper`, `FinChrono`, `Duree`, écran de résultat (pause, curseur). Retour au menu : non rejoué (code T007 inchangé).
+- **Log** (14:45 → 14:53, 7 sessions) : **aucun Warning ni Error** de `LogPreuves`, `LogMission`, `LogOutils`, `LogBlueprint` ; seules erreurs : mes propres essais de script Python (`LogPython`), sans rapport.
+
+### Cas limites testés
+- **Rebond sur le bord** : le couteau (lancer réel) a touché le bloc du bord et n'est entré dans la boîte que de 5 cm → évacué (règle de la fiche : entré, même un instant).
+- **Plusieurs objets à la suite** : couteau relâché dans la boîte (minuterie), puis serpillière posée (G), puis éponge posée (G), en 4 images → 3 évacuations, 3 logs, `Inventaire 0/4`, score 71,4 % (les outils propres ne comptent pas).
+- **Fin du chrono avec un objet tenu dans la zone** : couteau tenu dans la boîte, `Duree 2` → fin de mission ; la fin lâche l'objet (T007), il tombe **dans** la boîte mais **n'est pas évacué** (phase Résultat) et il est **vu** : `Vues = 4`, 14 / 21 = **66,7 %**, `Evacuees = 0`.
+- **Écran de résultat affiché** : `TestEvacuer BP_Outil_Chiffon` (outil au sol, propre) → `non evacue`, l'objet reste visible.
+- **Commande** (Q12) : `TestEvacuer 4` (partie) → refus + `non evacue` ; `TestEvacuer BP_Outil_Eponge` (rangée) → `est porte par le joueur, il n'est pas evacue` puis `non evacue`.
+- **Outil propre** (Q7) : chiffon en main, G dans la zone → `Outil jete dehors : BP_Outil_Chiffon (pas une preuve active, rien n'est compte)`, caché, `Inventaire 0/4`, score inchangé (79,2 %).
+- **Double évacuation** : impossible en pratique (acteur caché, collision coupée ; `EstEvacuee` et « sans collision » refusent un 2e passage).
+- Non testé : objet évacué **détruit** ensuite (aucun moyen en jeu) — le code utilise des pointeurs faibles (`TWeakObjectPtr`) et `IsValid` partout.
+
+### Relecture code (piste code)
+- **Correct** :
+  - Overlap différé : `GererEntree` note seulement l'acteur (pointeur faible, `AddUnique`) et programme `ExaminerEntrees` au prochain passage des minuteries. Vérifié en jeu avec G : `Poser` est terminé quand l'examen a lieu (outil caché, physique coupée, il ne tombe pas).
+  - Minuterie de surveillance : créée seulement si un objet tenu est dans la boîte, arrêtée quand la liste est vide ; oublie l'objet s'il sort, s'il est détruit ou si la mission n'est plus en Nettoyage. Pas de Tick (`bCanEverTick = false`), pas de DrawDebug.
+  - Objet caché : physique coupée **avant** la collision, puis caché ; l'acteur reste dans le registre (le bilan le compte).
+  - `EstPorteParJoueur` : `IsAttachedTo` + `GrabbedComponent` du Physics Handle ; une seule règle lue par la zone, la ronde et le bilan.
+  - Bilan exclusif (Vue > Évacuée > Emportée > Restante), Traitées = Neutralisées + Évacuées ; aucune évacuation hors des phases Aucune / Nettoyage.
+  - Abonnement `AddUniqueDynamic` / `RemoveDynamic` + `ClearAllTimersForObject` dans `EndPlay` ; pointeurs vérifiés ; commande sous `#if !UE_BUILD_SHIPPING` ; `UPROPERTY` avec `Category` et `ClampMin/Max` ; pas de doublon (Grep).
+- **Remarques (non bloquantes)** :
+  1. **`SetTimerForNextTick` n'attend pas « une image »** : dans les logs, `Outil lache` et `Preuve evacuee dehors` ont le **même numéro d'image** ([622], 1 ms d'écart). Le gestionnaire de minuteries passe plus tard **dans la même image**, après la fonction en cours. Le comportement est le bon (on sort bien de `Poser`), mais le journal et la notion disent « à l'image suivante (≈ 16 ms) ». → doc à corriger (`gameplay-cpp`).
+  2. `UInventaireComponent::RetirerOutil` n'est jamais utile aujourd'hui : G vide déjà l'emplacement avant `Poser`, et un outil rangé n'a pas de collision. Ce n'est pas un défaut : c'est une sécurité pour d'autres façons de lâcher un outil (T009).
+  3. `EstCandidat` accepte **tout** acteur qui a un `UEvidenceComponent`, même une tache. Si, en T011, une tache ou une empreinte avec collision touche une zone Dehors, elle sera évacuée au début de la partie (`ExaminerObjetsDejaPresents`). → à garder en tête pour le placement des zones (orchestrateur / T011).
+  4. Un objet évacué reste figé là où il a été caché (parfois en l'air). Il est invisible et sans collision : sans effet.
+  5. Q11 : à la fin de mission, le couteau « emporté » est lâché par la fin de mission (T007) et tombe dans la maison derrière l'écran de résultat. Le bilan est juste ; c'est seulement visuel, et caché par l'écran.
+
+### Relecture documentation
+- `gameplay-cpp` (T008) : toutes les sections de `CONVENTION.md` ; implémentation expliquée avec le pourquoi ; 6 notions nouvelles, toutes dans `notions.md` avec des ancres valides ; « Pièges / gestes clés » présents. **À corriger (mineur)** :
+  1. §5 dit « Compilation : pas faite » alors que le code a été compilé (Build.bat, `7eed06a`) → mettre le résultat à jour.
+  2. §1 et §2.10 : « texte par défaut du bilan à 8 lignes » → il en a **9**.
+  3. §2.5 et la notion `notion-next-tick` : « une image plus tard (≈ 16 ms) » → « au prochain passage des minuteries, après la fonction en cours (souvent dans la même image) » (voir remarque 1). Le point ouvert 2 (« Famille = Corps pour le couteau ») est dépassé par D028 : le signaler comme tranché.
+- `editeur-contenu` (T008) : gestes clic par clic, correspondance MCP → geste manuel (§8), écarts justifiés (pivot `SM_Cube`, marquage caché par le rebord), 2 notions ajoutées, ancres valides (`notion-z-fighting` existait déjà).
+- Fiche : procédure Q0–Q12 exacte (toutes les valeurs attendues retrouvées au dixième près). Le *Fil pédagogique* se remplit à la validation (normal).
+- Périmètre Git (`e13c1be..HEAD`) : `Source/Nettoyeur/Mission/*`, `Evidence/*`, `Outils/InventaireComponent.*`, `Content/Nettoyeur/Preuves/*` (2 types, 2 BP), 5 acteurs externes de `Lvl_FirstPerson`, doc. Tous autorisés par la fiche ; tous les `.uasset` en LFS ; rien dans `Saved/`, `Intermediate/`, `Binaries/`.
+
+### Procédure de validation pour le développeur
+1. Ouvrir `Lvl_FirstPerson` → **Jouer**. Le mot orange **DEHORS** est visible à gauche devant toi.
+2. **Lancer le couteau** : vise le petit bâton posé sur la plate-forme (1,5 m devant, à gauche), **clic droit maintenu** → avance jusqu'au bord de la plate-forme face au mot DEHORS → **clic gauche** (l'arc apparaît) → molette pour que l'arc finisse sur la plaque orange → **relâche le clic droit**. Le couteau disparaît en entrant dans la zone. Console (`²`/`` ` ``) → `Nettoyeur.Score` : **71,4 %**, total **21**.
+3. **Partie de corps** : nouvelle partie ; même geste avec la sphère → elle **reste** visible ; le message « Il faut le mettre dans la housse » s'affiche au-dessus de la ceinture quelques secondes. `Nettoyeur.Score` : 100 %.
+4. **Lâcher en Grab** : nouvelle partie ; saisis le couteau (clic droit maintenu), descends de la plate-forme et marche dans la zone en le tenant : il ne disparaît **pas** ; relâche le clic droit dans la zone → il disparaît aussitôt.
+5. **Outil** : ramasse la serpillière (**F**), sors-la (**&**/**1**), essuie une tache (**E**) ; va dans la zone serpillière en main : rien ; appuie sur **G** → elle disparaît ; `Nettoyeur.Inventaire` → emplacement vide.
+6. **G1 — écran de résultat** : `Nettoyeur.Mission.Echapper` → l'écran montre **9 lignes entières**, dont « Preuves emportées avec toi » et « Preuves évacuées dehors ». Si le bas est coupé : `WBP_Resultat` → Concepteur → `TexteDetails` → Police → Taille **22** → Compiler → Enregistrer (fiche, G1).
+7. **Fin normale** : refais 2 puis 5, puis `Nettoyeur.Mission.FinChrono` → « Preuves évacuées dehors : 2 » ; la police ne voit ni le couteau ni la serpillière (`Nettoyeur.ListePreuves` : les deux en `Emplacement=HorsZone … VuePolice=non Evacuee=oui`).
+8. Si tout est conforme : valider T008 ; demander à `gameplay-cpp` les 3 corrections de doc ci-dessus et à l'orchestrateur de remplir le Fil pédagogique.
+
+---
+
 ## QA T007 — Mission MVP, menus et écran de résultat — 2026-12-10
 **Verdict :** ✅ **Validé QA** (avec 1 correction de doc demandée à l'orchestrateur et 4 contrôles laissés au développeur). Branche `tache/T007-mission-menus`, HEAD `0f2b7e3`, éditeur ouvert, MCP Unreal joignable.
 
