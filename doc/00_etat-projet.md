@@ -75,7 +75,7 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-Aucune (T012 validée le 2026-12-14). Fin du Sprint 1 : merges faits (2026-12-14) ; restent tag `sprint-01`, release GitHub (D041), Fils pédagogiques en retard, rétrospective.
+Aucune (T012 validée le 2026-12-14). **Sprint 1 terminé** (2026-12-17) : tout est mergé, tag `sprint-01`, release https://github.com/Sanedoma/Nettoyeur_PFR_gtech/releases/tag/sprint-01. Prochain : Sprint 2 (à définir avec le développeur).
 
 ## Sprint en cours
 **Sprint 1 — MVP « la maison »** (`doc/sprints/sprint-01-mvp-maison.md`, D023, D024) : T006 → T012, fin = exécutable Windows.

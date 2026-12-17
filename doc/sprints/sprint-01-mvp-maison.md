@@ -1,6 +1,6 @@
 # Sprint 1 — MVP « la maison »
 
-**Statut :** Terminé (2026-12-09 → 2026-12-17) — tag `sprint-01` et release GitHub (D041) après accord du développeur
+**Statut :** ✅ Terminé (2026-12-09 → 2026-12-17) — tag `sprint-01`, release GitHub publiée : https://github.com/Sanedoma/Nettoyeur_PFR_gtech/releases/tag/sprint-01
 **Décisions :** D023 (organisation en sprints), D024 (règles du MVP)
 
 ## Objectif
@@ -34,7 +34,7 @@
 - [x] Toutes les tâches du backlog sont **✅ validées** par le développeur et mergées dans `master` dans l'ordre D011.
 - [x] Un **exécutable Windows** (`Nettoyeur.exe`, configuration Development ou Shipping) se lance sur le menu principal. On peut y jouer une mission jusqu'au résultat (succès **et** échec) puis revenir au menu, sans crash.
 - [x] Le `00_etat-projet.md`, la feuille de route et les fiches sont à jour. Chaque fiche a son **Fil pédagogique**.
-- [ ] Tag Git `sprint-01` et release GitHub (D041). Rétrospective écrite ✅.
+- [x] Tag Git `sprint-01` et release GitHub (D041, zip Shipping 359 Mo). Rétrospective écrite.
 
 ## Backlog du sprint
 Ordre de réalisation : une tâche code à la fois. Les tâches art peuvent avancer en parallèle (§4 de `CLAUDE.md`).
