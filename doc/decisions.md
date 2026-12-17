@@ -214,3 +214,22 @@ Correctif de code accepté dans T011 (comme D035, D036). Les remarques 2 (housse
 
 Créée avec `gh release create` par l'orchestrateur, **après l'accord explicite du développeur** (publication). Complète D023 et `doc/sprints/README.md`.
 **Raison :** garder une trace jouable et téléchargeable de chaque étape du projet.
+
+## D042 — Sprint 2 : « Plus de façons de dissimuler » — 2026-12-17
+**Décision (développeur) :** le Sprint 2 reste dans la maison et enrichit la dissimulation :
+- lampe UV ;
+- traces du joueur (pas dans le sang, empreintes sans gants) ;
+- contenants (armoire, sacs poubelle, housse sur un même composant) ;
+- se cacher (accroupi, armoire) ;
+- recouvrir (tapis, tableau) et casser (débris) ;
+- ajustements du Sprint 1.
+
+La **piste art** avance en parallèle : A001, puis A002, puis A003, adaptée au kit de `L_Maison`. Le van, le QG et la boutique restent pour un sprint suivant. Backlog : `doc/sprints/sprint-02-dissimuler.md` (T013–T020).
+
+Règles à trancher au démarrage des tâches, avec une proposition :
+- la police a une lampe UV à ses arrêts (proposé : oui) ;
+- les morceaux de corps vont dans un sac (proposé : oui, sauf le tronc) ;
+- la police n'ouvre pas l'armoire (proposé : non au Sprint 2) ;
+- ce que compte le total du score de la police (T013).
+
+**Raison :** choix du développeur entre trois directions (dissimuler, van, art) ; c'est la suite la plus directe des systèmes du Sprint 1.

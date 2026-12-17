@@ -8,6 +8,8 @@
 
 > **2026-12-09 — passage aux sprints (D023).** Ce fichier devient le **backlog produit** : tout ce que le jeu fera un jour. L'ordre de travail est donné par les sprints (`doc/sprints/`). Le **Sprint 1** (MVP « maison », D024) prend les numéros **T006 à T012** : voir `doc/sprints/sprint-01-mvp-maison.md`. Pour éviter les doublons de numéros, les anciennes entrées T007 à T020 ci-dessous sont renommées **B07 à B20** (B = backlog). Elles recevront un vrai numéro de tâche quand un sprint les prendra. Ce que le Sprint 1 en couvre déjà en version simplifiée est indiqué entre crochets.
 
+> **2026-12-17 — Sprint 2 (D042).** Il prend, en version maison : B09 (contenants armoire et sacs, T016), B10 (cassables, T018), B11 (traces du joueur, T015), B12 (recouvrir tapis et tableau, T018), B13 (lampe UV, T014), B14 (s'accroupir et se cacher dans l'armoire, T017). Voir `doc/sprints/sprint-02-dissimuler.md`.
+
 ## Principes d'architecture qui tiennent toute la feuille de route
 1. **Preuve = étiquette** (`UEvidenceComponent`) posée sur n'importe quel acteur ; des **composants de règle** font varier son intensité / état ; le **registre** (`UEvidenceSubsystem`) calcule le score. Personne d'autre ne calcule de score.
 2. **Interaction = visée unique + profil** (`UInteractionComponent`, `UInteractionProfileComponent`) ; une action n'est proposée que si la cible l'accepte **et** si l'outil tenu la permet.
