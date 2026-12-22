@@ -10,7 +10,7 @@
 **Étape du GDD :** préparation de l'étape 9, §6.2 (objets physiques).
 **Branche :** `art/A001-test-pipeline` (non changée, **aucun commit** : consigne de l'orchestrateur).
 
-> Import, Blueprint et essais ont été faits par le MCP Unreal. Le §4 donne les gestes équivalents dans l'éditeur ; je ne les ai pas rejoués à la souris. Pour les options de la fenêtre d'import, je donne le nom **anglais** : je n'ai pas relevé leur traduction dans l'éditeur français.
+> Import, Blueprint et essais ont été faits par le MCP Unreal. Le §4 donne les gestes équivalents dans l'éditeur ; je ne les ai pas rejoués à la souris. Pour les options de la fenêtre d'import, je donne le nom **anglais** : je n'ai pas relevé leur traduction dans l'éditeur français. *Offset Rotation* et *Import Collisions* sont les noms écrits dans le code d'Unreal 5.7 (relevés par `qa`, vérifiés).
 
 ### 1. Fichiers créés / modifiés
 - `Content/Nettoyeur/Props/SM_Seau.uasset` — créé — le mesh importé de `Art/Export/Props/SM_Seau.fbx`.
@@ -36,7 +36,7 @@ Aucun réglage de projet modifié.
 | Import Skeletal Meshes / Import Animations | décochés | ni os ni animation |
 | Combine Static Meshes | coché | pipeline §8 |
 | **Build Nanite** | **décoché** (coché par défaut) | voir §7 |
-| **Collision** | **coché** | sinon la forme `UCX_` du FBX n'est pas importée non plus |
+| **Import Collisions** | **coché** | sinon la forme `UCX_` du FBX n'est pas importée non plus |
 | **Fallback Collision Type** | **None** (*Convex 18DOP* par défaut) | interdit à Unreal d'inventer une collision si aucune `UCX_` n'est trouvée |
 | **Recompute Normals** | **décoché** (coché par défaut) | garde les arêtes nettes faites dans Blender (essai ci-dessous) |
 | Import Materials / Import Textures | décochés | pipeline §8 |
@@ -47,8 +47,8 @@ Aucun réglage de projet modifié.
 > **Notion nouvelle — Recalculer les normales à l'import (*Recompute Normals*)** <a id="notion-recompute-normals"></a>
 > Une [normale](blender-modelisation.md) dit dans quelle direction un point « regarde », donc comment il prend la lumière. À une arête nette, un même point a **deux** normales, une par côté : c'est ce qui rend l'angle visible. Le FBX contient les normales choisies dans Blender. Si *Recompute Normals* est coché, Unreal les jette et les recalcule. (Ajoutée à `doc/notions.md`.)
 
-> **Notion nouvelle — Collision importée et collision de repli (*Collision*, *Fallback Collision Type*)** <a id="notion-collision-repli"></a>
-> L'ancienne case *Generate Missing Collision* est remplacée par deux réglages. *Collision* autorise l'import des formes `UCX_` ; *Fallback Collision Type* dit quoi fabriquer **s'il n'y en a pas**. Pour un objet qui a ses `UCX_` : *Collision* coché et repli sur **None**. (Ajoutée à `doc/notions.md`.)
+> **Notion nouvelle — Collision importée et collision de repli (*Import Collisions*, *Fallback Collision Type*)** <a id="notion-collision-repli"></a>
+> L'ancienne case *Generate Missing Collision* est remplacée par deux réglages. *Import Collisions* autorise l'import des formes `UCX_` ; *Fallback Collision Type* dit quoi fabriquer **s'il n'y en a pas**. Pour un objet qui a ses `UCX_` : *Import Collisions* coché et repli sur **None**. (Ajoutée à `doc/notions.md`.)
 
 **Mesures** (éditeur de mesh → **Détails** et texte du viewport ; vue **Collision simple** pour la forme verte) :
 
@@ -77,13 +77,13 @@ Aucun réglage de projet modifié.
 |---|---|
 | par défaut (premier import) | **+Y** |
 | *Force Front X Axis* coché (écarté, §4.4) | **+X** |
-| ***Import Offset Rotation*, lacet (Yaw) = −90°** (**état livré**, §4.4) | **+X**, mêmes sommets que la ligne précédente |
-| *Import Offset Rotation*, lacet (Yaw) = +90° | −X |
+| ***Offset Rotation*, lacet (Yaw) = −90°** (**état livré**, §4.4) | **+X**, mêmes sommets que la ligne précédente |
+| *Offset Rotation*, lacet (Yaw) = +90° | −X |
 
 La collision tourne avec le mesh dans les variantes. Réglage retenu et application : §4.4.
 
-> **Notion nouvelle — Mettre l'avant sur +X à l'import (*Import Offset Rotation*, *Force Front X Axis*)** <a id="notion-force-front-x"></a>
-> Dans Unreal, « devant » est l'axe **+X** : c'est la flèche rouge, et c'est ce que rend *Get Actor Forward Vector*. Un objet dont l'avant regarde +Y paraît donc tourné d'un quart de tour pour le code. Deux options tournent l'objet pendant l'import : *Import Offset Rotation* (un angle choisi, mémorisé dans l'asset) et *Force Front X Axis* (une case, oubliée au réimport, voir §4.4). (Ajoutée à `doc/notions.md`.)
+> **Notion nouvelle — Mettre l'avant sur +X à l'import (*Offset Rotation*, *Force Front X Axis*)** <a id="notion-force-front-x"></a>
+> Dans Unreal, « devant » est l'axe **+X** : c'est la flèche rouge, et c'est ce que rend *Get Actor Forward Vector*. Un objet dont l'avant regarde +Y paraît donc tourné d'un quart de tour pour le code. Deux options tournent l'objet pendant l'import : *Offset Rotation* (un angle choisi, mémorisé dans l'asset) et *Force Front X Axis* (une case, oubliée au réimport, voir §4.4). (Ajoutée à `doc/notions.md`.)
 
 #### 4.2 Créer `BP_Seau`
 Modèle : `BP_ObjetPull_Test`, relu avant (mesh en racine, *PhysicsActor*, profil [Pull]).
@@ -91,7 +91,7 @@ Modèle : `BP_ObjetPull_Test`, relu avant (mesh en racine, *PhysicsActor*, profi
 2. Panneau **Composants (Components)** → **Ajouter (Add)** → **Static Mesh**, nommé `StaticMesh`. Glisse-le **sur** `DefaultSceneRoot` pour en faire la [nouvelle racine](#notion-changer-racine).
 3. `StaticMesh` sélectionné, panneau **Détails** :
    - *Static Mesh* = `SM_Seau` ; *Mobilité (Mobility)* = **Déplaçable (Movable)** ;
-   - *Collision Presets* = **PhysicsActor** ; *Simulate Physics* **coché** ;
+   - *Collision Presets* = **PhysicsActor** ; *Simulate Physics* **coché** ; puis la correction du §4.5 (*Pawn* = Ignore) ;
    - *Mass (kg)* : case cochée, **1,2** ([masse imposée](#notion-masse-override)). Estimation pour un seau vide de 30 cm. Sans elle, Unreal calculerait la masse d'un bloc **plein**, car la collision est pleine.
 4. **Ajouter** → **Interaction Profile**, nommé `InteractionProfile` → **Détails** → *Allowed Interactions* → **+** → **Pull**.
 5. **Compiler (Compile)** puis **Enregistrer (Save)**. L'Event Graph reste vide.
@@ -104,7 +104,7 @@ Modèle : `BP_ObjetPull_Test`, relu avant (mesh en racine, *PhysicsActor*, profi
 Pourquoi ici : c'est la zone des objets de test, et le trajet du policier passe à environ 90 cm. Sa capsule fait 35 cm de rayon, il ne touche donc pas le seau.
 
 #### 4.4 Réimporter avec l'avant sur +X (décision D044)
-**Réglage retenu :** *Import Offset Rotation*, lacet (Yaw) = **−90°** ; *Force Front X Axis* **décoché** ; le reste comme au §4.1.
+**Réglage retenu :** *Offset Rotation*, lacet (Yaw) = **−90°** ; *Force Front X Axis* **décoché** ; le reste comme au §4.1.
 1. Clic droit sur `SM_Seau` → **Réimporter (Reimport)**, avec ce réglage. Fait par le MCP avec la fonction de réimport d'Unreal, sur le même asset ; je ne l'ai pas refait à la souris, ni vérifié où la fenêtre montre cette option pendant un réimport.
 2. **Enregistrer (Save)**.
 
@@ -118,15 +118,27 @@ Pourquoi ici : c'est la zone des objets de test, et le trajet du policier passe 
 | Matériau, Nanite | `MI_Corps_Metal` conservé, Nanite non |
 | `BP_Seau` et l'acteur placé | pointent toujours vers `SM_Seau` ; physique, masse 1,2 kg, [Pull] et position inchangés |
 
-**Contrôle du réimport.** Asset enregistré, relu depuis le disque, puis réimporté **deux fois** sans rien préciser : mêmes valeurs à chaque fois. La rotation est mémorisée et **ne se cumule pas**. *Collision*, *Fallback Collision Type*, *Recompute Normals* et Nanite sont mémorisés aussi.
+**Contrôle du réimport.** Asset enregistré, relu depuis le disque, puis réimporté **deux fois** sans rien préciser : mêmes valeurs à chaque fois. La rotation est mémorisée et **ne se cumule pas**. *Import Collisions*, *Fallback Collision Type*, *Recompute Normals* et Nanite sont mémorisés aussi.
 
-**Pourquoi *Force Front X Axis* a été écarté.** Je l'avais d'abord appliqué : l'avant arrivait bien sur +X. Mais cette case n'est pas enregistrée dans l'asset : après relecture depuis le disque, un réimport simple a remis l'avant sur **+Y**. Le code d'Unreal 5.7 le confirme : `UInterchangeAssetImportData::Serialize` écrit les réglages du pipeline (dont *Import Offset Rotation*), pas ceux du lecteur FBX (dont *Force Front X Axis*). Les deux donnent les mêmes sommets. **Ne pas les cumuler** : cela ferait deux quarts de tour.
+**Pourquoi *Force Front X Axis* a été écarté.** Je l'avais d'abord appliqué : l'avant arrivait bien sur +X. Mais cette case n'est pas enregistrée dans l'asset : après relecture depuis le disque, un réimport simple a remis l'avant sur **+Y**. Le code d'Unreal 5.7 le confirme : `UInterchangeAssetImportData::Serialize` écrit les réglages du pipeline (dont *Offset Rotation*), pas ceux du lecteur FBX (dont *Force Front X Axis*). Les deux donnent les mêmes sommets. **Ne pas les cumuler** : cela ferait deux quarts de tour.
 
 `BP_Seau` et l'acteur du niveau ont été réenregistrés sans changement de valeur : la relecture du mesh les avait marqués modifiés.
 
+#### 4.5 Correction D1 : le joueur ne touche plus le seau (D045)
+**Défaut trouvé par `qa` :** poussé ou tiré contre un mur, le seau traversait le décor. *PhysicsActor* bloque la capsule du joueur ; un objet de 1,2 kg coincé entre elle et un mur est éjecté. Même problème et même remède que pour les outils et la housse, qui le règlent en C++ ; ici, un réglage du Blueprint suffit.
+1. Ouvre `BP_Seau`, composant `StaticMesh`, panneau **Détails** → **Collision**.
+2. *Collision Presets* → **Custom** (voir [Collision personnalisée](#notion-collision-custom)). Garde *Collision Enabled* = **Query and Physics** et *Object Type* = **PhysicsBody**.
+3. Ligne **Pawn** → **Ignore**. Toutes les autres restent sur **Block** : *Visibility* (la visée), *WorldStatic* (murs et sol), *PhysicsBody*, etc.
+4. *Can Character Step Up On* = **No** (il était sur Yes).
+5. **Compiler**, **Enregistrer**.
+
+Relu depuis le disque : réglages présents. L'acteur placé dans `Lvl_FirstPerson` en hérite, sans surcharge de collision. Il ne les a montrés qu'après rechargement du niveau ; juste après la relecture du Blueprint, il affichait encore l'ancien profil.
+
+Conséquence voulue : le joueur **traverse** le seau au lieu de le pousser du pied. Les amortissements ajoutés aux outils n'ont pas été repris (hors demande).
+
 ### 4 bis. Export / import
 - `Art/Export/Props/SM_Seau.fbx` → `Content/Nettoyeur/Props/SM_Seau`.
-- Écarts avec `doc/art/pipeline.md` §8 : *Collision* **coché** avec repli **None** (le pipeline dit *Generate Missing Collision* décoché) ; *Recompute Normals* **décoché** (absent du pipeline) ; `MI_Corps_Metal` au lieu de `MI_Gris`, qui n'existe pas.
+- Écarts avec `doc/art/pipeline.md` §8 : *Import Collisions* **coché** avec repli **None** (le pipeline dit *Generate Missing Collision* décoché) ; *Recompute Normals* **décoché** (absent du pipeline) ; `MI_Corps_Metal` au lieu de `MI_Gris`, qui n'existe pas.
 - Mesures : tableau du §4.1.
 
 ### 5. Compilation et tests
@@ -149,6 +161,7 @@ Pourquoi ici : c'est la zone des objets de test, et le trajet du policier passe 
 | Nettoyer `BP_TacheSang_1`, éponge en main | inchangé | « E : Nettoyer (Éponge) », tache disparue |
 
 - **Après le réimport (+X, fait alors avec *Force Front X Axis* ; mêmes sommets et même collision que la version livrée)**, nouvel essai court en Play : se pose à Z 210,0, prompt affiché, tiré (penche de 2,3° au point mesuré), lâché, se repose droit en 0,7 s ; couché, il est stable et s'endort. Les essais du tableau datent d'avant le réimport.
+- **Après la correction D1** (Play, `slomo` 0,05 pour les passages) : prompt inchangé ; joueur passé à travers le seau **3 fois sur 3**, le seau ne bouge pas ; seau tiré en avançant 1,5 s contre `Mur_Cachette` **3 fois**, il reste du côté du joueur et ne passe pas sous le sol. Lâché là, il finit droit, couché ou appuyé, à cheval sur le bord de la plateforme.
 - **Aspect** (captures relues) : debout, l'intérieur est visible, sans trou, l'anse est propre. Couché sur l'anse, la poignée entre dans le sol de **14 mm** (calculé avec les sommets du mesh). On la voit s'enfoncer de près ; je ne la trouve pas gênante à hauteur de joueur.
 - Pendant le Play, l'éditeur affichait « Video memory has been exhausted », environ 600 Mo de trop. Blender était ouvert en même temps ; je n'ai pas cherché la cause.
 
@@ -156,16 +169,17 @@ Pourquoi ici : c'est la zone des objets de test, et le trajet du policier passe 
 Aucun commit. À committer : les trois `.uasset` du §1 et les trois fichiers de doc. `git check-attr filter` sur `SM_Seau.uasset` → **lfs**.
 
 ### 7. Résultat et points ouverts
-- **Orientation : réglée, l'avant est sur +X** (*Import Offset Rotation*, lacet −90°, D044). Pour les meshes à os, à tester à part.
+- **Orientation : réglée, l'avant est sur +X** (*Offset Rotation*, lacet −90°, D044). Pour les meshes à os, à tester à part.
 - **Nanite : non** (retenu en D044) pour les props de cette taille. Nanite sert surtout aux meshes très denses ; à 1 480 triangles, le gain attendu est négligeable. C'est un raisonnement, je n'ai pas mesuré les performances. Attention, la case est **cochée par défaut**.
 - `SM_TacheSang` (J001) a été importée avec *Recompute Normals* coché. Non modifiée.
-- **Pas testé :** le jeu à vitesse et fluidité normales, à la main ; le **Reimport** par le menu, à la souris ; le seau contre un mur, une marche ou au bord du vide ; le choc avec le policier ; la perte de vitesse éventuelle du joueur.
+- **Pas testé :** le jeu à vitesse et fluidité normales, à la main ; le **Reimport** par le menu, à la souris ; le choc avec le policier, dont la capsule est aussi concernée par *Pawn* = Ignore.
 - L'éditeur signale comme modifiés `SM_Cylinder` et `SM_QuarterCylinder` (`Content/LevelPrototyping/Meshes`). Ils sont apparus dans cette liste pendant mes imports d'essai, cause inconnue. **Je ne les ai pas enregistrés**, et `git status` ne montre aucun changement dans `Content/LevelPrototyping` ; répondre « ne pas enregistrer » à la fermeture.
 
 ### 8. Pièges pour le fil pédagogique
-- Décocher *Collision* parce qu'on a déjà des `UCX_` : on perd justement les `UCX_`.
+- Décocher *Import Collisions* parce qu'on a déjà des `UCX_` : on perd justement les `UCX_`.
 - *Recompute Normals* coché : l'objet paraît mou, et on cherche l'erreur dans Blender alors qu'elle est à l'import.
 - *Force Front X Axis* est oublié quand l'asset est relu depuis le disque : un réimport simple remet l'avant sur +Y.
+- Un objet léger qui bloque le joueur finit éjecté à travers un mur. Essayer aussi contre les murs, pas seulement en terrain dégagé.
 - Un objet rond cache un problème d'orientation : c'est l'anse qui l'a révélé.
 
 ## T012 — Exécutable du Sprint 1 (packaging Development et Shipping) — 2026-12-14

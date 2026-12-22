@@ -1,7 +1,7 @@
 # Pipeline Blender → Unreal — NETTOYEUR
 
 > Tenu par l'orchestrateur. Les agents de la piste art et `editeur-contenu` **suivent ce document à la lettre**.
-> **Version 1 — 2026-12-22.** Réglages essayés sur un vrai objet, le seau (A001, D044). Ce qui porte encore une mention **[À valider …]** ou **[À fixer …]** n'a pas été essayé : c'est une valeur de départ, à vérifier dans la tâche citée.
+> **Version 1 — 2026-12-22.** L'export et l'import d'un **mesh statique sans texture** ont été essayés sur un vrai objet, le seau (A001, D044). **Pas encore essayé**, donc valeurs de départ à vérifier au premier cas réel : les textures (§6), tout ce qui concerne les meshes squelettés (colonne SK des §7 et §8, §9, préréglage `Nettoyeur_SK`, qui n'existe pas encore) et l'installation du préréglage sur un autre poste.
 
 ## 1. Outils
 
@@ -52,7 +52,7 @@ Noms sans accents ni espaces. Mots en PascalCase séparés par `_` pour les vari
 
 - **Unités** : Propriétés de la scène → Unités → Système **Métrique**, Échelle d'unité **1,0**, Longueur **Mètres**. 1 unité Blender = 1 m = 100 unités Unreal.
 - **Taille réelle** : un objet a ses vraies dimensions (porte ≈ 0,90 × 2,10 m, hauteur sous plafond ≈ 2,50–2,70 m, plan de travail ≈ 0,90 m). Vérifier avec le panneau `N` → **Élément** → Dimensions.
-- **Orientation** : l'avant de l'objet regarde vers **−Y** dans Blender, le haut vers **+Z**. Dans Unreal, l'avant arrive vers **+X** si *Import Offset Rotation* a un lacet de −90° à l'import (§8) ; sans ce réglage, il arrive vers **+Y** (mesuré avec l'anse du seau).
+- **Orientation** : l'avant de l'objet regarde vers **−Y** dans Blender, le haut vers **+Z**. Dans Unreal, l'avant arrive vers **+X** si *Offset Rotation* a un lacet de −90° à l'import (§8) ; sans ce réglage, il arrive vers **+Y** (mesuré avec l'anse du seau).
 - **Repère d'avant** : un objet presque symétrique garde un détail visible du côté de son avant (l'anse du seau), pour contrôler l'orientation après l'import.
 - **Pivot (origine)** :
   - objet posé au sol (meuble, seau) : au **centre de la base** ;
@@ -67,6 +67,7 @@ Noms sans accents ni espaces. Mots en PascalCase séparés par `_` pour les vari
 ## 5. Collisions
 
 - Objet interactif (Grab, Pull, contenant) : **collision simple obligatoire**. Une à quatre boîtes ou volumes convexes `UCX_<NomDuMesh>_00…` modélisés dans le même `.blend`, exportés **avec** le mesh.
+- **Petit objet physique** (que le joueur porte ou tire) : dans son Blueprint, réponse de collision **Pawn = Ignore** et *Can Character Step Up On* = **No** (D045). Sinon, le joueur le pousse à travers les murs ou sous le sol.
 - Architecture : boîtes `UCX_` simples, ou collision générée par Unreal si la forme est une boîte.
 - Jamais de collision « Use Complex as Simple » sur un objet qui simule la physique.
 
@@ -108,9 +109,9 @@ Content Browser → dossier cible → **Import** → choisir le `.fbx` :
 |---|---|---|
 | Skeletal Mesh | ❌ | ✅ |
 | Skeleton | — | **SK_Mannequin** existant pour les personnages (voir `decisions.md`), sinon créer |
-| Import Offset Rotation | lacet (Yaw / Z) **−90°** : l'avant arrive sur +X, et l'asset garde ce réglage (D044) | **[À valider avec le premier SK]** |
+| Offset Rotation | lacet (Yaw / Z) **−90°** : l'avant arrive sur +X, et l'asset garde ce réglage (D044) | **[À valider avec le premier SK]** |
 | Force Front X Axis | ❌ (même effet, mais l'asset ne le mémorise pas : un réimport remettrait l'avant sur +Y) | ❌ |
-| Collision | ✅ (selon l'aide de l'option, décochée, les `UCX_` ne seraient pas importées non plus) | — |
+| Import Collisions | ✅ (mesuré : décochée, les `UCX_` ne sont pas importées) | — |
 | Fallback Collision Type | **None** si `UCX_` présent, sinon une forme simple (boîte ou convexe) | — |
 | Recompute Normals | ❌ (coché par défaut : il efface les arêtes nettes réglées dans Blender) | **[À valider avec le premier SK]** |
 | Combine Meshes | ✅ | — |

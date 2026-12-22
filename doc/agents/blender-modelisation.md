@@ -151,7 +151,7 @@ Propriétés → **Matériau → Nouveau**, nommé `MI_Seau`. BSDF guidé : Coul
 
 **Points ouverts**
 - **Orientation dans Unreal : non confirmée.** Le pipeline attend l'avant vers +X. Or J001, exportée avec le même préréglage, est arrivée avec 60 cm en X et 45 cm en Y, comme dans Blender : les axes X et Y n'ont pas été échangés. L'avant du seau risque donc d'arriver sur l'axe **Y**. À mesurer à l'import grâce à l'anse.
-- Le préréglage `Nettoyeur_SM` n'existe que dans `%APPDATA%` du développeur, pas dans le dépôt.
+- Le préréglage `Nettoyeur_SM` n'existe que dans `%APPDATA%` du développeur, pas dans le dépôt. *(Orchestrateur, 2026-12-22 : une copie est maintenant versionnée dans `Art/Presets/`.)*
 
 ## J001 — Tache de sang (Blender) — 2026-11-16
 

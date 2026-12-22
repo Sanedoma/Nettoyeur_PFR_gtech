@@ -1,6 +1,6 @@
 # A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
 
-**Statut :** Renvoyé à editeur-contenu (QA du 2026-12-22 : défaut D1, voir la fin de la fiche)
+**Statut :** Prêt pour QA (D1 corrigé)
 **Piste :** Art
 **Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
 **Branche :** `art/A001-test-pipeline`
@@ -63,11 +63,11 @@ _2026-12-22 — détail dans `doc/agents/editeur-contenu.md`, entrée A001._
 
 - **Livré :** `SM_Seau` et `BP_Seau` dans `Content/Nettoyeur/Props/` ; un `BP_Seau` dans `Lvl_FirstPerson` en (50 ; −190 ; 211).
 - **Mesuré dans Unreal :** 30,1 × 30,0 × 30,0 cm, pivot au centre de la base, 1 480 triangles, 1 UV, 1 emplacement `MI_Seau`, 1 collision convexe, aucun avertissement d'import.
-- **Orientation : l'avant est sur +X**, avec *Import Offset Rotation* = −90° en lacet et *Force Front X Axis* décoché (D044). Sans réglage, il arrive sur +Y.
+- **Orientation : l'avant est sur +X**, avec *Offset Rotation* = −90° en lacet et *Force Front X Axis* décoché (D044). Sans réglage, il arrive sur +Y.
 - **Réimport vérifié :** après relecture depuis le disque, deux réimports simples donnent le même résultat, sans rotation cumulée. Matériau, collision, normales et `BP_Seau` sont conservés.
 - **Pourquoi pas *Force Front X Axis* :** même résultat au premier import, mais la case n'est pas mémorisée dans l'asset ; un réimport simple a remis l'avant sur +Y.
-- **`BP_Seau` :** mesh en racine, *PhysicsActor*, *Simulate Physics*, masse 1,2 kg, profil [Pull].
-- **Réglages d'import hors pipeline :** *Collision* coché avec repli *None* ; *Recompute Normals* décoché (coché, les arêtes nettes sont perdues).
+- **`BP_Seau` :** mesh en racine, *Simulate Physics*, masse 1,2 kg, profil [Pull]. Collision **Custom** : comme *PhysicsActor*, mais **Pawn = Ignore** ; *Can Character Step Up On* = No.
+- **Réglages d'import hors pipeline :** *Import Collisions* coché avec repli *None* ; *Recompute Normals* décoché (coché, les arêtes nettes sont perdues).
 - **Nanite :** désactivé (D044).
 - **Matériau :** `MI_Corps_Metal` (gris uni existant), provisoire.
 
@@ -83,6 +83,8 @@ _2026-12-22 — détail dans `doc/agents/editeur-contenu.md`, entrée A001._
 _2026-12-22 — détail dans `doc/agents/qa.md`._
 
 **D1 (à corriger par `editeur-contenu`) :** quand le joueur marche dans le seau, ou le tire en avançant contre un mur ou un rebord, le seau peut traverser le décor (contre un mur : 7 essais sur 7 à 60 images/s). `BP_Seau` bloque la capsule du joueur. Avec la réponse de collision **Pawn = Ignore**, comme les outils et la housse (D037) : 0 traversée sur 63 essais.
+
+**Correction de D1 (`editeur-contenu`, 2026-12-22) :** **Pawn = Ignore** dans `BP_Seau` ; l'acteur placé en hérite. Contrôle court en Play : joueur passé à travers le seau 3 fois sur 3 sans le bouger ; seau tiré en avançant contre `Mur_Cachette` 3 fois, 0 traversée. À confirmer par `qa` à 30, 60 et 120 images/s.
 
 ## Tests du développeur
 _À faire après la correction de D1._

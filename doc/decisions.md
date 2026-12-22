@@ -240,9 +240,14 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 
 ## D044 — Import des Static Meshes : avant sur +X, pas de Nanite pour les petits objets — 2026-12-22
 **Décision (orchestrateur, d'après les mesures d'A001) :**
-- *Import Offset Rotation* reçoit un lacet de −90° à l'import de tous les Static Meshes : l'avant modélisé vers −Y dans Blender arrive sur +X dans Unreal. Sans ce réglage, il arrive sur +Y.
+- *Offset Rotation* reçoit un lacet de −90° à l'import de tous les Static Meshes : l'avant modélisé vers −Y dans Blender arrive sur +X dans Unreal. Sans ce réglage, il arrive sur +Y.
 - *Force Front X Axis*, qui a le même effet, est écarté : l'asset ne le mémorise pas, et un réimport simple remet l'avant sur +Y.
 - *Recompute Normals* est décoché, pour garder les arêtes nettes de Blender.
 - Nanite est désactivé pour les petits objets.
 
 **Raison :** +X est l'avant d'un acteur Unreal ; une seule convention évite une rotation à corriger dans chaque Blueprint. Le seau a 1 480 triangles : le gain attendu de Nanite est négligeable (raisonnement, sans mesure). Les meshes à os demanderont leur propre essai.
+
+## D045 — Les petits objets physiques n'arrêtent pas le joueur — 2026-12-22
+**Décision (orchestrateur) :** tout petit objet physique que le joueur porte ou tire reçoit la réponse de collision **Pawn = Ignore**, comme les outils (T006) et la housse (D037). Le joueur et le policier passent à travers au lieu de le pousser ; les murs, le sol et la visée ne changent pas. Les meubles lourds ne sont pas concernés.
+**Raison :** la QA d'A001 a mesuré que le joueur fait passer un seau de 1,2 kg à travers un mur ou sous le sol. Avec Pawn = Ignore, aucune traversée sur 63 essais ; *CCD* ou une masse de 10 kg ne suffisent pas.
+**À vérifier en T019 :** la lampe de `L_Maison`, qui passe parfois sous le sol quand on marche dessus (QA de T013), a peut-être la même cause.
