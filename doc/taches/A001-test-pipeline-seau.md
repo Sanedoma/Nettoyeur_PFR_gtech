@@ -1,6 +1,6 @@
 # A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
 
-**Statut :** Prêt pour QA (D1 corrigé)
+**Statut :** QA OK, attend la validation du développeur
 **Piste :** Art
 **Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
 **Branche :** `art/A001-test-pipeline`
@@ -35,7 +35,7 @@ Si l'objet arrive mal orienté, à la mauvaise taille ou avec des normales fauss
 - [x] `SM_Seau.blend` respecte la checklist du pipeline §10 (valeurs mesurées notées dans le journal).
 - [x] Le `.blend` et le `.fbx` sont suivis par Git LFS (`git lfs ls-files` les liste).
 - [x] Dans Unreal, `SM_Seau` mesure environ 30 cm, est debout, l'avant dans la direction attendue.
-- [ ] La collision simple est présente et correspond à la forme ; le seau tombe et roule de façon crédible. **→ D1**
+- [x] La collision simple est présente et correspond à la forme ; le seau tombe et roule de façon crédible.
 - [x] En jeu : viser le seau affiche « R (maintenir) : Tirer » ; R maintenu le fait glisser au sol ; relâcher le lâche.
 - [x] Non-régression : nettoyage, Pull de `BP_ObjetPull_Test`, prompt inchangés.
 - [x] `doc/art/pipeline.md` passe en version 1 (réglages confirmés ou corrigés).
@@ -86,15 +86,16 @@ _2026-12-22 — détail dans `doc/agents/qa.md`._
 
 **Correction de D1 (`editeur-contenu`, 2026-12-22) :** **Pawn = Ignore** dans `BP_Seau` ; l'acteur placé en hérite. Contrôle court en Play : joueur passé à travers le seau 3 fois sur 3 sans le bouger ; seau tiré en avançant contre `Mur_Cachette` 3 fois, 0 traversée. À confirmer par `qa` à 30, 60 et 120 images/s.
 
+**Contre-vérification (2026-12-22) : D1 corrigé.** 0 traversée sur 63 essais avec le Blueprint enregistré, à 30, 60 et 120 images/s.
+
 ## Tests du développeur
-_À faire après la correction de D1._
 
 **Dans Unreal**, niveau `Lvl_FirstPerson` :
 1. Ouvre `SM_Seau` (`Content/Nettoyeur/Props`). Il est debout, mesure environ 30 cm, et sa poignée est du côté de la flèche rouge (X). Affiche la collision simple : une forme pleine suit le seau.
 2. **Play**, vise le seau : « R (maintenir) : Tirer ». Maintiens **R**, recule, tourne : il glisse derrière toi. Relâche : il se pose.
 3. Tire-le jusqu'à `Mur_Cachette` et continue d'avancer contre le mur : il reste de ton côté.
 4. Tire-le par-dessus le bord du disque central (10 cm), dans les deux sens : il ne passe pas sous le sol.
-5. Marche droit dans le seau, plusieurs fois : il ne disparaît pas.
+5. Marche droit dans le seau, plusieurs fois : tu passes **à travers**, il ne bouge pas. C'est voulu (D045), comme pour les outils et la housse.
 6. Nettoie une tache avec l'éponge et tire le cube `BP_ObjetPull_Test` : comme avant.
 7. Hors Play, clic droit sur `SM_Seau` → **Reimport** : la poignée reste vers X. Ferme sans enregistrer.
 

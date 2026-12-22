@@ -4,6 +4,51 @@
 
 ---
 
+## QA A001 — Contre-vérification de D1 — 2026-12-22
+**Verdict :** ✅ **Validé QA**, en attente du développeur. **D1 est corrigé.**
+Testé sur `art/A001-test-pipeline`, commit `6ce83db`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+Mêmes scripts que l'entrée suivante, sur l'asset enregistré : processus de jeu séparés, pas fixe, vraies *Input Actions* envoyées par script. **Aucune vraie souris, aucune image regardée.**
+
+### Compilation
+Aucune — pas de C++ modifié.
+
+### Critères d'acceptation
+- [x] **Collision et comportement crédible** — le critère qui restait. Les autres étaient déjà validés.
+
+### D1, essais où le seau traverse le décor
+
+| Geste | 30 images/s | 60 images/s | 120 images/s | Avant (30 / 60 / 120) |
+|---|---|---|---|---|
+| Marcher dans le seau posé | 0 sur 7 | 0 sur 7 | 0 sur 7 | 5 / 3 / 0 |
+| Tirer en avançant contre `Mur_Cachette` | 0 sur 7 | 0 sur 7 | 0 sur 7 | 7 / 7 / 5 |
+| Tirer en remontant le bord de 10 cm | 0 sur 7 | 0 sur 7 | 0 sur 7 | 7 / 1 / 1 |
+
+Quand le joueur le traverse, le seau ne bouge pas du tout. Tiré vers le mur puis lâché avant de le toucher : droit et immobile, 9 fois sur 9.
+
+### Réglage relu dans l'éditeur
+- `BP_Seau` : *Custom*, **Pawn = Ignore**, les autres canaux lus sur Block, *PhysicsBody*, *Query and Physics*, *Can Character Step Up On* = No, 1,2 kg.
+- **Acteur placé** : mêmes valeurs. Son fichier n'a pas changé depuis `ee44fc2` et ne contient aucun réglage de collision : il hérite bien du Blueprint.
+
+### Non-régression, à 60 images/s
+- **Seau** : se pose, prompt « R (maintenir) : Tirer », suit (4,5° au plus en marche arrière), se lâche. Chutes, seau couché et roulement : mêmes résultats qu'avant.
+- **Policier** : seau à sa place, puis debout et couché sur le trajet. Il passe, le seau ne bouge pas.
+- **Reste** : `BP_ObjetPull_Test` tiré et lâché, `BP_TacheSang_1` nettoyée à l'éponge, prompts inchangés.
+
+### Relecture documentation
+- **Pipeline** : O1 et O2 sont corrigées. L'en-tête dit maintenant ce qui n'a pas été essayé, et la règle du §5 est claire.
+- **D045** : conforme aux mesures. Pour la lampe, elle parle bien d'une cause possible, à vérifier en T019.
+- **Journal, §4.5** : gestes complets, lien vers la notion valide. O3 est traitée aussi.
+
+### Non testé
+Vraie souris ; **Reimport** par le menu ; `BP_PreuveNettoyable` jusqu'à disparition ; seau dans `L_Maison`.
+
+### Procédure de validation pour le développeur
+`doc/taches/A001-test-pipeline-seau.md`, section « Tests du développeur ».
+
+---
+
 ## QA A001 — Le seau, de Blender à Unreal — 2026-12-22
 **Verdict :** ❌ **Renvoyé à editeur-contenu** pour un seul défaut, D1 (collision de `BP_Seau` avec le joueur). Le mesh, l'export, l'import et le pipeline sont bons.
 Testé sur `art/A001-test-pipeline`, commit `ee44fc2`. Rien n'a été corrigé, enregistré ni commité.
