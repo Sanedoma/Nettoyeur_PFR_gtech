@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** Retour à gameplay-cpp (QA du 2026-12-22 : un choc contre un mur ne fait rien sortir d'une housse peu chargée, défaut Q1)
+**Statut :** Prêt pour QA (Q1 corrigé, compilé le 2026-12-22)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -104,6 +104,18 @@ Rapport complet : `doc/agents/qa.md`, entrée T013.
 - Reproduire : `L_Maison`, ranger un bras dans la housse ouverte, la porter et marcher droit vers un mur nu du salon.
 - Mesuré au moment du choc : le centre de la housse est à 20 à 31 cm de celui du joueur, dont la capsule fait 34 cm de rayon. Avec le corps dedans, le joueur est plus lent, l'écart est de 64 à 80 cm, et un élément sort.
 - Cause probable : `AHousse::TrouverPlace` n'ignore pas le joueur, donc son rayon part de l'intérieur de la capsule et les quatre côtés sont refusés.
+
+### Correction de Q1 (gameplay-cpp, 2026-12-22)
+Cause confirmée : le rayon de `TrouverPlace` partait de l'intérieur de la capsule du joueur. Il ignore maintenant le joueur pour le **trajet**, mais pas pour la **place** ; si les quatre côtés sont pris, il essaie 75 cm plus loin. Un seul fichier : `Corps/Housse.cpp`. Aucun geste éditeur. Détail : `doc/agents/gameplay-cpp.md`, T013 §8.
+
+À revérifier par la QA :
+
+| # | Geste | Attendu |
+|---|---|---|
+| Q1a | Housse ouverte avec 1 bras, puis 1 jambe, puis 2 bras ; marcher de face contre un mur nu | `secousse, choc (cm/s) = 550` environ, puis `… est sorti` : un seul élément |
+| Q1b | Même chose dans un angle de pièce | un élément sort et reste dans la pièce ; le joueur n'est ni projeté ni coincé |
+| Q1c | Le corps, de face puis dans un angle | il sort de face ; en diagonale dans l'angle, rien si aucun choc n'atteint 250 cm/s (pas de ligne `secousse`) |
+| Q1d | Marche, saut, molette, virage normal | rien ne sort |
 
 ### Tests du développeur (après la correction de Q1)
 Porter = **clic droit maintenu**. Garde l'éditeur au premier plan.

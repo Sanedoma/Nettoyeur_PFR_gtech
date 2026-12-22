@@ -33,6 +33,9 @@ namespace
 
 	/** Espace (cm) laisse entre la housse et un element qui en sort. */
 	constexpr float MargeSortie = 5.0f;
+
+	/** Recul (cm) du second essai de TrouverPlace : de quoi passer derriere le joueur (capsule de 68 cm). */
+	constexpr float ReculSortie = 75.0f;
 }
 
 AHousse::AHousse()
@@ -470,31 +473,45 @@ bool AHousse::TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& O
 	Parametres.AddIgnoredActor(this);
 	Parametres.AddIgnoredActor(Element);
 
-	// Les deux grands cotes d'abord, puis les deux bouts.
+	/*
+	 * Q1 (QA T013) : plus on marche vite, plus la housse est en retard sur la main ; contre
+	 * un mur, son centre finit DANS la capsule du joueur. Un rayon parti de la touchait
+	 * toujours le joueur, et les quatre cotes etaient refuses. On l'ignore donc pour le
+	 * TRAJET seulement : la PLACE, elle, doit rester hors de lui (sinon il serait ejecte).
+	 */
+	FCollisionQueryParams ParametresTrajet = Parametres;
+	const APlayerController* Controleur = GetWorld()->GetFirstPlayerController();
+	ParametresTrajet.AddIgnoredActor(Controleur ? Controleur->GetPawn() : nullptr);
+
+	// Les deux grands cotes d'abord, puis les deux bouts ; si tout est pris (un corps dans
+	// un angle), les memes directions un peu plus loin.
 	const FVector Cotes[] = { FVector::RightVector, FVector::LeftVector, FVector::ForwardVector, FVector::BackwardVector };
-	for (const FVector& Cote : Cotes)
+	for (const float Recul : { 0.0f, ReculSortie })
 	{
-		const FVector Direction = CapHousse.RotateVector(Cote);
-
-		// Place prise par l'element dans cette direction : somme de ses demi-tailles
-		// projetees (il peut etre tourne de travers).
-		const FVector DirectionElement = OutRotation.UnrotateVector(Direction).GetAbs();
-		const double Distance = FVector::DotProduct(Cote.GetAbs(), DemiHousse)
-			+ FVector::DotProduct(DirectionElement, DemiTaille) + MargeSortie;
-		const FVector Centre = Depart + Direction * Distance;
-
-		// Rien entre la housse et la place (sinon l'element passerait a travers un mur), et
-		// la place elle-meme est libre. Canal PhysicsBody : ce qui bloquerait l'element.
-		if (GetWorld()->LineTraceTestByChannel(Depart, Centre, ECC_PhysicsBody, Parametres)
-			|| GetWorld()->OverlapBlockingTestByChannel(Centre, OutRotation, ECC_PhysicsBody,
-				FCollisionShape::MakeBox(DemiTaille), Parametres))
+		for (const FVector& Cote : Cotes)
 		{
-			continue;
-		}
+			const FVector Direction = CapHousse.RotateVector(Cote);
 
-		// Le centre des bornes n'est pas forcement le point de pivot du mesh.
-		OutPosition = Centre - OutRotation.RotateVector(BornesLocales.Origin * Echelle);
-		return true;
+			// Place prise par l'element dans cette direction : somme de ses demi-tailles
+			// projetees (il peut etre tourne de travers).
+			const FVector DirectionElement = OutRotation.UnrotateVector(Direction).GetAbs();
+			const double Distance = FVector::DotProduct(Cote.GetAbs(), DemiHousse)
+				+ FVector::DotProduct(DirectionElement, DemiTaille) + MargeSortie + Recul;
+			const FVector Centre = Depart + Direction * Distance;
+
+			// Rien entre la housse et la place (sinon l'element passerait a travers un mur), et
+			// la place elle-meme est libre. Canal PhysicsBody : ce qui bloquerait l'element.
+			if (GetWorld()->LineTraceTestByChannel(Depart, Centre, ECC_PhysicsBody, ParametresTrajet)
+				|| GetWorld()->OverlapBlockingTestByChannel(Centre, OutRotation, ECC_PhysicsBody,
+					FCollisionShape::MakeBox(DemiTaille), Parametres))
+			{
+				continue;
+			}
+
+			// Le centre des bornes n'est pas forcement le point de pivot du mesh.
+			OutPosition = Centre - OutRotation.RotateVector(BornesLocales.Origin * Echelle);
+			return true;
+		}
 	}
 	return false;
 }

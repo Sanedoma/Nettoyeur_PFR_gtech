@@ -81,7 +81,7 @@ L'examen reste **différé** ([`SetTimerForNextTick`](#notion-timer)) : `OnHoldC
 
 **La sortie** (`SortirElement`, différée hors de l'événement physique) :
 1. Le dernier élément rangé sort en premier ; s'il n'a pas la place, on essaie le précédent.
-2. `TrouverPlace` teste les deux côtés puis les deux bouts : pas de mur entre la housse et la place, et la place est libre ([test de chevauchement](#notion-overlap-test)). Aucune place : rien ne sort, l'élément ne traverse jamais un mur.
+2. `TrouverPlace` teste les deux côtés puis les deux bouts, puis les mêmes directions 75 cm plus loin (corrigé après la QA, voir §8) : pas de mur entre la housse et la place, et la place est libre ([test de chevauchement](#notion-overlap-test)). Aucune place : rien ne sort, l'élément ne traverse jamais un mur.
 3. L'élément est détaché, montré, sa physique rallumée ; sa preuve repasse à l'emplacement *Scène* et il saigne à nouveau.
 4. Il est noté dans `SortisRecemment` **avant** de retrouver sa collision : il apparaît dans la zone de dépôt, qui le proposerait tout de suite.
 
@@ -122,7 +122,7 @@ Aucun.
 | Corps tiré sur la housse ouverte | housse déplacée de **0 cm**, corps rangé au relâcher |
 | Housse ouverte portée à 586 cm/s, départs et arrêts nets, saut, virage à 180 °/s | elle fuit, rien ne sort |
 | 6 crans de molette | rien ne sort |
-| Mur pris de face | choc 408 cm/s, un élément sort ; appui prolongé ensuite : rien |
+| Mur pris de face | choc 408 cm/s, un élément sort ; appui prolongé ensuite : rien. *Un seul cas essayé : la QA a montré que les autres échouaient (Q1, §8)* |
 | Regard tourné à 600 °/s, 3 fois | un élément par secousse, le corps en dernier ; aucun ravalé aussitôt |
 | Jambe, puis housse ouverte, reprises et relâchées dans la zone | réexaminées à chaque fois |
 | Corps cloué (`Lvl_FirstPerson`) | « Il faut un pied-de-biche » seul ; après décrochage : « R (maintenir) : Tirer » |
@@ -138,6 +138,36 @@ Aucun commit (fait par l'orchestrateur).
 - **Limite :** la vitesse de marche n'est recalculée qu'à la prise et au lâcher (`UInventaireComponent`, hors périmètre). Un élément qui sort n'allège le joueur qu'à la prise suivante.
 - **Équilibrage (T019) :** la fuite crée des preuves de gravité 2. Porter la housse ouverte sur 10 m coûte environ 12 points si la police voit tout.
 - **T016 :** `MontrerActeur`, `TrouverPlace` et `SortisRecemment` pourront servir aux contenants génériques. Rien n'a été généralisé ici.
+
+### 8. Correction Q1 (retour de QA, 2026-12-22)
+**Défaut.** Avec un bras ou une jambe dans la housse ouverte, un choc de face contre un mur était détecté (573 cm/s), mais rien ne sortait : « pas de place autour ».
+
+**Cause, confirmée par une trace provisoire dans `TrouverPlace` (retirée ensuite).** L'objet tenu suit la main avec du retard, d'autant plus que le joueur va vite. Contre un mur, le centre de la housse finit **dans** la capsule du joueur (20 à 31 cm de son axe, pour 34 cm de rayon). Le rayon qui cherche un mur partait donc de l'intérieur du joueur et le touchait toujours : les quatre côtés étaient refusés. Pourtant, avec un bras ou une jambe, la trace montrait à chaque fois au moins une place libre. Avec un corps, le joueur marche moins vite et reste plus loin : le défaut se voyait rarement.
+
+**Correction, dans `Corps/Housse.cpp` seulement.** Deux questions, deux jeux de paramètres :
+- **le trajet** (y a-t-il un mur entre la housse et la place ?) ignore le joueur ;
+- **la place** (est-elle libre ?) ne l'ignore toujours pas. Sinon l'élément apparaîtrait dans sa capsule et la physique les séparerait violemment.
+
+Si les quatre côtés sont pris (un corps dans un angle de pièce), les mêmes directions sont essayées `ReculSortie` = 75 cm plus loin : l'élément tombe alors au-delà du joueur. Le trajet est vérifié jusque-là, il ne peut pas traverser un mur.
+
+**Pourquoi ne pas ignorer le joueur partout ?** C'était plus court, mais la place du côté du joueur aurait été acceptée. La trace montre qu'elle est prise par lui dans la plupart des chocs de face.
+
+**Essais** (sans rendu, touches injectées, pas fixe de 1/60 s, `L_Maison`) : 4 contenus × 8 situations (mur de face avec la housse à 0, 45 et 90°, angle de pièce, mur ouest, mur longé).
+
+| Contenu | Avant | Après |
+|---|---|---|
+| 1 bras | 2 sorties sur 8 | 8 sur 8 |
+| 1 jambe | 2 sur 8 | 8 sur 8 |
+| 2 bras | 2 sur 8 | 8 sur 8 (un seul bras à la fois) |
+| corps | 5 sur 8 | 7 sur 8 |
+
+- Le huitième essai du corps est normal : en diagonale dans l'angle, aucun choc n'atteint 250 cm/s, donc il n'y a pas de secousse.
+- Après chaque sortie, l'élément est dans la pièce et visible depuis le joueur. Le joueur n'est ni projeté (jamais plus vite que sa marche ou sa chute, 25 cm de déplacement au plus) ni coincé : il repart à chaque fois.
+- Script de la QA (`O.py`) : les 6 contenus perdent un élément, dont les 3 qui échouaient.
+- Marche, saut, 24 crans de molette et virages de 90° en 0,8 s, avec 1, 2 puis 3 éléments : rien ne sort.
+- Compilation : `Succeeded`, 0 erreur, 0 avertissement.
+
+**Reste connu.** Si vraiment aucune place n'existe, rien ne sort et le délai de 2 s court quand même : c'est voulu, sinon le journal se répéterait à chaque contact.
 
 ---
 
