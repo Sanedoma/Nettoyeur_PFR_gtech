@@ -4,6 +4,204 @@
 
 ---
 
+## T013 — Ajustements du Sprint 1 — 2026-12-22
+
+**Objectif :** score de la police en points, housse ouverte qui fuit et perd son contenu quand on la malmène, dépôts fiables (N2, N3), corps tiré au-dessus de la housse (N4), plus de « Tirer » sur un corps cloué.
+**Étape du GDD :** §5.5, §5.6, §9.4 ; décisions D025, D029, D030, D034, D037, D043.
+**Branche :** `tache/T013-ajustements` (pas de commit : l'orchestrateur commite).
+
+### 1. Fichiers créés / modifiés
+Aucun fichier créé. Tous les chemins sont sous `Source/Nettoyeur/`.
+- `Evidence/EvidenceSubsystem.h/.cpp` — `GetScoreVuParPolice()` (%) devient `GetSuspicion()` (points).
+- `Evidence/EvidenceComponent.h/.cpp` — commentaires seulement.
+- `Mission/MissionDataAsset.h` — `SeuilReussite` (25 %) devient `SeuilSuspicion` (13 points).
+- `Mission/MissionTypes.h`, `Mission/MissionSubsystem.cpp` — `FResultatMission::Suspicion` et `SeuilSuspicion`, journaux et commandes en points.
+- `Mission/WidgetResultat.h/.cpp` — verdict et bilan en points.
+- `Mission/WidgetTableauObjectifs.h/.cpp` — nouvelle ligne « Suspicion maximale : 13 points » (`FormatSeuil`).
+- `Mission/ComposantDepot.h/.cpp` — écoute la prise et le lâcher du joueur (N2, N3) ; `MontrerActeur`, l'inverse de `CacherActeur`.
+- `Corps/ComposantSaignement.h/.cpp` — `bActifAuDepart` et `Reprendre()`.
+- `Corps/Housse.h/.cpp` — fuite, secousses, sortie d'un élément, passage du corps (N4).
+- `WidgetInteraction.h/.cpp` — pas de ligne Pull sur un corps cloué.
+- `Police/Policier.cpp` — **hors de la liste de la fiche** : une ligne de journal de la commande de ronde affichait le score de la police en % et appelait la fonction renommée.
+
+### 2. Implémentation du code
+
+#### 2.1 Suspicion en points (D043)
+`GetSuspicion()` additionne `GetContributionVueParPolice()` (gravité × intensité au moment de la vue, 0 si la preuve n'est pas vue) et ne divise plus. Une preuve non vue ne peut donc plus rien changer. Le score de **détection** (%) garde sa formule.
+
+**Pourquoi un nouveau nom pour le seuil ?** Voir la notion ci-dessous. `DA_Mission_Maison` n'enregistrait d'ailleurs pas `SeuilReussite` (il était égal au défaut du C++) : il lit maintenant 13 sans aucun geste dans l'éditeur.
+
+<a id="notion-renommer-uproperty"></a>
+> **Notion nouvelle — Renommer une `UPROPERTY` déjà enregistrée dans un asset**
+> Un asset enregistre ses propriétés **par leur nom**, et seulement celles qui diffèrent de la valeur par défaut. Si tu renommes la variable en C++, l'ancienne valeur n'est plus reconnue : elle est ignorée et la nouvelle variable prend son défaut. C'est un piège quand on veut garder les réglages (il faut alors une redirection `CoreRedirects` dans `DefaultEngine.ini`). Ici c'est voulu : un 25 qui voulait dire « 25 % » ne doit pas être relu comme « 25 points ». (Ajoutée à `doc/notions.md`.)
+
+**Écran de résultat.** Les arguments `{Score}` et `{Seuil}` reçoivent maintenant le **nombre**, plus un texte déjà mis en forme : « 17 » s'écrit sans décimale, « 3,5 » en garde une.
+
+<a id="notion-ftext-plural"></a>
+> **Notion nouvelle — Pluriel dans un `FText` (`|plural`)**
+> `"{Score} {Score}|plural(one=point,other=points)"` : le premier `{Score}` écrit le nombre, le second choisit le **mot** selon ce nombre et la langue. Il faut passer un nombre à l'argument, pas un texte. (Ajoutée à `doc/notions.md`.)
+
+**Tableau des objectifs.** Il ne parlait pas du score. La ligne ajoutée lit le seuil dans le Data Asset : elle ne peut pas contredire la vraie règle.
+
+#### 2.2 N2 et N3 — le même défaut dans `UComposantDepot`
+**Cause de N2.** Le dépôt ne surveillait un objet tenu que s'il était **entré** tenu : tout partait de `OnComponentBeginOverlap`. Un objet déjà dans la zone et repris sur place n'envoie aucun nouvel événement d'entrée, donc le lâcher ne réveillait personne.
+
+**Cause de N3 (la plus probable).** Le même défaut donne exactement le symptôme de la QA. Essai à 9 images/s ; pour la colonne « Ancien code », j'ai neutralisé provisoirement la nouvelle fonction `GererTenue`, puis je l'ai remise :
+
+| Jambe lancée par F3, 9 images/s | Ancien code | Nouveau code |
+|---|---|---|
+| Posée dans la zone, **reprise sur place**, puis lancée | 3 lancers sur 3 sans aucun événement, retombée à y ≈ 1988, au-delà de la zone | 3 sur 3 détectés |
+| Tenue à l'intérieur, lancée à travers la zone | 3 sur 3 détectés | 3 sur 3 détectés |
+
+L'idée « l'objet saute par-dessus la zone entre deux images » ne tient pas : le moteur limite un pas de physique à 1/30 s (`MaxPhysicsDeltaTime`), soit 50 cm à 1500 cm/s, et la zone fait 300 cm. Ce qui reste incertain : le rapport de la QA dit qu'une jambe a été posée dans la zone et qu'une jambe a été lancée, mais pas dans quel ordre. Je ne peux donc pas prouver que son lancer partait d'une reprise sur place.
+
+**Correction.** Le dépôt s'abonne à `OnHoldChanged` du joueur (`EcouterJoueur`) :
+- **prise** : ce qui est tenu et déjà dans le volume entre dans `ObjetsTenus` ;
+- **lâcher ou lancer** : ce qui est dans le volume à cet instant est mis dans `EntreesAExaminer`, sans attendre la minuterie de 0,2 s (en 0,2 s, un objet à 1500 cm/s fait 300 cm).
+
+L'examen reste **différé** ([`SetTimerForNextTick`](#notion-timer)) : `OnHoldChanged` part avant que `ReleaseGrab` donne sa vitesse à l'objet lancé. Conséquence voulue : un objet lancé depuis la zone est déposé, même lancé vers la maison.
+
+#### 2.3 N4 — le corps poussait la housse
+**Cause.** Le corps (70 kg) et la housse (5 kg) sont deux objets physiques qui se bloquent (canal *PhysicsBody*). Tant que R est maintenu, le corps est « porté », donc pas rangé : il poussait la housse devant lui.
+
+**Correction.** Quand un corps non cloué entre dans `ZoneDepot` d'une housse **ouverte**, la housse passe en *Ignore* sur *PhysicsBody* (`MettreAJourPassageCorps`). `ZoneDepot` dépasse la housse de 15 à 20 cm : le réglage change avant le contact. Le sol et les murs (*WorldStatic*) la portent toujours. Elle redevient *Block* quand le corps sort ou est rangé. Si on la ferme avec un corps dessus, on attend qu'il sorte : sinon la physique séparerait violemment deux objets imbriqués.
+
+#### 2.4 Housse portée ouverte
+`MettreAJourPort()` calcule une seule condition, `bPortMaladroit` = **ouverte + non vide + portée**. Elle est recalculée à chaque événement (prise, lâcher, ouverture, fermeture, rangement, sortie) et allume ou éteint tout le reste.
+
+**La fuite** est un `UComposantSaignement` de plus (`Fuite`), éteint au départ (`bActifAuDepart = false`). `Reprendre()` le relance depuis la position actuelle sans remettre à zéro le nombre de taches : ouvrir et fermer ne contourne pas le plafond. Le type de sang vient du premier élément rangé qui en a un : rien à régler dans `BP_Housse`.
+
+**Les secousses** : deux mesures, dans un [Tick allumé à la demande](#notion-tick-a-la-demande).
+- **Balancement** = vitesse à laquelle le joueur **tourne le regard**, mesurée sur 0,1 s. La housse est tenue au bout du regard ; dans le repère du joueur, seul ce mouvement la balance. Marcher, démarrer et s'arrêter net donnent 0, la molette aussi. J'ai écarté « vitesse de la housse moins vitesse du joueur » : un arrêt net depuis 600 cm/s donne alors un grand écart sans aucune maladresse.
+- **Choc** = vitesse d'**approche** du décor, c'est-à-dire la part de la vitesse perpendiculaire à la surface ([produit scalaire](#notion-produit-scalaire) avec la normale). Longer un mur donne presque 0. La vitesse est relevée par le Tick juste avant la physique, car dans l'événement le choc l'a déjà changée. L'impulsion fournie par l'événement n'est pas utilisée : elle contient aussi la poussée du Physics Handle.
+
+<a id="notion-hit-event"></a>
+> **Notion nouvelle — Événement de choc (`OnComponentHit`, *Simulation Generates Hit Events*)**
+> `OnComponentHit` prévient qu'un objet en **bloque** un autre (le chevauchement, lui, prévient qu'il le traverse). Pour un objet piloté par la physique, il faut l'activer : `SetNotifyRigidBodyCollision(true)`, la case *Simulation Generates Hit Events* des Détails → *Collision*. L'événement donne l'autre composant, l'impulsion et un `FHitResult` (point et normale du contact). Il revient **à chaque pas de physique tant que les objets se touchent** : à toi de distinguer un vrai choc d'un simple appui. (Ajoutée à `doc/notions.md`.)
+
+**La sortie** (`SortirElement`, différée hors de l'événement physique) :
+1. Le dernier élément rangé sort en premier ; s'il n'a pas la place, on essaie le précédent.
+2. `TrouverPlace` teste les deux côtés puis les deux bouts, puis les mêmes directions 75 cm plus loin (corrigé après la QA, voir §8) : pas de mur entre la housse et la place, et la place est libre ([test de chevauchement](#notion-overlap-test)). Aucune place : rien ne sort, l'élément ne traverse jamais un mur.
+3. L'élément est détaché, montré, sa physique rallumée ; sa preuve repasse à l'emplacement *Scène* et il saigne à nouveau.
+4. Il est noté dans `SortisRecemment` **avant** de retrouver sa collision : il apparaît dans la zone de dépôt, qui le proposerait tout de suite.
+
+**Piège rencontré.** À la saisie, le ressort du Physics Handle amène la housse devant le joueur à plus de 2000 cm/s. Près d'un mur, la ramasser suffisait à faire sortir un bras (choc mesuré : 2587 cm/s). D'où `DelaiApresSaisie`.
+
+#### 2.5 Corps cloué
+Le profil garde Pull, pour que R affiche toujours « Il est cloué au sol » (`OnPullRefuse`). Le prompt saute seulement cette ligne tant que `EstCloue()` est vrai ; elle revient au décrochage, car l'appui sur E rafraîchit déjà le prompt.
+
+### 3. Configuration
+Réglages nouveaux, tous modifiables dans l'éditeur :
+
+| Où | Réglage | Défaut | Rôle |
+|---|---|---|---|
+| `DA_Mission_*` → *Mission / Regles* | `SeuilSuspicion` | 13 points | remplace `SeuilReussite` = 25 % |
+| `BP_Housse` → *Housse / Secousse* | `VitesseChocSecousse` | 250 cm/s | mur pris de face avec un corps de 70 kg : environ 350 |
+| | `VitesseBalancementSecousse` | 450 °/s | demi-tour en 1 s = 180 |
+| | `DelaiEntreSorties` | 2 s | entre deux éléments qui sortent |
+| | `DelaiApresSaisie` | 0,5 s | rien ne sort juste après la prise |
+| | `DelaiAvantRerangement` | 1,5 s | l'élément sorti n'est pas ravalé |
+| `BP_Housse` → composant `Fuite` | `DistanceEntreTaches`, `MaxTachesCreees` | 150 cm, 20 | comme le corps |
+| `WBP_Tableau` → *Tableau* | `FormatSeuil` | « Suspicion maximale : … » | vide = pas de ligne |
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune étape obligatoire. Les `.uasset` ont été lus sans être modifiés : ni `WBP_Resultat` ni `WBP_Tableau` ne surchargent les textes du C++, et `DA_Mission_Maison` ne contient aucun texte en %.
+
+Pour changer le seuil : **Content Browser** → `Content/Nettoyeur/Mission` → double-clic sur `DA_Mission_Maison` → **Détails (Details)** → *Mission* → *Regles* → **Seuil Suspicion** → `Ctrl+S`.
+
+### 4 bis. Export / import (tâches art)
+Aucun.
+
+### 5. Compilation et tests
+- **Compilation :** éditeur fermé, `Build.bat` depuis PowerShell → `Result: Succeeded`, 0 erreur, 0 avertissement.
+- **Essais :** le jeu lancé **sans rendu** en ligne de commande (`UnrealEditor-Cmd … L_Maison -game -nullrhi`), avec un script Python jetable, hors du dépôt, qui appelle `Pull`, `Grab`, `ReleaseGrab`, tourne le regard et fait marcher le personnage. À la main, c'est la procédure de la fiche.
+
+| Essai | Obtenu |
+|---|---|
+| S'échapper sans rien faire (`L_Maison`) | `ECHEC`, suspicion **40,00** (seuil 13,00), 11 vues, 2 restantes |
+| Corps tiré sur la housse ouverte | housse déplacée de **0 cm**, corps rangé au relâcher |
+| Housse ouverte portée à 586 cm/s, départs et arrêts nets, virage à 180 °/s | elle fuit, rien ne sort |
+| 6 crans de molette | rien ne sort |
+| Mur pris de face | choc 408 cm/s, un élément sort ; appui prolongé ensuite : rien. *Un seul cas essayé : la QA a montré que les autres échouaient (Q1, §8)* |
+| Regard tourné à 600 °/s, 3 fois | un élément par secousse, le corps en dernier ; aucun ravalé aussitôt |
+| Jambe, puis housse ouverte, reprises et relâchées dans la zone | réexaminées à chaque fois |
+| Corps cloué (`Lvl_FirstPerson`) | « Il faut un pied-de-biche » seul ; après décrochage : « R (maintenir) : Tirer » |
+
+Aucun Warning ni Error des journaux du jeu dans les deux essais contrôlés (`L_Maison` et `Lvl_FirstPerson`).
+
+### 6. Git
+Aucun commit (fait par l'orchestrateur).
+
+### 7. Résultat et points ouverts
+- **Pas testé :** le rendu (écran de résultat, place de la nouvelle ligne sur le tableau), la souris réelle, le scénario de réussite à 13 points ou moins, l'arrestation, la fuite de l'extérieur avec la housse.
+- **`VitesseBalancementSecousse`** est à régler à la main par le développeur : la vitesse du regard dépend de sa souris.
+- **Limite :** la vitesse de marche n'est recalculée qu'à la prise et au lâcher (`UInventaireComponent`, hors périmètre). Un élément qui sort n'allège le joueur qu'à la prise suivante.
+- **Équilibrage (T019) :** la fuite crée des preuves de gravité 2. Porter la housse ouverte sur 10 m coûte environ 12 points si la police voit tout.
+- **T016 :** `MontrerActeur`, `TrouverPlace` et `SortisRecemment` pourront servir aux contenants génériques. Rien n'a été généralisé ici.
+
+### 8. Correction Q1 (retour de QA, 2026-12-22)
+**Défaut.** Avec un bras ou une jambe dans la housse ouverte, un choc de face contre un mur était détecté (573 cm/s), mais rien ne sortait : « pas de place autour ».
+
+**Cause, confirmée par une trace provisoire dans `TrouverPlace` (retirée ensuite).** L'objet tenu suit la main avec du retard, d'autant plus que le joueur va vite. Contre un mur, le centre de la housse finit **dans** la capsule du joueur (20 à 31 cm de son axe, pour 34 cm de rayon). Le rayon qui cherche un mur partait donc de l'intérieur du joueur et le touchait toujours : les quatre côtés étaient refusés. Pourtant, avec un bras ou une jambe, la trace montrait à chaque fois au moins une place libre. Avec un corps, le joueur marche moins vite et reste plus loin : le défaut se voyait rarement.
+
+**Correction, dans `Corps/Housse.cpp` seulement.** Deux questions, deux jeux de paramètres :
+- **le trajet** (y a-t-il un mur entre la housse et la place ?) ignore le joueur ;
+- **la place** (est-elle libre ?) ne l'ignore toujours pas. Sinon l'élément apparaîtrait dans sa capsule et la physique les séparerait violemment.
+
+Si les quatre côtés sont pris (un corps dans un angle de pièce), les mêmes directions sont essayées `ReculSortie` = 75 cm plus loin : l'élément tombe alors au-delà du joueur. Le trajet est vérifié jusque-là, il ne peut pas traverser un mur.
+
+**Pourquoi ne pas ignorer le joueur partout ?** C'était plus court, mais la place du côté du joueur aurait été acceptée. La trace montre qu'elle est prise par lui dans la plupart des chocs de face.
+
+**Essais** (sans rendu, touches injectées, pas fixe de 1/60 s, `L_Maison`) : 4 contenus × 8 situations (mur de face avec la housse à 0, 45 et 90°, angle de pièce, mur ouest, mur longé).
+
+| Contenu | Avant | Après |
+|---|---|---|
+| 1 bras | 2 sorties sur 8 | 8 sur 8 |
+| 1 jambe | 2 sur 8 | 8 sur 8 |
+| 2 bras | 2 sur 8 | 8 sur 8 (un seul bras à la fois) |
+| corps | 5 sur 8 | 7 sur 8 |
+
+- Le huitième essai du corps est normal : en diagonale dans l'angle, aucun choc n'atteint 250 cm/s, donc il n'y a pas de secousse.
+- Après chaque sortie, l'élément est dans la pièce et visible depuis le joueur. Le joueur n'est ni projeté (jamais plus vite que sa marche ou sa chute, 25 cm de déplacement au plus) ni coincé : il repart à chaque fois.
+- Script de la QA (`O.py`) : les 6 contenus perdent un élément, dont les 3 qui échouaient.
+- Marche, 24 crans de molette et virages de 90° en 0,8 s, avec 1, 2 puis 3 éléments : rien ne sort.
+- Compilation : `Succeeded`, 0 erreur, 0 avertissement.
+
+**Reste connu.** Si vraiment aucune place n'existe, rien ne sort et le délai de 2 s court quand même : c'est voulu, sinon le journal se répéterait à chaque contact.
+
+### 9. Correction Q4 : jamais dehors (retour de QA, 2026-12-22)
+**Défaut.** Près d'une fenêtre ouverte, une secousse pouvait faire tomber le corps dehors, où la police ne le voit plus. `TrouverPlace` ne cherchait que des obstacles, et une ouverture est libre.
+
+**Règle (orchestrateur).** Un élément qui sort d'une secousse reste dans la maison. Une place dehors, sur un rebord ou dans une porte extérieure est refusée et on essaie la suivante. Si aucune ne convient, rien ne sort.
+
+**Correction, dans `Corps/Housse.cpp`.** Chaque fenêtre et chaque porte extérieure de `L_Maison` a déjà sa `AZoneDehors`, qui commence à 30 cm de la pièce (20 cm de mur, puis 10 cm). La fonction `EstPlaceDehors` refuse une place dans deux cas :
+1. **L'élément élargi de 25 cm (`MargeDehors`) touche une zone.** La marge couvre l'épaisseur du mur, donc le rebord et le seuil. Elle s'arrête 5 cm avant la face intérieure du mur : un élément posé contre un mur plein n'est pas refusé.
+2. **La ligne joueur → place, prolongée de 1 m (`MargePoussee`), traverse une zone.** Cela écarte une place au-delà de la zone, et une place juste devant une porte ouverte.
+
+**Pourquoi le prolongement de 1 m ?** Sans lui, un essai a échoué : à 15 images/s, le bras sortait bien dans l'entrée, mais entre la housse et la porte. Le joueur avançait encore, et la housse le poussait dehors.
+
+**Pourquoi pas un test de hauteur du sol ?** Il aurait écarté le rebord, mais aussi les tables et le canapé, et il n'aurait rien vu à une porte, où le sol est au même niveau. Les zones répondent aux deux cas.
+
+**La housse déjà dehors.** Le joueur ne peut pas sortir (bloqueurs aux ouvertures), mais la housse tenue peut dépasser : son centre va jusqu'à 90 cm derrière le mur. La ligne part donc du **joueur**, pas de la housse : une place dans la pièce reste acceptée, une place dehors est refusée. Si un jour le joueur se tient lui-même dans une zone Dehors, toutes les places seront refusées et rien ne sortira.
+
+**Essais** (sans rendu, touches injectées, `L_Maison`) :
+
+| Essai | Résultat |
+|---|---|
+| Bras, jambe, corps × 4 fenêtres et 2 portes extérieures (de face, coup sec) × 60, 30 et 15 images/s : 261 cas | **0 dehors, 0 sur un rebord** ; 197 sorties dans la maison, 59 sans sortie, 5 éléments sortis avant le geste |
+| Housse tenue à travers l'ouverture, puis coup sec (60 et 15 images/s) : 60 cas | **0 dehors** ; 59 sorties dans la maison, 1 sans sortie |
+| Q1 rejoué : mur, angle, mur longé | inchangé : 8, 8, 8 et 7 sur 8 |
+| Banc de la QA (coin, passage de l'armoire, portes intérieures, couloir) | mêmes résultats qu'avant ; les 4 fenêtres, qui échouaient, passent |
+
+- Sur les 59 cas sans sortie, 52 n'ont pas eu de secousse (la housse passe en longueur dans l'ouverture sans rien toucher) et 7 ont donné « pas de place autour ».
+- Compilation : `Succeeded`, 0 erreur, 0 avertissement.
+
+**À retenir pour les prochains niveaux.** La règle repose sur les zones : une ouverture vers l'extérieur sans `ZoneDehors` juste derrière ne serait pas protégée.
+
+**Hors de cette correction.** Un élément déjà au sol que le joueur pousse plus tard par une porte ouverte, et les objets lancés volontairement.
+
+---
+
 ## T011 — D038 champ de vision visible, D039 fuite en 3e personne — 2026-12-13
 
 **Objectif :**

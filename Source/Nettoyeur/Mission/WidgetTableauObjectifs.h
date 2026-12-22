@@ -28,6 +28,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tableau")
 	FText FormatObjectif;
 
+	/**
+	 * T013 (D043) : ligne ajoutee apres les objectifs, pour annoncer la regle de reussite.
+	 * {Seuil} = SeuilSuspicion de la mission, en points. Vide = pas de ligne.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tableau")
+	FText FormatSeuil;
+
 	/** Ligne du chrono ; {Temps} = temps restant (mm:ss). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tableau")
 	FText FormatChrono;

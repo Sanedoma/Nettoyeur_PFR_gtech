@@ -277,7 +277,7 @@ La formule doit être normalisée afin que le score reste entre 0 et 100 %. Le f
 
 Puis convertir en pourcentage. Le total maximal doit être calculé de manière cohérente à partir des traces attendues dans la mission. Une trace neutralisée contribue zéro. Une trace masquée utilise une règle explicitement définie, et non une exception cachée dans le code.
 
-**Seuil de réussite initial suggéré :** score de détection inférieur à 25 %, à tester et équilibrer. Ce seuil est une proposition de design, pas une exigence des documents sources.
+**Seuil de réussite (D043, 2026-12-22) :** le résultat de la mission ne dépend plus de ce pourcentage, qui reste un indicateur de risque pendant la partie. La police additionne la **suspicion**, en points : gravité × intensité des preuves qu’elle a **vues**. La mission est réussie si la suspicion ne dépasse pas le seuil de la mission (13 points dans la maison) et si le joueur n’est pas arrêté.
 
 ## 5.6 Réactions en chaîne
 
@@ -972,7 +972,7 @@ Les documents ne définissent pas encore ces points ; voici les décisions provi
 1. **Durée d’une mission :** viser 10 à 20 minutes pour la démo verticale.
 2. **Point de vue :** FPS.
 3. **Échec de base :** seuil de score dépassé.
-4. **Seuil de départ :** 25 %, à équilibrer avec des tests.
+4. **Seuil de départ :** 13 points de suspicion dans la maison (D043, avant : 25 %), à équilibrer avec des tests.
 5. **Outils initiaux :** nettoyant, lampe UV, sac/contenant.
 6. **Nombre de traces initiales :** cinq familles.
 7. **Inspection :** calcul de données, puis Sequencer en présentation.

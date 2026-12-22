@@ -6,8 +6,11 @@
 
 class UBoxComponent;
 class UComposantDepot;
+class UComposantSaignement;
+class UInteractionComponent;
 class UInteractionProfileComponent;
 class UStaticMeshComponent;
+struct FHitResult;
 
 /**
  * La housse mortuaire (T009, D029) : UNE seule, posee au spawn.
@@ -26,6 +29,11 @@ class UStaticMeshComponent;
  * - Dans la maison, son contenu reste vu par la police (pas de cachette au MVP).
  * - Fermee et jetee dans la zone Dehors : tout son contenu est evacue (HorsZone),
  *   puis elle disparait (AZoneDehors::EvacuerHousse). Ouverte : refusee.
+ * - T013 : portee OUVERTE et non vide, elle fuit (composant Fuite : du sang tombe au
+ *   fil du chemin) et une secousse (choc contre le decor, ou regard tourne brusquement)
+ *   fait sortir un element a cote d'elle. Fermee ou vide : rien.
+ * - T013 : ouverte, elle laisse passer un corps qui entre dans ZoneDepot (elle ne le
+ *   bloque plus) : on le tire dessus sans la pousser, on le lache, il est range.
  * - On peut la rouvrir dans la maison : le contenu reste dedans (MVP).
  * La housse elle-meme n'est PAS une preuve (pas de UEvidenceComponent).
  */
@@ -61,6 +69,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
 	TObjectPtr<UInteractionProfileComponent> ProfilInteractions;
 
+	/**
+	 * T013 : sang qui coule de la housse portee ouverte et non vide (meme composant que le
+	 * corps ; distance entre taches et plafond se reglent ici). Type Preuve Sang vide =
+	 * celui du premier element range qui en a un.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
+	TObjectPtr<UComposantSaignement> Fuite;
+
 	/** Ouverte au debut de la partie ? */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse")
 	bool bOuverteAuDepart = false;
@@ -88,6 +104,43 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Poids",
 		meta = (ClampMin = "0.1", ClampMax = "1.0"))
 	float FacteurVitesseChargee = 0.4f;
+
+	/**
+	 * T013 : vitesse d'approche (cm/s, perpendiculaire a l'obstacle) a partir de laquelle
+	 * toucher le decor est une secousse. Repere : marcher de face dans un mur avec un corps
+	 * de 70 kg dans la housse = environ 350 ; longer un mur = presque 0.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Secousse",
+		meta = (ClampMin = "50.0", UIMax = "1000.0", Units = "cm/s"))
+	float VitesseChocSecousse = 250.0f;
+
+	/**
+	 * T013 : vitesse a laquelle le joueur doit tourner le regard (degres par seconde,
+	 * mesuree sur 0,1 s) pour que la housse balance brusquement. Marcher, demarrer,
+	 * s'arreter ou tourner la housse a la molette ne comptent pas.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Secousse",
+		meta = (ClampMin = "90.0", UIMax = "1500.0"))
+	float VitesseBalancementSecousse = 450.0f;
+
+	/** T013 : delai minimal entre deux elements qui sortent (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Secousse",
+		meta = (ClampMin = "0.2", UIMax = "10.0", Units = "s"))
+	float DelaiEntreSorties = 2.0f;
+
+	/**
+	 * T013 : delai (s) apres la saisie pendant lequel aucune secousse ne compte. Le ressort
+	 * du Physics Handle amene la housse devant le joueur a plus de 2000 cm/s : toucher un
+	 * mur ou un meuble a ce moment n'est pas une maladresse du joueur.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Secousse",
+		meta = (ClampMin = "0.0", UIMax = "3.0", Units = "s"))
+	float DelaiApresSaisie = 0.5f;
+
+	/** T013 : pendant ce delai (s), un element qui vient de sortir n'est pas range a nouveau. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Secousse",
+		meta = (ClampMin = "0.0", UIMax = "10.0", Units = "s"))
+	float DelaiAvantRerangement = 1.5f;
 
 	/** Ligne du prompt quand elle est fermee. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Textes")
@@ -155,6 +208,9 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	/** T013 : allume seulement pendant un port maladroit (portee, ouverte, non vide). */
+	virtual void Tick(float DeltaSeconds) override;
+
 private:
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Housse")
 	bool bOuverte = false;
@@ -162,6 +218,70 @@ private:
 	/** Objets ranges. */
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Housse")
 	TArray<TObjectPtr<AActor>> Contenu;
+
+	/** T013 : vrai si elle est portee, ouverte et non vide (elle fuit, les secousses comptent). */
+	bool bPortMaladroit = false;
+
+	/** Vitesse de la housse relevee avant le dernier pas de physique : vitesse d'arrivee d'un choc. */
+	FVector VitesseAvantPhysique = FVector::ZeroVector;
+
+	/** Direction du regard du joueur au debut de la mesure du balancement, et sa duree (s). */
+	FVector DernierRegard = FVector::ForwardVector;
+	float TempsMesureBalancement = 0.0f;
+
+	/** Heure de jeu avant laquelle aucun element ne peut sortir. */
+	double HeureProchaineSortie = 0.0;
+
+	/** Une sortie est deja demandee pour le prochain passage des minuteries. */
+	bool bSortieDemandee = false;
+
+	/** Un recalcul de MettreAJourPassageCorps est deja demande. */
+	bool bPassageDemande = false;
+
+	/** Elements sortis -> heure a partir de laquelle ils peuvent etre ranges a nouveau. */
+	TMap<TWeakObjectPtr<AActor>, double> SortisRecemment;
+
+	/** Composant du joueur dont on ecoute OnHoldChanged. */
+	TWeakObjectPtr<UInteractionComponent> InteractionJoueur;
+
+	/** Passage des minuteries apres BeginPlay : abonnement au joueur (il existe alors). */
+	void Demarrer();
+
+	/** Abonnee a OnHoldChanged du joueur (il saisit ou lache un objet, peut-etre la housse). */
+	UFUNCTION()
+	void GererTenue(bool bTientObjet);
+
+	/** Recalcule bPortMaladroit ; allume ou eteint la fuite et le Tick. */
+	void MettreAJourPort();
+
+	/** Abonnee a CorpsPhysique->OnComponentHit : choc contre le decor ? */
+	UFUNCTION()
+	void GererChoc(UPrimitiveComponent* Composant, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
+		FVector ImpulsionNormale, const FHitResult& Impact);
+
+	/** Une secousse a eu lieu : un element sortira au prochain passage des minuteries, si le delai le permet. */
+	void SignalerSecousse(const TCHAR* Cause, float Mesure);
+
+	/** Sort le dernier element range pour lequel il y a de la place a cote de la housse. */
+	void SortirElement();
+
+	/** Cherche une place libre a cote de la housse, sans mur entre les deux et jamais dehors (zone Dehors). */
+	bool TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& OutRotation) const;
+
+	/** Abonnees a ZoneDepot : un corps entre dans la zone ou en sort. */
+	UFUNCTION()
+	void GererEntreeZone(UPrimitiveComponent* ComposantZone, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
+		int32 IndexCorps, bool bParBalayage, const FHitResult& Balayage);
+
+	UFUNCTION()
+	void GererSortieZone(UPrimitiveComponent* ComposantZone, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
+		int32 IndexCorps);
+
+	/** Demande MettreAJourPassageCorps pour le prochain passage des minuteries. */
+	void DemanderMiseAJourPassage();
+
+	/** N4 : housse ouverte et corps dans ZoneDepot -> elle ne bloque plus les objets physiques. */
+	void MettreAJourPassageCorps();
 
 	/** Abonnee a Depot->OnObjetDepose. */
 	UFUNCTION()

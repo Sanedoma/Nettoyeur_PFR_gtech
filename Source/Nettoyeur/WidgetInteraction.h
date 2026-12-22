@@ -33,6 +33,7 @@ class UTextBlock;
  * T009 : la housse donne aussi sa ligne Utiliser (« E : Ouvrir / Fermer la housse ») ;
  * sur un corps cloué, ligne Décrocher (« E : Décrocher (Pied-de-biche) » ou
  * « Il faut un pied-de-biche ») et barre de progression du décrochage.
+ * T013 : pas de ligne Pull sur un corps encore cloué.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget

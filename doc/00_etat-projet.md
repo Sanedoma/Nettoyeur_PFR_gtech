@@ -75,7 +75,18 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-Aucune (T012 validée le 2026-12-14). **Sprint 1 terminé** (2026-12-17) : tout est mergé, tag `sprint-01`, release https://github.com/Sanedoma/Nettoyeur_PFR_gtech/releases/tag/sprint-01. Prochain : **Sprint 2 — Plus de façons de dissimuler** (`doc/sprints/sprint-02-dissimuler.md`, D042), défini le 2026-12-17, à démarrer par T013.
+**A001** — Pipeline Blender → Unreal avec le seau (branche `art/A001-test-pipeline`) : modélisé et exporté, import Unreal en cours. Prochaine tâche code : **T014** (lampe UV).
+
+**T013 (2026-12-22)**, ce qui existe en plus :
+- Score de la police en **points de suspicion** (D043), seuil de 13 dans `DA_Mission_Maison`.
+- Housse ouverte, non vide et portée : elle laisse des taches, et une secousse en fait sortir un élément, toujours dans la maison. Cette règle demande une `ZoneDehors` derrière chaque ouverture extérieure.
+- Objets repris puis reposés sans quitter une zone Dehors : réexaminés. Corps tiré : il entre dans la housse ouverte sans la pousser. Corps cloué : pas de prompt « Tirer ».
+
+Limites connues :
+- la vitesse de marche n'est pas recalculée quand un élément sort de la housse (T016) ;
+- marcher vite sur la lampe peut la faire passer sous le sol (T019) ;
+- à 15 images/s ou moins, la housse portée peut s'enfoncer dans un mur, et l'a traversé 2 fois sur 10 à 9 images/s ;
+- un membre lancé volontairement par une fenêtre : effet sur la police non testé, règle à décider en T016.
 
 ## Sprint en cours
 **Sprint 2 — Plus de façons de dissimuler** (`doc/sprints/sprint-02-dissimuler.md`, D042) : T013 → T020 + piste art A001–A003. Sprint 1 terminé (release `sprint-01`).
@@ -101,5 +112,7 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T010 | Ronde de police | ✅ Validé (2026-12-11), mergé (2026-12-14) |
 | T011 | La maison (greybox) + D035–D040 | ✅ Validé (2026-12-14), mergé (2026-12-14) |
 | T012 | Exécutable du sprint | ✅ Validé (2026-12-14), mergé (2026-12-14) |
+| T013 | Ajustements du Sprint 1 | ✅ Validée et mergée |
+| T014–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |
