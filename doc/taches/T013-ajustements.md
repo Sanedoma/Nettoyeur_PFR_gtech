@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** Validé QA — en attente du développeur (2026-12-22)
+**Statut :** ✅ Validée par le développeur (2026-12-22)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -54,7 +54,7 @@ Le prompt « R (maintenir) : Tirer » ne s'affiche pas sur un corps cloué. Il a
 - [x] N2 et N4 corrigés. N3 corrigé ou expliqué.
 - [x] Pas de prompt « Tirer » sur un corps cloué ; il revient après le décrochage.
 - [x] Aucune régression : housse, évacuation, saignement du corps, ronde, fuite en 3e personne, arrestation. Log sans Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes. *(QA : journal et notions conformes ; le Fil pédagogique se remplit à la validation.)*
+- [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes QA (rappel)
 - Pas de Python sur les delegates de jeu, pas de `set_editor_property` en PIE, le fichier enregistré fait foi.
@@ -173,4 +173,13 @@ Une place est refusée si elle touche une zone Dehors (avec 25 cm de marge, qui 
 Pour ne pas attendre la police au test 12 : ouvre la console et tape `Nettoyeur.Mission.FinChrono` une fois caché.
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** à la fin, la police donne des points de suspicion : 13 ou moins, c'est gagné. La housse ouverte est devenue risquée : elle laisse du sang derrière elle, et un coup contre un mur ou un mouvement brusque en fait tomber un morceau. Fermée, elle ne craint rien.
+- **L'idée en mots simples :** avant, le score était une fraction : ce que la police a vu, divisé par tout ce qui existe. C'est comme une note sur 20 où l'on pourrait ajouter des questions faciles pour remonter sa moyenne : salir un coin caché faisait baisser le pourcentage. Maintenant, on compte seulement les fautes vues, comme des points de pénalité. Et la housse ouverte, c'est un sac de courses mal fermé : si tu cours et que tu te cognes, une orange tombe.
+- **Ce qu'on apprend :** choisir une formule de score et voir comment un joueur peut la contourner ; être prévenu d'un choc (`OnComponentHit`) ; mesurer un mouvement par rapport au porteur et non dans l'absolu ; chercher une place libre avec un rayon et une boîte ; renommer un réglage déjà enregistré ; accorder « point » et « points ». Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) additionner gravité × intensité des preuves vues ; 2) mettre le seuil dans la fiche de mission ; 3) changer les textes en points ; 4) faire tomber une tache tous les 1,5 m quand la housse est ouverte, pleine et portée ; 5) détecter le choc et le balancement ; 6) chercher une place autour et y poser l'élément ; 7) refuser les places dehors. Détail : `doc/agents/gameplay-cpp.md`, entrée T013.
+- **Pièges rencontrés :**
+  - Contre un mur, rien ne sortait : la housse était collée au joueur, et le jeu prenait le joueur pour un obstacle de tous les côtés. On l'ignore pour le trajet, mais pas pour la place finale.
+  - Une fois ce défaut corrigé, un autre est apparu : devant une fenêtre ouverte, le corps tombait dehors et la police ne le voyait plus. « Pas d'obstacle » ne veut pas dire « bon endroit ».
+  - Un objet reposé sans avoir quitté la zone Dehors n'était pas compté, car le jeu n'écoutait que les entrées dans la zone.
+  - Leçon : après une correction, on reteste aussi les endroits voisins (portes, fenêtres, angles), pas seulement le cas réparé.
+- **Pour aller plus loin :** change *Vitesse Balancement Secousse* dans `BP_Housse` et cherche la valeur où le jeu est tendu sans être injuste ; ou invente une autre façon de se trahir, par exemple une housse trop pleine qui se ferme mal.

@@ -63,7 +63,7 @@ Ordre de réalisation : une tâche code à la fois (`CLAUDE.md` §4). La piste a
 
 | # | Tâche | Contenu | Agents | Dépend de | Statut |
 |---|---|---|---|---|---|
-| T013 | Ajustements du Sprint 1 | Housse ouverte déplacée brusquement → sang ou élément qui ressort. Score de la police en points de suspicion (D043). N2 : dépôt réexaminé quand on reprend la housse dans la zone. N4 : corps lâché sur la housse ouverte. Prompt « Tirer » masqué sur un corps cloué | gameplay-cpp | Sprint 1 | QA OK, à valider |
+| T013 | Ajustements du Sprint 1 | Housse ouverte déplacée brusquement → sang ou élément qui ressort. Score de la police en points de suspicion (D043). N2 : dépôt réexaminé quand on reprend la housse dans la zone. N4 : corps lâché sur la housse ouverte. Prompt « Tirer » masqué sur un corps cloué | gameplay-cpp | Sprint 1 | ✅ Validée |
 | T014 | Lampe UV et découverte | Outil lampe UV (ceinture, allumer et éteindre), cône de révélation des preuves UV, marquage « découverte », lampe UV de la police aux arrêts (❓ règle 1) | gameplay-cpp, editeur-contenu, rendu (lumière UV) | T013 | À faire |
 | T015 | Traces du joueur | Semelles contaminées après le sang frais → traces de pas (`CreerPreuve`, origine Joueur). Gants (équipement au spawn) ; sans gants, une saisie laisse une empreinte UV sur l'objet. Écran de résultat : les traces du joueur sont détaillées | gameplay-cpp, editeur-contenu | T014 | À faire |
 | T016 | Contenants | Composant contenant générique (housse, armoire, sac poubelle) avec capacité, ouvrir et fermer, contenu masqué si fermé. Sacs évacuables. Règles corps et morceaux | gameplay-cpp, editeur-contenu | T013 | À faire |
@@ -79,6 +79,7 @@ Ordre de réalisation : une tâche code à la fois (`CLAUDE.md` §4). La piste a
 ## Suivi
 | Date | Événement |
 |---|---|
+| 2026-12-22 | T013 validée par le développeur et mergée. A001 : seau modélisé et exporté, import Unreal lancé. |
 | 2026-12-22 | Plan accepté par le développeur et mergé. T013 démarrée ; score de la police en points (D043). |
 | 2026-12-17 | Sprint 2 défini avec le développeur : objectif « plus de façons de dissimuler » et piste art en parallèle (D042). |
 
