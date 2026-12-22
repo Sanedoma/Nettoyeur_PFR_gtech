@@ -1,6 +1,6 @@
 # A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
 
-**Statut :** Modélisé et exporté, import Unreal à faire
+**Statut :** Prêt pour QA
 **Piste :** Art
 **Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
 **Branche :** `art/A001-test-pipeline`
@@ -57,3 +57,24 @@ _2026-12-22 — détail dans `doc/agents/blender-modelisation.md`, entrée A001.
 5. Ombrage : paroi et anse lisses, angles nets au rebord et au fond, intérieur visible (pas de trou).
 6. Aucun avertissement d'import.
 7. En jeu : le seau glisse, bascule et roule sans trembler ; regarder s'il est gênant que la poignée entre un peu dans le sol quand il est couché dessus.
+
+## Réalisation editeur-contenu
+_2026-12-22 — détail dans `doc/agents/editeur-contenu.md`, entrée A001._
+
+- **Livré :** `SM_Seau` et `BP_Seau` dans `Content/Nettoyeur/Props/` ; un `BP_Seau` dans `Lvl_FirstPerson` en (50 ; −190 ; 211).
+- **Mesuré dans Unreal :** 30,1 × 30,0 × 30,0 cm, pivot au centre de la base, 1 480 triangles, 1 UV, 1 emplacement `MI_Seau`, 1 collision convexe, aucun avertissement d'import.
+- **Orientation : l'avant est sur +X**, avec *Import Offset Rotation* = −90° en lacet et *Force Front X Axis* décoché (D044). Sans réglage, il arrive sur +Y.
+- **Réimport vérifié :** après relecture depuis le disque, deux réimports simples donnent le même résultat, sans rotation cumulée. Matériau, collision, normales et `BP_Seau` sont conservés.
+- **Pourquoi pas *Force Front X Axis* :** même résultat au premier import, mais la case n'est pas mémorisée dans l'asset ; un réimport simple a remis l'avant sur +Y.
+- **`BP_Seau` :** mesh en racine, *PhysicsActor*, *Simulate Physics*, masse 1,2 kg, profil [Pull].
+- **Réglages d'import hors pipeline :** *Collision* coché avec repli *None* ; *Recompute Normals* décoché (coché, les arêtes nettes sont perdues).
+- **Nanite :** désactivé (D044).
+- **Matériau :** `MI_Corps_Metal` (gris uni existant), provisoire.
+
+**À vérifier par `qa`**
+1. Mesures ci-dessus, dans l'éditeur de `SM_Seau`.
+2. Critère « l'avant dans la direction attendue » : la poignée doit être du côté **+X**. La contrôler aussi après un réimport.
+3. En jeu, **à la main et à vitesse normale** (mes essais étaient ralentis et pilotés par script) : prompt, glisser, lâcher, bascule, roulement.
+4. Pas essayé : contre un mur, une marche, au bord du vide ; **Reimport** par le menu, à la souris.
+5. Seau couché sur l'anse : la poignée entre de 14 mm dans le sol. Gênant ou non ?
+6. Non-régression : nettoyage d'une tache et Pull de `BP_ObjetPull_Test` (un essai de chaque, réussi).

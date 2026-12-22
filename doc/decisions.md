@@ -237,3 +237,12 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 ## D043 — Score de la police en points de suspicion — 2026-12-22
 **Décision (développeur) :** remplace la formule de D025. La **suspicion** est la somme de gravité × intensité des preuves **vues** par la police, sans division. Réussite si elle ne dépasse pas un **seuil en points** réglé dans `UMissionDataAsset` (13 pour la maison, l'équivalent des 25 % de 53) et si le joueur n'est pas arrêté. Le score de détection en pourcentage, indicateur de risque en cours de partie, ne change pas.
 **Raison :** avec l'ancien pourcentage, les preuves jamais vues comptaient au dénominateur : laisser des traces non vues faisait baisser le score. Seul ce que la police voit doit compter.
+
+## D044 — Import des Static Meshes : avant sur +X, pas de Nanite pour les petits objets — 2026-12-22
+**Décision (orchestrateur, d'après les mesures d'A001) :**
+- *Import Offset Rotation* reçoit un lacet de −90° à l'import de tous les Static Meshes : l'avant modélisé vers −Y dans Blender arrive sur +X dans Unreal. Sans ce réglage, il arrive sur +Y.
+- *Force Front X Axis*, qui a le même effet, est écarté : l'asset ne le mémorise pas, et un réimport simple remet l'avant sur +Y.
+- *Recompute Normals* est décoché, pour garder les arêtes nettes de Blender.
+- Nanite est désactivé pour les petits objets.
+
+**Raison :** +X est l'avant d'un acteur Unreal ; une seule convention évite une rotation à corriger dans chaque Blueprint. Le seau a 1 480 triangles : le gain attendu de Nanite est négligeable (raisonnement, sans mesure). Les meshes à os demanderont leur propre essai.

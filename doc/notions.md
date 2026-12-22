@@ -184,6 +184,9 @@
 - **Fichiers pak (`.pak`, `.utoc`, `.ucas` / IoStore)** — le contenu cuit rangé dans quelques gros fichiers ; manifeste `Manifest_UFSFiles_Win64.txt` → [explication](agents/editeur-contenu.md#notion-pak-iostore)
 - **Staging et archive** — dossier `Windows/` prêt à lancer (lanceur, `Binaries`, `Content/Paks`, `Engine`) ; `-stagingdirectory` ou `-archive` → [explication](agents/editeur-contenu.md#notion-staging-archive)
 - **Journal de l'exécutable, carte en argument, `-ExecCmds`** — `Windows/Nettoyeur/Saved/Logs/Nettoyeur.log` en Development ; tester sans souris ; rien de cela en Shipping → [explication](agents/editeur-contenu.md#notion-log-executable)
+- **Recalculer les normales à l'import (*Recompute Normals*)** — à décocher pour garder les arêtes nettes de Blender → [explication](agents/editeur-contenu.md#notion-recompute-normals)
+- **Collision importée et collision de repli (*Collision*, *Fallback Collision Type*)** — importer les `UCX_` ; quoi fabriquer s'il n'y en a pas → [explication](agents/editeur-contenu.md#notion-collision-repli)
+- **Mettre l'avant sur +X à l'import (*Import Offset Rotation*, *Force Front X Axis*)** — tourner l'objet à l'import ; seule la première option est mémorisée pour le réimport → [explication](agents/editeur-contenu.md#notion-force-front-x)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 
 ## Blender et 3D

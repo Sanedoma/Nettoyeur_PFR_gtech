@@ -1,7 +1,7 @@
 # Pipeline Blender → Unreal — NETTOYEUR
 
 > Tenu par l'orchestrateur. Les agents de la piste art et `editeur-contenu` **suivent ce document à la lettre**.
-> Version 0 — 2026-11-16. Les réglages marqués **[À valider A001]** sont des valeurs de départ : la tâche A001 les teste sur un vrai objet et les corrige si besoin. Après A001, ce document passe en version 1 et devient la référence.
+> **Version 1 — 2026-12-22.** Réglages essayés sur un vrai objet, le seau (A001, D044). Ce qui porte encore une mention **[À valider …]** ou **[À fixer …]** n'a pas été essayé : c'est une valeur de départ, à vérifier dans la tâche citée.
 
 ## 1. Outils
 
@@ -21,6 +21,7 @@ Art/
     Architecture/         ← kit modulaire de l'appartement (murs, sols, portes, fenêtres)
     Personnages/          ← bras FPS, proxy du corps, rigs
   Textures/               ← textures sources et bakes (.png, .tga, .exr ; .psd si besoin)
+  Presets/                ← préréglages d'export Blender (copie versionnée)
   Export/                 ← fichiers .fbx produits (régénérables à partir des .blend)
     Props/  Mobilier/  Architecture/  Personnages/  Animations/
 Content/Nettoyeur/
@@ -51,7 +52,8 @@ Noms sans accents ni espaces. Mots en PascalCase séparés par `_` pour les vari
 
 - **Unités** : Propriétés de la scène → Unités → Système **Métrique**, Échelle d'unité **1,0**, Longueur **Mètres**. 1 unité Blender = 1 m = 100 unités Unreal.
 - **Taille réelle** : un objet a ses vraies dimensions (porte ≈ 0,90 × 2,10 m, hauteur sous plafond ≈ 2,50–2,70 m, plan de travail ≈ 0,90 m). Vérifier avec le panneau `N` → **Élément** → Dimensions.
-- **Orientation** : l'avant de l'objet regarde vers **−Y** dans Blender, le haut vers **+Z**. **[À valider A001]** : l'objet doit apparaître dans Unreal avec son avant vers **+X**.
+- **Orientation** : l'avant de l'objet regarde vers **−Y** dans Blender, le haut vers **+Z**. Dans Unreal, l'avant arrive vers **+X** si *Import Offset Rotation* a un lacet de −90° à l'import (§8) ; sans ce réglage, il arrive vers **+Y** (mesuré avec l'anse du seau).
+- **Repère d'avant** : un objet presque symétrique garde un détail visible du côté de son avant (l'anse du seau), pour contrôler l'orientation après l'import.
 - **Pivot (origine)** :
   - objet posé au sol (meuble, seau) : au **centre de la base** ;
   - pièce d'architecture modulaire : à un **coin**, sur la grille ;
@@ -74,7 +76,7 @@ Noms sans accents ni espaces. Mots en PascalCase séparés par `_` pour les vari
 - **Pas d'UV de lightmap** : l'éclairage statique est désactivé dans le projet (Lumen).
 - Textures : **PNG 8 bits** pour BC et ORM, **PNG 16 bits** pour les normales si possible.
 - Résolutions : voir `doc/art/charte.md` (par défaut 1024 pour un petit objet, 2048 pour un meuble).
-- **Normales** : Blender produit des normales au format **OpenGL** (vert vers le haut), Unreal attend le format **DirectX**. À l'import de `T_*_N` dans Unreal, cocher **Flip Green Channel**. **[À valider A001]**
+- **Normales** : Blender produit des normales au format **OpenGL** (vert vers le haut), Unreal attend le format **DirectX**. À l'import de `T_*_N` dans Unreal, cocher **Flip Green Channel**. **[À valider avec la première texture de normales]** (le seau n'en a pas)
 - **ORM** : R = occlusion ambiante, G = rugosité, B = métallique. À l'import dans Unreal : décocher **sRGB**, compression **Masks**.
 - **BC** : sRGB coché (par défaut).
 
@@ -88,14 +90,15 @@ Fichier → Exporter → **FBX (.fbx)**, avec **uniquement l'objet et ses `UCX_`
 | Inclure | Types d'objets | **Mesh** (+ **Armature** pour un SK) |
 | Transformation | Échelle | **1,00** |
 | Transformation | Appliquer les échelles | **Échelle d'unités FBX** (FBX Units Scale) |
-| Transformation | Avant / Haut | **−Y avant**, **Z haut** **[À valider A001]** |
+| Transformation | Avant / Haut | **−Y avant**, **Z haut** (validé : objet debout, à la bonne taille) |
 | Transformation | Appliquer l'unité | ✅ |
+| Transformation | Appliquer la transformation (expérimental) | ❌ |
 | Géométrie | Lissage | **Face** |
 | Géométrie | Appliquer les modificateurs | ✅ |
 | Armature (SK) | Ajouter des os feuilles | ❌ |
-| Animation (SK) | Animation précalculée | ✅ (uniquement pour un export d'animation) |
+| Animation | Animation précalculée | ❌ pour un SM ; ✅ uniquement pour un export d'animation (SK) |
 
-Les réglages sont enregistrés comme **préréglage d'opérateur** nommé `Nettoyeur_SM` (et `Nettoyeur_SK`) — bouton **+** en haut de la fenêtre d'export — pour ne jamais les ressaisir.
+Les réglages sont enregistrés comme **préréglage d'opérateur** nommé `Nettoyeur_SM` (et `Nettoyeur_SK`) — bouton **+** en haut de la fenêtre d'export — pour ne jamais les ressaisir. Une copie du préréglage est versionnée dans `Art/Presets/`. Pour l'installer sur un autre poste, copier le fichier dans `%APPDATA%/Blender Foundation/Blender/5.3/scripts/presets/operator/export_scene.fbx/`, puis redémarrer Blender.
 
 ## 8. Import Unreal (agent `editeur-contenu`)
 
@@ -105,15 +108,19 @@ Content Browser → dossier cible → **Import** → choisir le `.fbx` :
 |---|---|---|
 | Skeletal Mesh | ❌ | ✅ |
 | Skeleton | — | **SK_Mannequin** existant pour les personnages (voir `decisions.md`), sinon créer |
-| Generate Missing Collision | ❌ si `UCX_` présent, ✅ sinon | — |
+| Import Offset Rotation | lacet (Yaw / Z) **−90°** : l'avant arrive sur +X, et l'asset garde ce réglage (D044) | **[À valider avec le premier SK]** |
+| Force Front X Axis | ❌ (même effet, mais l'asset ne le mémorise pas : un réimport remettrait l'avant sur +Y) | ❌ |
+| Collision | ✅ (selon l'aide de l'option, décochée, les `UCX_` ne seraient pas importées non plus) | — |
+| Fallback Collision Type | **None** si `UCX_` présent, sinon une forme simple (boîte ou convexe) | — |
+| Recompute Normals | ❌ (coché par défaut : il efface les arêtes nettes réglées dans Blender) | **[À valider avec le premier SK]** |
 | Combine Meshes | ✅ | — |
-| Import Materials | ❌ (les matériaux sont faits par `rendu`) — un matériau provisoire `MI_Gris` est assigné | ❌ |
+| Import Materials | ❌ (les matériaux sont faits par `rendu`) — un matériau uni déjà présent dans `Content/Nettoyeur/` est assigné en attendant | ❌ |
 | Import Textures | ❌ (importées à part depuis `Art/Textures/`) | ❌ |
-| Nanite | **[À décider A001]** | ❌ |
+| Nanite | ❌ pour les petits objets (à décocher : la case est cochée par défaut). À revoir pour un mesh très dense | ❌ |
 
-Après import : ouvrir le mesh, vérifier **dimensions** (onglet Details → Approx Size), **collision** (bouton Show → Simple Collision), **nombre de triangles**, puis **Save**.
+Après import : ouvrir le mesh, vérifier **dimensions** (onglet Details → Approx Size), **orientation** (avant vers +X), **collision** (bouton Show → Simple Collision), **nombre de triangles**, puis **Save**.
 
-**Réimport** après une modification Blender : clic droit sur l'asset → **Reimport**. Jamais supprimer puis réimporter (cela casse les références des Blueprints).
+**Réimport** après une modification Blender : clic droit sur l'asset → **Reimport**. Jamais supprimer puis réimporter (cela casse les références des Blueprints). Après un réimport, contrôler que l'avant est toujours vers +X avant d'enregistrer.
 
 ## 9. Personnages et animations
 
