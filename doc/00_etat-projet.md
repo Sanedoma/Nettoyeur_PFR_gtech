@@ -101,7 +101,7 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T010 | Ronde de police | ✅ Validé (2026-12-11), mergé (2026-12-14) |
 | T011 | La maison (greybox) + D035–D040 | ✅ Validé (2026-12-14), mergé (2026-12-14) |
 | T012 | Exécutable du sprint | ✅ Validé (2026-12-14), mergé (2026-12-14) |
-| T013 | Ajustements du Sprint 1 | En cours |
+| T013 | Ajustements du Sprint 1 | QA OK, à valider par le développeur |
 | T014–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001–A003 | Piste art | À faire |

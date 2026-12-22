@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** Prêt pour QA (Q4 corrigé, compilé le 2026-12-22)
+**Statut :** Validé QA — en attente du développeur (2026-12-22)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -46,11 +46,11 @@ Le prompt « R (maintenir) : Tirer » ne s'affiche pas sur un corps cloué. Il a
 - Modifier `L_Maison` ou son équilibrage (T019).
 
 ## Critères d'acceptation
-- [x] Compilation sans erreur ni avertissement. *(QA : module entièrement recompilé avec `-Rebuild`, 0 erreur, 0 avertissement.)*
+- [x] Compilation sans erreur ni avertissement. *(QA : module entièrement recompilé avec `-Rebuild` au commit `0758fc3`, 0 erreur, 0 avertissement. Pour `b965933` : résultat donné par gameplay-cpp.)*
 - [x] La suspicion ne dépend que des preuves vues : à preuves vues identiques, ajouter des preuves non vues ne change rien.
 - [x] Dans `L_Maison` : sans rien faire, 40 points → échec ; scénario de réussite joué avec les vrais gestes → 13 points ou moins.
 - [x] Le résultat, le verdict et le tableau affichent des points. Aucun ancien texte en « % » ne reste pour le score de la police.
-- [x] Housse ouverte et pleine : elle fuit quand on la porte et perd un élément sur une secousse. Fermée ou vide : rien. Une marche normale ne fait rien sortir. *(QA : Q1 corrigé et vérifié. Q4, nouveau : devant une fenêtre ouverte, l'élément peut sortir dehors.)*
+- [x] Housse ouverte et pleine : elle fuit quand on la porte et perd un élément sur une secousse. Fermée ou vide : rien. Une marche normale ne fait rien sortir. *(QA : Q1 corrigé et vérifié. Q4 corrigé et vérifié : l'élément reste dans la maison.)*
 - [x] N2 et N4 corrigés. N3 corrigé ou expliqué.
 - [x] Pas de prompt « Tirer » sur un corps cloué ; il revient après le décrochage.
 - [x] Aucune régression : housse, évacuation, saignement du corps, ronde, fuite en 3e personne, arrestation. Log sans Warning ni Error du jeu.
@@ -139,22 +139,38 @@ Une place est refusée si elle touche une zone Dehors (avec 25 cm de marge, qui 
 | Q4d | Housse tenue à travers une ouverture, puis coup sec | l'élément sort dans la pièce, ou `pas de place autour, rien ne sort` |
 | Q4e | Q1a à Q1c | mêmes résultats qu'avant |
 
-### Tests du développeur (après la correction de Q1)
-Porter = **clic droit maintenu**. Garde l'éditeur au premier plan.
+### Contrôle final QA (2026-12-22, commit `b965933`)
+**Q4 est corrigé, Q1 n'a pas changé.** 252 essais aux 4 fenêtres et aux 2 portes extérieures (bras, jambe, corps, à 60 et 15 images/s) : 208 sorties dans la maison, 44 sans sortie, **aucune dehors ni sur un rebord**. Mesures : `doc/agents/qa.md`.
+
+### Tests du développeur
+**Préparation :** ouvre le niveau `L_Maison`, puis Play. Laisse la fenêtre de l'éditeur au premier plan. Relance Play quand un test te le demande : la maison revient à son état de départ. Tu as 8 minutes avant l'arrivée de la police.
+
+**Touches :**
+- **Porter** : clic droit maintenu. Relâcher = lâcher.
+- **Lancer** : en portant, clic gauche pour armer, puis relâche le clic droit.
+- **Tirer** : R maintenu. **Ouvrir, fermer, essuyer, décrocher** : E.
+- **Ramasser un outil** : F. **Le prendre en main** : 1 à 4.
+- **Tourner l'objet porté** : molette.
+
+**Où :** tu commences dans l'entrée, avec la housse. Le corps et la lampe sont au salon. Un bras est dans la cuisine, un autre dans la salle de bain, la jambe dans la chambre.
 
 | # | Ce que tu fais | Ce que tu dois voir |
 |---|---|---|
-| 1 | `L_Maison`, Play, lis le tableau de l'entrée | dernière ligne « - Suspicion maximale : 13 points » |
-| 2 | Bouton **S'échapper** (E) tout de suite, laisse la ronde finir | vue derrière le policier, puis MISSION ÉCHOUÉE, « Suspicion : 40 points (seuil : 13) » |
-| 3 | Pose la housse près du corps, ouvre-la (E), tire le corps dessus (R maintenu), lâche R | la housse ne bouge pas, le corps y entre |
-| 4 | Porte la housse ouverte, marche, tourne la molette | du sang tombe derrière toi, rien ne sort |
-| 5 | **Tourne la vue comme tu le fais d'habitude**, puis d'un coup sec | rien, puis un élément sort. S'il sort dès un mouvement normal, dis-le : on montera *Vitesse Balancement Secousse* (450) dans `BP_Housse` |
-| 6 | Avec un seul bras dans la housse ouverte, marche droit contre un mur (Q1) | le bras tombe à côté |
-| 7 | Ferme la housse (E) et refais 4 à 6 | ni sang, ni sortie |
-| 8 | Dans le jardin (porte arrière), lâche la housse ouverte, reprends-la, relâche-la | « Ferme la housse d'abord » à chaque fois |
-| 9 | Joue la mission : corps et membres dans la housse, housse fermée jetée dehors, lampe, chaise et couteau par les fenêtres, éponge sur tes traces, cachette derrière l'armoire | MISSION RÉUSSIE, 13 points ou moins (la QA a obtenu 9,5) |
-| 10 | `Lvl_FirstPerson`, vise le corps cloué, puis décroche-le au pied-de-biche (E, 3 fois) | pas de « Tirer » avant ; « R (maintenir) : Tirer » juste après |
-| 11 | Après la correction de Q4 : corps dans la housse ouverte, coup sec devant une fenêtre ouverte | le corps tombe dans la pièce, pas dehors |
+| 1 | Lis le tableau des objectifs, dans l'entrée | dernière ligne : « - Suspicion maximale : 13 points », aucun « % » |
+| 2 | Utilise tout de suite le bouton **S'échapper** (E) et laisse finir la ronde | la vue suit le policier, puis MISSION ÉCHOUÉE, « Suspicion : 40 points (seuil : 13) » |
+| 3 | **Relance Play.** Porte la housse fermée au salon, pose-la près du corps, ouvre-la (E). Tire le corps au-dessus (R maintenu), puis lâche R | la housse ne bouge pas, le corps y entre |
+| 4 | Porte cette housse ouverte. Marche au milieu du salon et tourne la molette | du sang tombe derrière toi, rien ne sort |
+| 5 | Toujours au milieu du salon, tourne la vue **comme tu le fais d'habitude**, puis d'un coup sec | rien d'abord, puis le corps sort à côté. S'il sort dès un mouvement normal, dis-le : on montera *Vitesse Balancement Secousse* (450) dans `BP_Housse` |
+| 6 | Remets le corps dans la housse ouverte (test 3). Porte-la à environ 2 m d'une fenêtre du salon, face à elle, puis donne un coup sec de la souris sur le côté. Recommence si besoin | le corps tombe dans la pièce, ou rien ne sort. **Jamais dehors** |
+| 7 | **Relance Play.** Range seulement le bras de la cuisine dans la housse ouverte, puis marche droit contre un mur sans fenêtre ni porte | le bras tombe à côté, dans la pièce |
+| 8 | Remets le bras dans la housse et marche droit contre une fenêtre, housse en travers (molette) | le bras tombe dans la pièce, ni sur le rebord ni dehors |
+| 9 | Remets le bras, **ferme** la housse (E), puis refais la marche, le coup sec et le choc contre le mur | ni sang, ni sortie |
+| 10 | Ouvre la housse. Avance jusqu'à la porte arrière (cuisine) pour que la housse dépasse dehors, lâche-la, reprends-la, lâche-la encore | « Ferme la housse d'abord » à chaque fois |
+| 11 | Ferme la housse restée dehors (E) | elle disparaît : elle est évacuée avec le bras |
+| 12 | **Relance Play** et joue la mission. Mets le corps, les deux bras et la jambe dans la housse, ferme-la et lâche-la dehors par la porte arrière. Lance la lampe, la chaise (cuisine) et le couteau (derrière le canapé) par les fenêtres. Essuie tes traces à l'éponge. Cache-toi derrière l'armoire de la chambre et attends la police | MISSION RÉUSSIE, 13 points ou moins (la QA a obtenu 9,5) |
+| 13 | Ouvre `Lvl_FirstPerson`, Play. Vise le corps cloué, puis décroche-le avec le pied-de-biche en main (E, 3 fois) | pas de « Tirer » avant ; « R (maintenir) : Tirer » juste après |
+
+Pour ne pas attendre la police au test 12 : ouvre la console et tape `Nettoyeur.Mission.FinChrono` une fois caché.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

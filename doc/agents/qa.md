@@ -4,6 +4,64 @@
 
 ---
 
+## QA T013 — Contrôle final, Q4 — 2026-12-22
+**Verdict :** ✅ **Validé QA**, en attente du développeur.
+Testé sur `tache/T013-ajustements`, commit `b965933`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+Même méthode que l'entrée suivante, avec mes propres scripts : processus du jeu séparés, sans rendu, vraies *Input Actions* envoyées par script. **Ni vraie souris, ni image regardée.**
+Un élément est compté « dehors » si son centre dépasse la face intérieure d'un mur extérieur, à la sortie ou 1 s après. Un rebord de fenêtre est donc compté dehors.
+
+### Compilation
+Non relancée, comme demandé. La DLL et `Housse.cpp` portent la même heure (14:49) ; le « 0 erreur, 0 avertissement » de cette dernière compilation vient de gameplay-cpp. Le module complet avait été recompilé par la QA sur `0758fc3`, sans avertissement.
+
+### Critères d'acceptation
+- [x] **Housse ouverte** — Q1 et Q4 vérifiés.
+- [x] **Règle décidée pour Q4** — un élément reste dans la maison ; si rien ne convient, rien ne sort.
+- [ ] **Journaux, notions, Fil pédagogique** — §9 de gameplay-cpp est clair et complet. Le Fil se remplit à la validation.
+
+### Q4 : fenêtres et portes extérieures
+7 gestes × 6 ouvertures pour chaque ligne : de face (housse en travers, puis en longueur), coup sec à environ 2 m (trois variantes), housse tenue à travers l'ouverture puis coup sec dans les deux sens.
+
+| Contenu | Images/s | Sort dans la maison | Rien ne sort | Dehors ou sur un rebord |
+|---|---|---|---|---|
+| bras | 60 | 34 | 8 | **0** |
+| bras | 15 | 36 | 6 | **0** |
+| jambe | 60 | 34 | 8 | **0** |
+| jambe | 15 | 36 | 6 | **0** |
+| corps | 60 | 34 | 8 | **0** |
+| corps | 15 | 34 | 8 | **0** |
+
+- **44 essais sans sortie** : 36 sans secousse (la housse passe en longueur dans l'ouverture sans rien toucher) et 8 « pas de place autour » (coup sec à F2 avec un membre, à la porte d'entrée avec le corps).
+- **Housse tenue à travers l'ouverture** : 72 essais, 72 gestes suivis d'une sortie dans la maison.
+- **Mes cas qui échouaient passent.** Corps devant F1 puis S'échapper : le corps tombe dans la pièce, retombe dans la housse que le script lâche ensuite, et la police le voit. Suspicion 44 (40 + 4 pour deux taches de fuite), contre 32 avant.
+- Mon script a signalé deux « murs traversés » à 15 images/s. Fausse alerte : l'élément était sorti pendant la marche, avant le début de ma mesure, et il a fini dans la pièce.
+- Un premier passage du bras à 15 images/s a été rejeté et refait : un défaut de mon script avait rangé une jambe dans la housse.
+
+### La correction n'est pas trop stricte
+- **Q1 rejoué à 60 images/s** (mur, angle, armoire, portes intérieures, coups secs) : 16 sur 16 avec un bras, une jambe et deux bras, 15 sur 16 avec le corps. Identique à avant. `O.py` : les 6 contenus perdent un élément.
+- **Mur entre deux fenêtres ou juste à côté d'une ouverture** : 8 sorties sur 8 avec un bras, une jambe et deux bras. Corps : 7 sur 8, le dernier longe le mur sans secousse.
+- **Corps à 15 images/s**, mêmes endroits : un élément sort partout, sauf dans 3 essais sur 4 du couloir.
+
+### Non-régression
+- **Housse fermée et pleine lâchée par F1** : les 3 preuves sont évacuées, la housse disparaît.
+- **Scénario de réussite complet** : `SUCCES | Suspicion = 9.50 (seuil 13.00)`, 5 vues, 7 évacuées. Identique.
+- **Journaux** : aucun Warning ni Error des catégories du jeu.
+
+### Relecture code
+`EstPlaceDehors` est courte, commentée et sans effet hors d'une secousse. Le rayon part du joueur, ce qui règle le cas de la housse déjà dehors. Aucun doublon : elle réutilise les `AZoneDehors` du niveau.
+
+### Observations, non bloquantes
+- **Prochains niveaux :** la règle repose sur les zones Dehors. Une ouverture sans zone juste derrière ne serait pas protégée. C'est noté au §9.
+- **Couloir dans sa largeur :** un élément sort rarement, comme avant.
+- **À 15 images/s, la housse portée peut entrer dans un mur** : son centre a fini 87 cm derrière la face du mur du couloir, avec le corps dedans. Rien n'est sorti de l'autre côté. Déjà vu à 9 images/s ; je n'ai pas vérifié si c'est antérieur à T013.
+- **Membre lancé volontairement par une fenêtre :** non testé, hors de cette règle.
+
+### Procédure de validation pour le développeur
+`doc/taches/T013-ajustements.md`, section « Tests du développeur » : 13 tests, réécrits et remis dans l'ordre. Les plus utiles, car la QA n'a pas eu de vraie souris : n° 5, 6 et 8.
+
+---
+
 ## QA T013 — Revérification de Q1 — 2026-12-22
 **Verdict :** ❌ **Renvoyé à gameplay-cpp** pour un seul point, nouveau (Q4). **Q1 est corrigé.**
 Testé sur `tache/T013-ajustements`, commit `0758fc3`. Rien n'a été corrigé, enregistré ni commité.
