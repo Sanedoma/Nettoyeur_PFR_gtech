@@ -4,6 +4,97 @@
 
 ---
 
+## QA A001 — Le seau, de Blender à Unreal — 2026-12-22
+**Verdict :** ❌ **Renvoyé à editeur-contenu** pour un seul défaut, D1 (collision de `BP_Seau` avec le joueur). Le mesh, l'export, l'import et le pipeline sont bons.
+Testé sur `art/A001-test-pipeline`, commit `ee44fc2`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+- **Blender et l'éditeur ouverts** : lecture seule. Aucun Play lancé dans l'éditeur.
+- **En jeu** : processus séparés à pas fixe (60 images/s, plus 30 et 120 pour D1), avec les vraies *Input Actions* envoyées par script. Le joueur et le seau sont placés par script avant chaque essai. **Aucune vraie souris.** Deux captures regardées : prompt, puis seau tiré.
+- **Import** : un autre processus, sans enregistrement, pour réimporter `SM_Seau` relu du disque et refaire des imports d'essai.
+
+### Compilation
+Aucune — pas de C++ modifié.
+
+### Critères d'acceptation
+- [x] **Checklist §10 du `.blend`** — détail plus bas.
+- [x] **Git LFS** — `git lfs ls-files` liste le `.blend`, le `.fbx`, `SM_Seau.uasset` et `BP_Seau.uasset` ; `git lfs fsck` correct.
+- [x] **30 cm, debout, avant attendu** — 30,1 × 30,0 × 30,0 cm, bas à Z = 0, poignée sur +X.
+- [ ] **Collision et comportement crédible** — la forme est bonne, le seau tombe et roule bien. Mais **il traverse le sol ou un mur quand le joueur le pousse** : D1.
+- [x] **En jeu** — prompt « R (maintenir) : Tirer », le seau suit (penche de 4,5° au plus en marche arrière), se lâche et se repose droit. Vrai en terrain dégagé ; contre un mur, voir D1.
+- [x] **Non-régression** — tache nettoyée à l'éponge (`BP_TacheSang_1` disparaît), `BP_ObjetPull_Test` tiré puis lâché, prompts Tirer, Porter, Ramasser, Nettoyer et « Il faut : … » affichés.
+- [x] **Pipeline en version 1** — réglages conformes à l'asset. Observations O1 et O2.
+- [x] **Journaux** — conformes à la convention.
+
+### Défaut à corriger
+**D1 — majeur : le joueur fait passer le seau à travers le décor.**
+Le joueur marche à 600 cm/s, 7 positions de départ par ligne. Nombre d'essais où le seau traverse :
+
+| Geste | 30 images/s | 60 images/s | 120 images/s |
+|---|---|---|---|
+| Marcher tout droit dans le seau posé | 5 sur 7 | 3 sur 7 | 0 sur 7 |
+| Tirer (R), avancer contre `Mur_Cachette` 1,5 s | 7 sur 7 | 7 sur 7 | 5 sur 7 |
+| Tirer (R), avancer et remonter le bord de 10 cm | 7 sur 7 | 1 sur 7 | 1 sur 7 |
+
+Le seau finit derrière le mur, ou sous la plateforme où on ne peut plus le reprendre. Vitesses mesurées : jusqu'à 2 600 cm/s environ.
+
+**Reproduire :** pose le seau devant `Mur_Cachette`, vise-le, maintiens R et avance (Z) contre le mur.
+
+**Cause :** `BP_Seau` utilise *PhysicsActor*, qui bloque la capsule du joueur. Un objet léger coincé entre elle et le décor est éjecté. C'est le problème déjà réglé pour les outils (QA T006, P3) et la housse (D037), qui **ignorent le canal Pawn**.
+
+**Essais de diagnostic, à 60 images/s** (marcher dedans / mur / remontée) :
+
+| Variante | Traversées |
+|---|---|
+| Seau, canal **Pawn = Ignore** | **0 sur 21** ; aussi 0 sur 21 à 30 et à 120 images/s |
+| Seau de 10 kg | 0/7, 2/6, 0/7 |
+| Seau de 1,2 kg avec *CCD* | 0/7, 2/7, 0/7 |
+| `BP_ObjetPull_Test` (178 kg) | 0 sur 21 |
+| `BP_ObjetPull_Test` ramené à 1,2 kg | 0/7, 7/7, 1/7 |
+
+Le mesh n'est donc pas en cause : le cube fait pareil à la même masse. Réglage à essayer : `StaticMesh` → *Collision Presets* = **Custom**, réponse **Pawn = Ignore**, le reste comme *PhysicsActor*. Aucun réimport. Conséquence : le joueur traversera le seau au lieu de le pousser, comme les outils.
+
+### Cas limites testés
+- **Seau approché doucement du mur puis lâché** : droit et immobile, 3 fois sur 3.
+- **Coup de regard qui envoie le seau vers le mur** : il reste du bon côté.
+- **Descendre le bord de 10 cm en le tirant** : passe, penche peu. **Posé à cheval sur ce bord** : stable ; plus dehors, il bascule et s'arrête couché.
+- **Avancer au-dessus du vide** : le seau descend 2 m plus bas tout en restant tenu, puis se pose. Le cube fait pareil : comportement de Pull, pas du seau.
+- **Chute de 1,2 m** droit et penché ; **couché** sur l'anse ou sur le dos : s'endort, incliné à 81,7° ; **lancé à 150 cm/s** : roule puis s'arrête.
+- **Policier** : à la place livrée, il ne touche pas le seau. Seau debout puis couché **sur son trajet** : le policier passe, le seau ne bouge pas.
+
+### Checklist d'asset
+**Blender** (fichier identique à celui du dépôt, même empreinte)
+- Unités métriques, échelle 1. Transformations appliquées, origine au centre de la base.
+- 0,300 × 0,301 × 0,300 m, **1 480 triangles** sur 5 000, un matériau.
+- 0 arête ouverte, 0 face ou sommet en double, normales vers l'extérieur sur les 5 pièces, 280 arêtes nettes.
+- UV entre 0,008 et 0,992, 0 pixel en double. `UCX_SM_Seau_00` fermée, 60 triangles.
+- Vu sous quatre angles : intérieur visible, pas de trou.
+
+**Unreal**
+- 1 480 triangles, 1 UV, **1 collision convexe** de 32 sommets, Nanite désactivé, *Recompute Normals* décoché, 280 sommets à plusieurs normales.
+- Réglages enregistrés dans l'asset : lacet −90°, collisions cochées avec repli *None*, *Combine*, pas de matériaux ni de textures. **Conformes au §8.**
+- Deux réimports depuis le disque : mêmes valeurs, avant toujours sur +X.
+
+### Pipeline version 1
+- Le préréglage versionné correspond ligne à ligne au tableau du §7, et il est identique à celui installé dans Blender.
+- **Mesuré ici :** sans réglage, l'avant arrive sur +Y ; avec −90°, sur +X. *Collision* décochée : **0 collision importée**. L'avertissement « selon l'aide de l'option » est donc confirmé.
+- **O1 — noms des options.** D'après le code d'Unreal 5.7, la fenêtre affiche **Offset Rotation** et **Import Collisions**, pas *Import Offset Rotation* ni *Collision*. À corriger dans le pipeline §8 et le journal ; je n'ai pas ouvert la fenêtre.
+- **O2 — affirmation trop large.** L'en-tête dit que seul ce qui porte une mention n'a pas été essayé. Or A001 n'a pas essayé, et rien ne le signale : la colonne « Mesh squeletté » du §8, l'export SK et `Nettoyeur_SK` (ce préréglage n'existe pas), le §9, les réglages ORM et BC du §6, l'installation du préréglage sur un autre poste.
+
+### Relecture documentation
+Les deux journaux ont toutes leurs sections, des gestes manuels, des notions expliquées et des liens qui fonctionnent. Ils disent clairement ce qui n'a pas été rejoué à la souris.
+- **O3 —** blender-modelisation §7 dit que le préréglage n'est pas dans le dépôt : ce n'est plus vrai depuis `ee44fc2`.
+- **O4 —** editeur-contenu annonçait ne pas avoir essayé le mur ni la marche : c'est là que se trouve D1.
+
+### Non testé
+Vraie souris ; **Reimport** par le menu ; `BP_PreuveNettoyable` jusqu'à disparition (seul son prompt a été vérifié) ; lancer d'un objet ; seau dans `L_Maison` ; cause de `SM_Cylinder` et `SM_QuarterCylinder` modifiés (non enregistrés).
+Mémoire vidéo dépassée d'environ 1 Go pendant mes captures, avec Blender et l'éditeur ouverts : non mesuré sans eux.
+
+### Procédure de validation pour le développeur
+`doc/taches/A001-test-pipeline-seau.md`, section « Tests du développeur », **après la correction de D1**.
+
+---
+
 ## QA T013 — Contrôle final, Q4 — 2026-12-22
 **Verdict :** ✅ **Validé QA**, en attente du développeur.
 Testé sur `tache/T013-ajustements`, commit `b965933`. Rien n'a été corrigé, enregistré ni commité.

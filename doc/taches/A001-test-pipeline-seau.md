@@ -1,6 +1,6 @@
 # A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
 
-**Statut :** Prêt pour QA
+**Statut :** Renvoyé à editeur-contenu (QA du 2026-12-22 : défaut D1, voir la fin de la fiche)
 **Piste :** Art
 **Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
 **Branche :** `art/A001-test-pipeline`
@@ -32,14 +32,14 @@ Si l'objet arrive mal orienté, à la mauvaise taille ou avec des normales fauss
 `Art/` (arborescence + `SM_Seau.blend`, `SM_Seau.fbx`), `Content/Nettoyeur/Props/SM_Seau`, `Content/Nettoyeur/Props/BP_Seau`, `Lvl_FirstPerson` (placement uniquement), `.gitattributes` / `.gitignore` seulement si un format manque.
 
 ## Critères d'acceptation
-- [ ] `SM_Seau.blend` respecte la checklist du pipeline §10 (valeurs mesurées notées dans le journal).
-- [ ] Le `.blend` et le `.fbx` sont suivis par Git LFS (`git lfs ls-files` les liste).
-- [ ] Dans Unreal, `SM_Seau` mesure environ 30 cm, est debout, l'avant dans la direction attendue.
-- [ ] La collision simple est présente et correspond à la forme ; le seau tombe et roule de façon crédible.
-- [ ] En jeu : viser le seau affiche « R (maintenir) : Tirer » ; R maintenu le fait glisser au sol ; relâcher le lâche.
-- [ ] Non-régression : nettoyage, Pull de `BP_ObjetPull_Test`, prompt inchangés.
-- [ ] `doc/art/pipeline.md` passe en version 1 (réglages confirmés ou corrigés).
-- [ ] Journaux conformes à `doc/CONVENTION.md` (sections Blender et export/import complètes).
+- [x] `SM_Seau.blend` respecte la checklist du pipeline §10 (valeurs mesurées notées dans le journal).
+- [x] Le `.blend` et le `.fbx` sont suivis par Git LFS (`git lfs ls-files` les liste).
+- [x] Dans Unreal, `SM_Seau` mesure environ 30 cm, est debout, l'avant dans la direction attendue.
+- [ ] La collision simple est présente et correspond à la forme ; le seau tombe et roule de façon crédible. **→ D1**
+- [x] En jeu : viser le seau affiche « R (maintenir) : Tirer » ; R maintenu le fait glisser au sol ; relâcher le lâche.
+- [x] Non-régression : nettoyage, Pull de `BP_ObjetPull_Test`, prompt inchangés.
+- [x] `doc/art/pipeline.md` passe en version 1 (réglages confirmés ou corrigés).
+- [x] Journaux conformes à `doc/CONVENTION.md` (sections Blender et export/import complètes).
 
 ## Réalisation blender-modelisation
 _2026-12-22 — détail dans `doc/agents/blender-modelisation.md`, entrée A001._
@@ -78,3 +78,23 @@ _2026-12-22 — détail dans `doc/agents/editeur-contenu.md`, entrée A001._
 4. Pas essayé : contre un mur, une marche, au bord du vide ; **Reimport** par le menu, à la souris.
 5. Seau couché sur l'anse : la poignée entre de 14 mm dans le sol. Gênant ou non ?
 6. Non-régression : nettoyage d'une tache et Pull de `BP_ObjetPull_Test` (un essai de chaque, réussi).
+
+## Retour QA
+_2026-12-22 — détail dans `doc/agents/qa.md`._
+
+**D1 (à corriger par `editeur-contenu`) :** quand le joueur marche dans le seau, ou le tire en avançant contre un mur ou un rebord, le seau peut traverser le décor (contre un mur : 7 essais sur 7 à 60 images/s). `BP_Seau` bloque la capsule du joueur. Avec la réponse de collision **Pawn = Ignore**, comme les outils et la housse (D037) : 0 traversée sur 63 essais.
+
+## Tests du développeur
+_À faire après la correction de D1._
+
+**Dans Unreal**, niveau `Lvl_FirstPerson` :
+1. Ouvre `SM_Seau` (`Content/Nettoyeur/Props`). Il est debout, mesure environ 30 cm, et sa poignée est du côté de la flèche rouge (X). Affiche la collision simple : une forme pleine suit le seau.
+2. **Play**, vise le seau : « R (maintenir) : Tirer ». Maintiens **R**, recule, tourne : il glisse derrière toi. Relâche : il se pose.
+3. Tire-le jusqu'à `Mur_Cachette` et continue d'avancer contre le mur : il reste de ton côté.
+4. Tire-le par-dessus le bord du disque central (10 cm), dans les deux sens : il ne passe pas sous le sol.
+5. Marche droit dans le seau, plusieurs fois : il ne disparaît pas.
+6. Nettoie une tache avec l'éponge et tire le cube `BP_ObjetPull_Test` : comme avant.
+7. Hors Play, clic droit sur `SM_Seau` → **Reimport** : la poignée reste vers X. Ferme sans enregistrer.
+
+**Dans Blender**, `Art/Sources/Props/SM_Seau.blend` :
+8. Tourne autour du seau : rebord épais, intérieur visible, anse rabattue vers l'avant (−Y). Superpositions → **Orientation des faces** : tout l'extérieur est bleu.
