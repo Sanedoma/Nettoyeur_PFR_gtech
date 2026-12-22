@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** Prêt pour QA (code écrit et compilé le 2026-12-22, aucun geste éditeur)
+**Statut :** Retour à gameplay-cpp (QA du 2026-12-22 : un choc contre un mur ne fait rien sortir d'une housse peu chargée, défaut Q1)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -46,15 +46,15 @@ Le prompt « R (maintenir) : Tirer » ne s'affiche pas sur un corps cloué. Il a
 - Modifier `L_Maison` ou son équilibrage (T019).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] La suspicion ne dépend que des preuves vues : à preuves vues identiques, ajouter des preuves non vues ne change rien.
-- [ ] Dans `L_Maison` : sans rien faire, 40 points → échec ; scénario de réussite joué avec les vrais gestes → 13 points ou moins.
-- [ ] Le résultat, le verdict et le tableau affichent des points. Aucun ancien texte en « % » ne reste pour le score de la police.
-- [ ] Housse ouverte et pleine : elle fuit quand on la porte et perd un élément sur une secousse. Fermée ou vide : rien. Une marche normale ne fait rien sortir.
-- [ ] N2 et N4 corrigés. N3 corrigé ou expliqué.
-- [ ] Pas de prompt « Tirer » sur un corps cloué ; il revient après le décrochage.
-- [ ] Aucune régression : housse, évacuation, saignement du corps, ronde, fuite en 3e personne, arrestation. Log sans Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [ ] Compilation sans erreur ni avertissement. *(QA : non refaite, l'éditeur était ouvert. Résultat donné par gameplay-cpp seulement.)*
+- [x] La suspicion ne dépend que des preuves vues : à preuves vues identiques, ajouter des preuves non vues ne change rien.
+- [x] Dans `L_Maison` : sans rien faire, 40 points → échec ; scénario de réussite joué avec les vrais gestes → 13 points ou moins.
+- [x] Le résultat, le verdict et le tableau affichent des points. Aucun ancien texte en « % » ne reste pour le score de la police.
+- [ ] Housse ouverte et pleine : elle fuit quand on la porte et perd un élément sur une secousse. Fermée ou vide : rien. Une marche normale ne fait rien sortir. *(QA : tout est vérifié, sauf le choc contre un mur sans le corps dans la housse : rien ne sort. Voir Q1.)*
+- [x] N2 et N4 corrigés. N3 corrigé ou expliqué.
+- [x] Pas de prompt « Tirer » sur un corps cloué ; il revient après le décrochage.
+- [x] Aucune régression : housse, évacuation, saignement du corps, ronde, fuite en 3e personne, arrestation. Log sans Warning ni Error du jeu.
+- [ ] Journaux, notions et **Fil pédagogique** conformes. *(QA : journal et notions conformes ; le Fil pédagogique se remplit à la validation.)*
 
 ## Consignes QA (rappel)
 - Pas de Python sur les delegates de jeu, pas de `set_editor_property` en PIE, le fichier enregistré fait foi.
@@ -96,6 +96,30 @@ Ne téléporte pas le joueur (`BugItGo`) pendant qu'il porte la housse ouverte :
 
 `Nettoyeur.Housse` écrit l'état complet : contenu, port ouvert, taches de fuite, passage des corps.
 **Déjà essayé** sans rendu ni souris réelle : lignes 2, 5, 6, 7, 8, 12, 13 et 15, et 16 avec un décrochage forcé au lieu du pied-de-biche. **Pas essayé :** les autres lignes, et tout ce qui se voit à l'écran.
+
+## Retour QA (2026-12-22)
+Rapport complet : `doc/agents/qa.md`, entrée T013.
+
+**Q1 — à corriger.** Une housse ouverte qui contient des membres **sans le corps** ne perd rien quand elle cogne un mur de face à la marche. Le journal écrit `secousse, choc (cm/s) = 573` puis `pas de place autour, rien ne sort`.
+- Reproduire : `L_Maison`, ranger un bras dans la housse ouverte, la porter et marcher droit vers un mur nu du salon.
+- Mesuré au moment du choc : le centre de la housse est à 20 à 31 cm de celui du joueur, dont la capsule fait 34 cm de rayon. Avec le corps dedans, le joueur est plus lent, l'écart est de 64 à 80 cm, et un élément sort.
+- Cause probable : `AHousse::TrouverPlace` n'ignore pas le joueur, donc son rayon part de l'intérieur de la capsule et les quatre côtés sont refusés.
+
+### Tests du développeur (après la correction de Q1)
+Porter = **clic droit maintenu**. Garde l'éditeur au premier plan.
+
+| # | Ce que tu fais | Ce que tu dois voir |
+|---|---|---|
+| 1 | `L_Maison`, Play, lis le tableau de l'entrée | dernière ligne « - Suspicion maximale : 13 points » |
+| 2 | Bouton **S'échapper** (E) tout de suite, laisse la ronde finir | vue derrière le policier, puis MISSION ÉCHOUÉE, « Suspicion : 40 points (seuil : 13) » |
+| 3 | Pose la housse près du corps, ouvre-la (E), tire le corps dessus (R maintenu), lâche R | la housse ne bouge pas, le corps y entre |
+| 4 | Porte la housse ouverte, marche, tourne la molette | du sang tombe derrière toi, rien ne sort |
+| 5 | **Tourne la vue comme tu le fais d'habitude**, puis d'un coup sec | rien, puis un élément sort. S'il sort dès un mouvement normal, dis-le : on montera *Vitesse Balancement Secousse* (450) dans `BP_Housse` |
+| 6 | Avec un seul bras dans la housse ouverte, marche droit contre un mur (Q1) | le bras tombe à côté |
+| 7 | Ferme la housse (E) et refais 4 à 6 | ni sang, ni sortie |
+| 8 | Dans le jardin (porte arrière), lâche la housse ouverte, reprends-la, relâche-la | « Ferme la housse d'abord » à chaque fois |
+| 9 | Joue la mission : corps et membres dans la housse, housse fermée jetée dehors, lampe, chaise et couteau par les fenêtres, éponge sur tes traces, cachette derrière l'armoire | MISSION RÉUSSIE, 13 points ou moins (la QA a obtenu 9,5) |
+| 10 | `Lvl_FirstPerson`, vise le corps cloué, puis décroche-le au pied-de-biche (E, 3 fois) | pas de « Tirer » avant ; « R (maintenir) : Tirer » juste après |
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

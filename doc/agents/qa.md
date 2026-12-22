@@ -4,6 +4,92 @@
 
 ---
 
+## QA T013 — Ajustements du Sprint 1 — 2026-12-22
+**Verdict :** ❌ **Renvoyé à gameplay-cpp**, pour un seul défaut (Q1). Le reste passe.
+Testé sur `tache/T013-ajustements`, commit `79f64a3`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+- **Affichage :** PIE dans l'éditeur, puis un second processus du jeu avec rendu hors écran.
+- **Physique et parties complètes :** un processus du jeu séparé, sans rendu, à pas fixe de 60 images/s (`UnrealEditor-Cmd … -game -nullrhi -benchmark -fps=60`). L'éditeur en arrière-plan tourne à 3 images/s.
+- **Gestes :** un script Python envoie les vraies *Input Actions* (`IA_Move`, `IA_Grab`, `IA_Pull`, `IA_Essuyer`, `IA_Lancer`, `IA_MouseLook`…). Il passe par les mêmes liaisons que les touches, mais pas par le clavier ni la souris. Le regard vers une cible est tourné à 150 °/s.
+- **Limite :** le contrôle de l'écran n'a pas été accordé pendant le test. **Aucune vraie souris n'a été utilisée.**
+- Pour les tests isolés, des objets et le joueur ont été placés par script et la housse remplie avec `Nettoyeur.TestRanger`. Le scénario de réussite, lui, est joué sans téléportation.
+
+### Compilation
+Non refaite : l'éditeur était ouvert. Le « 0 erreur, 0 avertissement » vient de gameplay-cpp.
+
+### Critères d'acceptation
+- [ ] **Compilation** — non vérifiée par la QA.
+- [x] **Seules les preuves vues comptent** — S'échapper sans rien faire : 40 points, 11 vues, 2 restantes. Avec 4 taches de plus derrière le canapé : gravité totale 61 au lieu de 53, 6 restantes, toujours **40 points**.
+- [x] **40 points sans rien faire ; réussite avec les gestes** — scénario de T011 joué en 5 min 16 s : `SUCCES | RondeTerminee | Suspicion = 9.50 (seuil 13.00) | Vues = 5 | Evacuees = 7`. Ce sont les 5 taches d'origine, dont une essuyée une fois (0,75). Les 32 taches laissées en portant les morceaux et en tirant le corps ont été nettoyées.
+- [x] **Des points partout** — captures de l'échec (40 > 13) et de la réussite (10 ≤ 13), et tableau : textes entiers, sans chevauchement ni « % ».
+- [ ] **Housse ouverte** — fuite, balancement, marche, housse fermée, housse vide : conformes. **Choc contre un mur sans le corps dedans : rien ne sort (Q1).**
+- [x] **N2, N3, N4** — N2 : refus à chacun des 4 lâchers. N3 : 2 lancers sur 2 après reprise sur place et 1 sur 1 depuis l'intérieur sont examinés (à 60 images/s ; le cas à 9 images/s n'a pas été refait). N4 : housse déplacée de 0,0 cm, corps rangé au relâcher.
+- [x] **Corps cloué** — « Il faut un pied-de-biche » seul ; R affiche « Il est cloué au sol » ; au 3e E, « R (maintenir) : Tirer » apparaît sans bouger la visée et le corps se tire (captures).
+- [x] **Aucune régression** — voir plus bas.
+- [ ] **Journaux, notions, Fil pédagogique** — les deux premiers sont conformes ; le Fil se remplit à la validation.
+
+### Défauts
+**Q1 — moyen, bloque la validation : un choc contre un mur ne fait rien sortir quand la housse est peu chargée.**
+
+| Contenu | Vitesse au choc | Écart joueur-housse | Résultat |
+|---|---|---|---|
+| 1 bras, marche | 573 cm/s | 21 cm | **rien** |
+| 2 bras | 560 | 20 cm | **rien** |
+| 2 bras + jambe | 527 | 31 cm | **rien** |
+| 1 bras, demi-vitesse | 293 | 75 cm | sort |
+| corps seul | 347 | 64 cm | sort |
+| corps + 2 bras + jambe | 283 | 80 cm | sort |
+
+- Reproduire : `L_Maison`, un bras dans la housse ouverte, la porter et marcher droit contre un mur nu du salon. Journal : `secousse, choc (cm/s) = 573.` puis `pas de place autour, rien ne sort.` Avec un bras ou une jambe seuls, 8 essais sur 8, quelle que soit l'orientation de la housse.
+- Cause probable (lecture du code, non prouvée par un correctif) : l'objet tenu suit avec du retard, donc plus le joueur va vite, plus il est près de la housse. Sa capsule (34 cm de rayon, bloque *PhysicsBody*) contient alors le départ du rayon de `AHousse::TrouverPlace`, qui n'ignore que la housse et l'élément : les 4 côtés sont refusés.
+- La secousse ratée lance quand même `DelaiEntreSorties` (2 s).
+
+**Q2 — mineur, avant T013 : la lampe peut passer sous le sol.** En marchant dessus à pleine vitesse, elle est passée de z = 12 à z = -29 en une image, puis a été détruite (constaté dans 2 parties identiques). Hors périmètre, à noter pour T019.
+
+**Q3 — mineur, doc : le GDD parle encore de 25 %** (lignes 280 et 975). À mettre à jour par l'orchestrateur (D043).
+
+### À partir de quel mouvement un élément sort
+Mouvements avec accélération et freinage naturels :
+
+| Mouvement du regard | Pic | Résultat |
+|---|---|---|
+| 90° en 0,8 s ; 90° en 0,5 s ; 180° en 1 s | 211 à 337 °/s | rien |
+| 45° en 0,2 s ; 90° en 0,35 s ; 30° en 0,12 s | 414 à 481 °/s | rien |
+| 180° en 0,7 s ; 90° en 0,3 s, ou plus vite | 481 °/s et plus | **un élément sort** |
+
+- Marche de 21 m avec arrêts nets et passage de porte, 24 crans de molette, pas de côté : rien ne sort.
+- Vers un mur, la housse pleine sort un élément même à la marche normale (choc de 283 cm/s pour un seuil de 250) : la marge est faible.
+- **À régler avec le développeur :** d'après `DefaultInput.ini` (0,07) et les 2,5° mesurés par unité, un point de souris vaut environ 0,175°. À 800 points par pouce, 90° ne demandent que 1,6 cm. Un geste ordinaire peut donc dépasser 450 °/s. C'est un calcul, pas une mesure.
+
+### Non-régression
+- **Fenêtres :** chaise par F2, lampe et couteau par F1 → `Preuve evacuee dehors`.
+- **Housse fermée :** passe P1, P3 et la porte arrière ; 4 preuves évacuées ; 0 tache sur 21 m, coups secs compris.
+- **Arrestation à vitesse 1 :** chrono écoulé, joueur au point de départ → `voit le joueur`, arrestation après 0,60 s, `ECHEC | Arrete | 40.00`.
+- **Ronde :** complète, joueur jamais vu en cachette 1.
+- **Fuite :** vue derrière le policier, zone jaune au sol (capture), puis `Echappe`, 40 points.
+- **Saignement, nettoyage, Pull, Grab, lancer :** utilisés dans la partie complète.
+- **Journaux :** aucun Warning ni Error du jeu, sauf 4 dus à une faute de frappe de la QA dans une commande.
+
+### Cas limites testés
+- Un élément sorti est visible, solide, à l'emplacement `Scene` ; il saigne de nouveau et se range de nouveau.
+- La fuite s'arrête au plafond de 20 taches.
+- Sauter en portant : impossible, comme avant (`CanJumpInternal`). La ligne 6 de la procédure ne peut donc pas tester le saut.
+- Non testé : ouvrir ou fermer la housse au moment où la ronde commence.
+
+### Relecture code
+- Périmètre respecté ; l'écart dans `Policier.cpp` est justifié. Code lisible, pointeurs vérifiés, Tick éteint hors du port.
+- **Vitesse du joueur non recalculée quand un élément sort :** confirmé, elle reste à 283 cm/s jusqu'au lâcher. Avis : acceptable ici, le joueur est seulement trop lent quelques secondes. À corriger en T016, dans `UInventaireComponent`.
+- **Objet lancé depuis Dehors vers la maison compté comme déposé :** avis favorable. L'objet part toujours dans la direction du regard, et il est devant le joueur, donc il part vers l'extérieur. En essayant de tricher par un demi-tour rapide, la lampe est revenue dans le salon sans être évacuée.
+
+### Relecture documentation
+Entrée T013 complète, causes et choix expliqués, 3 notions ajoutées à `doc/notions.md` avec des ancres valides. La phrase sur l'élément qui sort après un choc est à revoir avec la correction de Q1.
+
+### Procédure de validation pour le développeur
+Voir « Tests du développeur » dans `doc/taches/T013-ajustements.md`, une fois Q1 corrigé.
+
+---
+
 ## QA T012 — Exécutable du Sprint 1 (Development et Shipping) — 2026-12-14
 **Verdict :** ✅ **Validé QA — en attente du développeur.** Tout ce qui peut être testé sans souris passe. Il reste au développeur les clics (Jouer, Retour au menu, Quitter) et une partie jouée à la main en **Shipping** (liste en fin d'entrée).
 - Testé sur la branche `tache/T012-executable`, HEAD `3aa409f`, arbre propre.
