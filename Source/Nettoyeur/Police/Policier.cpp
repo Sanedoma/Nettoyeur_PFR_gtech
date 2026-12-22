@@ -913,8 +913,8 @@ namespace
 						Preuve->Gravite, Preuve->IntensiteVueParPolice);
 				}
 			}
-			UE_LOG(LogPolice, Display, TEXT("  %d preuve(s) vue(s) | Score vu par la police = %.1f %% (total %.2f)"),
-				NombreVues, Registre->GetScoreVuParPolice(), Registre->GetTotalMaximal());
+			UE_LOG(LogPolice, Display, TEXT("  %d preuve(s) vue(s) | Suspicion = %.2f point(s)"),
+				NombreVues, Registre->GetSuspicion());
 		}
 	}
 

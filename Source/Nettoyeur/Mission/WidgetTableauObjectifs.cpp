@@ -12,6 +12,7 @@ UWidgetTableauObjectifs::UWidgetTableauObjectifs(const FObjectInitializer& Objec
 {
 	// Valeurs par defaut, modifiables dans les Class Defaults de WBP_Tableau.
 	FormatObjectif = LOCTEXT("FormatObjectif", "- {0}");
+	FormatSeuil = LOCTEXT("FormatSeuil", "Suspicion maximale : {Seuil} {Seuil}|plural(one=point,other=points)");
 	FormatChrono = LOCTEXT("FormatChrono", "Temps restant : {Temps}");
 	TexteSansMission = LOCTEXT("SansMission", "Aucune mission dans ce niveau.");
 }
@@ -83,6 +84,13 @@ void UWidgetTableauObjectifs::RafraichirTextes()
 				{
 					Lignes.Add(FText::Format(FormatObjectif, Objectif));
 				}
+			}
+
+			// D043 : le seuil vient du Data Asset, il ne peut pas contredire la vraie regle.
+			if (!FormatSeuil.IsEmpty())
+			{
+				Lignes.Add(FText::Format(FormatObjectif,
+					FText::FormatNamed(FormatSeuil, TEXT("Seuil"), Donnees->SeuilSuspicion)));
 			}
 		}
 		TexteObjectifs->SetText(FText::Join(FText::AsCultureInvariant(TEXT("\n")), Lignes));

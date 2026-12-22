@@ -106,7 +106,7 @@ public:
 
 	/**
 	 * T007 (D025) : vrai = la police a vu cette preuve pendant sa ronde. Distinct
-	 * de bDecouverte (repere par le JOUEUR). Seul le score final de la mission le
+	 * de bDecouverte (repere par le JOUEUR). Seule la suspicion (D043) le
 	 * lit. Pas reglable : en jeu, passe a vrai seulement par MarquerVueParPolice.
 	 */
 	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Preuve|Suivi")
@@ -197,7 +197,7 @@ public:
 
 	/**
 	 * La police voit la preuve : bVueParPolice = vrai et l'intensite du moment est
-	 * gardee pour le score final. Sans effet (renvoie faux) si PeutEtreVueParPolice
+	 * gardee pour la suspicion (D043). Sans effet (renvoie faux) si PeutEtreVueParPolice
 	 * est faux. Diffuse OnEvidenceChanged.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Preuve|Police")
@@ -213,7 +213,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
 	AActor* GetActeurVisible() const;
 
-	/** Gravite x IntensiteVueParPolice si la police l'a vue, sinon 0 (numerateur du score final). */
+	/** Gravite x IntensiteVueParPolice si la police l'a vue, sinon 0 (points de suspicion, D043). */
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
 	float GetContributionVueParPolice() const;
 

@@ -6,6 +6,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "MissionSubsystem.h"
+#include "Nettoyeur/InteractionComponent.h"
 #include "TimerManager.h"
 
 UComposantDepot::UComposantDepot()
@@ -36,12 +37,34 @@ void UComposantDepot::BeginPlay()
 	// Un objet pose DANS le volume au depart n'envoie pas d'evenement d'entree (les
 	// chevauchements du debut sont calcules avant l'abonnement). On le traite au
 	// prochain passage des minuteries : tous les acteurs ont alors fait leur BeginPlay.
+	// (Et le personnage du joueur existe : on peut s'abonner a lui, T013.)
+	if (UWorld* Monde = GetWorld())
+	{
+		Monde->GetTimerManager().SetTimerForNextTick(this, &UComposantDepot::Demarrer);
+	}
+}
+
+void UComposantDepot::Demarrer()
+{
+	EcouterJoueur();
 	if (bExaminerAuDepart)
 	{
-		if (UWorld* Monde = GetWorld())
-		{
-			Monde->GetTimerManager().SetTimerForNextTick(this, &UComposantDepot::ExaminerObjetsPresents);
-		}
+		ExaminerObjetsPresents();
+	}
+}
+
+void UComposantDepot::EcouterJoueur()
+{
+	if (InteractionJoueur.IsValid())
+	{
+		return;
+	}
+
+	const APawn* Joueur = GetJoueur();
+	if (UInteractionComponent* Interaction = Joueur ? Joueur->FindComponentByClass<UInteractionComponent>() : nullptr)
+	{
+		InteractionJoueur = Interaction;
+		Interaction->OnHoldChanged.AddUniqueDynamic(this, &UComposantDepot::GererTenue);
 	}
 }
 
@@ -50,6 +73,11 @@ void UComposantDepot::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (Volume)
 	{
 		Volume->OnComponentBeginOverlap.RemoveDynamic(this, &UComposantDepot::GererEntree);
+	}
+
+	if (UInteractionComponent* Interaction = InteractionJoueur.Get())
+	{
+		Interaction->OnHoldChanged.RemoveDynamic(this, &UComposantDepot::GererTenue);
 	}
 
 	if (UWorld* Monde = GetWorld())
@@ -82,8 +110,58 @@ void UComposantDepot::GererEntree(UPrimitiveComponent* ComposantVolume, AActor* 
 	 *   REMET la physique. Cache tout de suite, l'outil retomberait sans fin ;
 	 * - il part aussi pendant la mise a jour de la physique (objet lance).
 	 */
+	EcouterJoueur(); // secours, si le joueur n'existait pas encore au debut
+	DiffererExamen(AutreActeur);
+}
+
+void UComposantDepot::GererTenue(bool bTientObjet)
+{
+	if (!Volume)
+	{
+		return;
+	}
+
+	if (bTientObjet)
+	{
+		// N2 et N3 (QA T011) : un objet DEJA dans le volume et repris par le joueur n'enverra
+		// pas de nouvel evenement d'entree. ExaminerObjet le met dans ObjetsTenus ; sans cela,
+		// le relacher ou le lancer sur place passait inapercu.
+		const APawn* Joueur = GetJoueur();
+		TArray<AActor*> Presents;
+		Volume->GetOverlappingActors(Presents);
+		for (AActor* Acteur : Presents)
+		{
+			if (UMissionSubsystem::EstPorteParJoueur(Acteur, Joueur))
+			{
+				ExaminerObjet(Acteur);
+			}
+		}
+		return;
+	}
+
+	/*
+	 * Lache ou lance : on retient MAINTENANT ce qui est dans le volume. La minuterie
+	 * (0,2 s) seule pourrait arriver trop tard : a 1500 cm/s, un objet fait 300 cm en
+	 * 0,2 s, il peut etre deja ressorti du volume et serait oublie.
+	 * L'examen lui-meme est differe : OnHoldChanged part AVANT que ReleaseGrab donne sa
+	 * vitesse a l'objet lance, il ne faut pas couper sa physique au milieu.
+	 */
+	const APawn* Joueur = GetJoueur();
+	for (int32 Index = ObjetsTenus.Num() - 1; Index >= 0; --Index)
+	{
+		AActor* Acteur = ObjetsTenus[Index].Get();
+		if (IsValid(Acteur) && Volume->IsOverlappingActor(Acteur) && !UMissionSubsystem::EstPorteParJoueur(Acteur, Joueur))
+		{
+			ObjetsTenus.RemoveAt(Index);
+			DiffererExamen(Acteur);
+		}
+	}
+}
+
+void UComposantDepot::DiffererExamen(AActor* Acteur)
+{
 	const bool bPremiereEntree = EntreesAExaminer.IsEmpty();
-	EntreesAExaminer.AddUnique(TWeakObjectPtr<AActor>(AutreActeur));
+	EntreesAExaminer.AddUnique(TWeakObjectPtr<AActor>(Acteur));
 	if (bPremiereEntree)
 	{
 		if (UWorld* Monde = GetWorld())
@@ -233,4 +311,22 @@ void UComposantDepot::CacherActeur(AActor* Acteur)
 
 	Acteur->SetActorEnableCollision(false);
 	Acteur->SetActorHiddenInGame(true);
+}
+
+void UComposantDepot::MontrerActeur(AActor* Acteur)
+{
+	UPrimitiveComponent* Racine = Acteur ? Cast<UPrimitiveComponent>(Acteur->GetRootComponent()) : nullptr;
+	if (!Racine)
+	{
+		return;
+	}
+
+	// Ordre inverse de CacherActeur : la collision revient AVANT la physique, sinon
+	// l'objet commencerait a tomber a travers le sol.
+	Acteur->SetActorHiddenInGame(false);
+	Acteur->SetActorEnableCollision(true);
+	Racine->SetSimulatePhysics(true);
+	Racine->SetPhysicsLinearVelocity(FVector::ZeroVector);
+	Racine->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	Racine->WakeRigidBody();
 }

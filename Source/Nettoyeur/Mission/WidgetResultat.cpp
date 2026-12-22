@@ -26,17 +26,17 @@ UWidgetResultat::UWidgetResultat(const FObjectInitializer& ObjectInitializer)
 	// T010 : le verdict dit POURQUOI (arrete, ou trop / pas assez de preuves vues).
 	TexteVerdictArrete = LOCTEXT("VerdictArrete", "Échec : la police t'a vu.");
 	TexteVerdictEchecScore = LOCTEXT("VerdictEchecScore",
-		"Échec : la police a trouvé trop de preuves ({Score} % > seuil {Seuil} %).\n"
+		"Échec : la police a trouvé trop de preuves (suspicion {Score} > seuil {Seuil}).\n"
 		"Toi, elle ne t'a pas vu.");
 	TexteVerdictSucces = LOCTEXT("VerdictSucces",
-		"Réussite : la police n'a pas trouvé assez de preuves ({Score} % ≤ seuil {Seuil} %).");
+		"Réussite : la police n'a pas trouvé assez de preuves (suspicion {Score} ≤ seuil {Seuil}).");
 
 	FormatDetails = LOCTEXT("FormatDetails",
 		"{Raison}\n"
 		"{Verdict}\n"
-		"Score des preuves vues par la police : {Score} % (seuil : {Seuil} %)\n"
+		"Suspicion : {Score} {Score}|plural(one=point,other=points) (seuil : {Seuil})\n"
 		"Preuves vues par la police : {Vues}\n"
-		"Preuves restantes dans la maison (non vues) : {Restantes}\n"
+		"Preuves restantes dans la maison (non vues, elles ne comptent pas) : {Restantes}\n"
 		"Preuves emportées avec toi : {Emportees}\n"
 		"Preuves évacuées dehors : {Evacuees}\n"
 		"Preuves traitées (nettoyées + évacuées) : {Traitees}\n"
@@ -91,16 +91,13 @@ void UWidgetResultat::AfficherResultat(const FResultatMission& Resultat)
 		break;
 	}
 
-	// Une decimale pour les pourcentages (« 36,4 » en francais).
-	FNumberFormattingOptions UneDecimale;
-	UneDecimale.MinimumFractionalDigits = 1;
-	UneDecimale.MaximumFractionalDigits = 1;
-
 	// FFormatNamedArguments : la liste { nom -> valeur } que FormatNamed remplit.
 	FFormatNamedArguments Arguments;
 	Arguments.Add(TEXT("Raison"), TexteRaison);
-	Arguments.Add(TEXT("Score"), FText::AsNumber(Resultat.ScoreFinal, &UneDecimale));
-	Arguments.Add(TEXT("Seuil"), FText::AsNumber(Resultat.SeuilReussite, &UneDecimale));
+	// D043 : des points. On donne le NOMBRE (pas un texte) : FText l'ecrit selon la langue,
+	// sans decimale inutile (« 17 », « 3,5 »), et |plural peut choisir « point » / « points ».
+	Arguments.Add(TEXT("Score"), Resultat.Suspicion);
+	Arguments.Add(TEXT("Seuil"), Resultat.SeuilSuspicion);
 	Arguments.Add(TEXT("Vues"), FText::AsNumber(Resultat.NombrePreuvesVues));
 	Arguments.Add(TEXT("Restantes"), FText::AsNumber(Resultat.NombrePreuvesRestantes));
 	// T008 : nouvelles lignes du bilan (preuves emportees en s'echappant, evacuees dehors).
@@ -110,8 +107,8 @@ void UWidgetResultat::AfficherResultat(const FResultatMission& Resultat)
 	Arguments.Add(TEXT("Traces"), FText::AsNumber(Resultat.NombreTracesJoueur));
 	Arguments.Add(TEXT("Temps"), UMissionSubsystem::FormaterTemps(Resultat.TempsUtilise));
 
-	// T010 : verdict. Meme regle que UMissionSubsystem::CalculerResultat (D025) :
-	// arrete = echec quoi qu'il arrive ; sinon bSucces dit si le score <= seuil.
+	// T010 : verdict. Meme regle que UMissionSubsystem::CalculerResultat (D043) :
+	// arrete = echec quoi qu'il arrive ; sinon bSucces dit si la suspicion <= seuil.
 	const FText& FormatVerdict = Resultat.Raison == ERaisonFinMission::Arrete ? TexteVerdictArrete
 		: (Resultat.bSucces ? TexteVerdictSucces : TexteVerdictEchecScore);
 	Arguments.Add(TEXT("Verdict"), FText::Format(FormatVerdict, Arguments));

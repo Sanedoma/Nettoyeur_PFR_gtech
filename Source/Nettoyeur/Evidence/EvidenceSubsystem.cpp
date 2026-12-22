@@ -421,29 +421,25 @@ float UEvidenceSubsystem::GetTotalMaximal() const
 	return SommeMaximale;
 }
 
-float UEvidenceSubsystem::GetScoreVuParPolice() const
+float UEvidenceSubsystem::GetSuspicion() const
 {
 	/*
-	 * Score final (D025) : seules les preuves VUES comptent au numerateur, avec
-	 * l'intensite qu'elles avaient quand la police les a vues ; le denominateur
-	 * est le meme que celui du score de detection.
+	 * Suspicion (T013, D043) : seules les preuves VUES comptent, avec l'intensite
+	 * qu'elles avaient quand la police les a vues. C'est une somme de points, sans
+	 * division par le total : creer des traces que la police ne voit pas ne change rien.
 	 *
-	 * Exemple (niveau de test) : 2 taches de sang (gravite 2, intensite 1, vues)
-	 * + empreinte (gravite 7, UV seulement, pas vue) -> 100 x (2 + 2) / 11 = 36,4 %.
+	 * Exemple : 2 taches de sang intactes vues (2 x 1 chacune) + une chaise vue (3 x 1)
+	 * + empreinte (7, UV seulement, pas vue) -> 2 + 2 + 3 = 7 points.
 	 */
-	float SommeVues = 0.0f;
+	float Suspicion = 0.0f;
 	for (const TWeakObjectPtr<UEvidenceComponent>& PreuveFaible : Preuves)
 	{
 		if (const UEvidenceComponent* Preuve = PreuveFaible.Get())
 		{
-			SommeVues += Preuve->GetContributionVueParPolice();
+			Suspicion += Preuve->GetContributionVueParPolice();
 		}
 	}
-
-	const float SommeMaximale = GetTotalMaximal();
-	return SommeMaximale > UE_KINDA_SMALL_NUMBER
-		? FMath::Clamp(100.0f * SommeVues / SommeMaximale, 0.0f, 100.0f)
-		: 0.0f;
+	return Suspicion;
 }
 
 // ---------------------------------------------------------------------------

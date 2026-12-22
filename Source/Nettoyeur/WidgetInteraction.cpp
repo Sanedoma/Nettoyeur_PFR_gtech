@@ -199,6 +199,11 @@ void UWidgetInteraction::RafraichirPrompt()
 	}
 	bool bLigneDecrocherFaite = false;
 
+	// T013 : un corps cloué garde Pull dans son profil (R explique le refus, OnPullRefuse),
+	// mais on ne propose pas « Tirer » : la ligne revient dès qu'il est décroché.
+	const ACorps* CorpsVise = Cast<ACorps>(CibleVisee);
+	const bool bPullImpossible = CorpsVise && CorpsVise->EstCloue();
+
 	if (ComposantInteraction && !bTientObjet)
 	{
 		for (const TPair<EInteractionType, FText>& Entree : TextesInteractions)
@@ -208,7 +213,8 @@ void UWidgetInteraction::RafraichirPrompt()
 				: Entree.Key == EInteractionType::Decrocher
 					? CorpsADecrocher != nullptr
 					: ComposantInteraction->CanFocusPerform(Entree.Key);
-			if (Entree.Value.IsEmpty() || !bAutorisee)
+			if (Entree.Value.IsEmpty() || !bAutorisee
+				|| (Entree.Key == EInteractionType::Pull && bPullImpossible))
 			{
 				continue;
 			}

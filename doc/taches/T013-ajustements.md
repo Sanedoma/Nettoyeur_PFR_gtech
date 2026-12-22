@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** En cours (démarrée le 2026-12-22)
+**Statut :** Prêt pour QA (code écrit et compilé le 2026-12-22, aucun geste éditeur)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -60,6 +60,42 @@ Le prompt « R (maintenir) : Tirer » ne s'affiche pas sur un corps cloué. Il a
 - Pas de Python sur les delegates de jeu, pas de `set_editor_property` en PIE, le fichier enregistré fait foi.
 - Tester avec les vrais gestes. Touches : D019 (porter = clic droit maintenu).
 - Ronde à vitesse 1 pour les arrestations.
+
+## Réalisation gameplay-cpp (2026-12-22)
+Détail, causes et notions : `doc/agents/gameplay-cpp.md`, entrée T013.
+
+**Fait :** suspicion en points (résultat, verdict, tableau, journaux, commandes), fuite et secousses de la housse ouverte, N2, N3, N4, prompt du corps cloué. Compilation : 0 erreur, 0 avertissement.
+
+**Gestes éditeur : aucun.** `DA_Mission_Maison` lit 13 points par défaut (nouvelle propriété `SeuilSuspicion`). Les WBP ne surchargent pas les textes du C++.
+
+**Écart de périmètre :** une ligne de journal dans `Police/Policier.cpp` (elle affichait le score de la police en %).
+
+### Procédure de test QA
+Touches (D019) : porter = **clic droit maintenu** ; lancer = clic gauche pour armer, puis relâcher le clic droit ; tirer = R maintenu ; ouvrir, fermer, décrocher = E.
+Ne téléporte pas le joueur (`BugItGo`) pendant qu'il porte la housse ouverte : le saut du regard compte comme un balancement.
+
+| # | Geste | Attendu |
+|---|---|---|
+| 1 | `L_Maison`, lire le tableau des objectifs | dernière ligne « - Suspicion maximale : 13 points », entière et lisible ; aucun % |
+| 2 | S'échapper sans rien faire | ÉCHOUÉE ; « Suspicion : 40 points (seuil : 13) » ; verdict « (suspicion 40 > seuil 13) » ; 11 vues, 2 restantes |
+| 3 | Même chose, après avoir créé des traces que la police ne voit pas | la suspicion reste à 40 |
+| 4 | Scénario de réussite avec les vrais gestes : housse **fermée** pour la porter, objets évacués, traces nettoyées, cachette 1, ronde à vitesse 1 | RÉUSSIE, 13 points ou moins |
+| 5 | Ouvrir la housse au sol, tirer le corps (R) dessus | la housse ne bouge pas ; relâcher R : `… range` |
+| 6 | Porter la housse ouverte et pleine, marcher, s'arrêter net, sauter, tourner normalement, molette | du sang tous les 150 cm environ ; rien ne sort |
+| 7 | La porter de face contre un mur, en marchant | `secousse, choc (cm/s) = …` puis `… est sorti` : un seul élément, à côté, visible et saisissable |
+| 8 | Tourner la souris d'un coup sec | `secousse, balancement (deg/s) = …`, un élément sort ; pas d'autre avant 2 s |
+| 9 | `Nettoyeur.Corps` après une sortie | l'élément est à l'emplacement `Scene` ; il saigne de nouveau quand on le porte |
+| 10 | Ranger de nouveau l'élément sorti (le porter, le lâcher au-dessus) | `… range` |
+| 11 | Refaire 6 à 8 housse **fermée**, puis housse ouverte et **vide** | ni sang, ni sortie |
+| 12 | N2 : lâcher la housse ouverte dans une zone Dehors, la reprendre, la relâcher sans sortir | « Ferme la housse d'abord » à **chaque** lâcher |
+| 13 | N3 : poser une jambe dans la zone de F3, la reprendre sur place, la lancer | « Il faut le mettre dans la housse » au lancer, même si elle retombe plus loin |
+| 14 | Lampe ou couteau lancé par une fenêtre | `Preuve evacuee dehors` |
+| 15 | `Lvl_FirstPerson`, viser le corps cloué | pas de « R (maintenir) : Tirer » ; R affiche « Il est cloué au sol » |
+| 16 | Le décrocher au pied-de-biche (3 fois E) | « R (maintenir) : Tirer » apparaît sans bouger la visée |
+| 17 | Régressions : évacuer la housse fermée et pleine, ronde, fuite en 3e personne, arrestation à vitesse 1 | comme en T011 ; aucun Warning ni Error du jeu |
+
+`Nettoyeur.Housse` écrit l'état complet : contenu, port ouvert, taches de fuite, passage des corps.
+**Déjà essayé** sans rendu ni souris réelle : lignes 2, 5, 6, 7, 8, 12, 13 et 15, et 16 avec un décrochage forcé au lieu du pied-de-biche. **Pas essayé :** les autres lignes, et tout ce qui se voit à l'écran.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

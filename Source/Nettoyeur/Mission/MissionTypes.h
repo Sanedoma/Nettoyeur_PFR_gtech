@@ -47,17 +47,17 @@ struct FResultatMission
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
 	ERaisonFinMission Raison = ERaisonFinMission::Aucune;
 
-	/** Vrai si ScoreFinal <= SeuilReussite ET joueur non arrete. */
+	/** Vrai si Suspicion <= SeuilSuspicion ET joueur non arrete. */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
 	bool bSucces = false;
 
-	/** Score final en % (0..100) : seulement les preuves vues par la police (D025). */
+	/** Suspicion en points : gravite x intensite des preuves VUES par la police, sans division (D043). */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
-	float ScoreFinal = 0.0f;
+	float Suspicion = 0.0f;
 
-	/** Seuil de reussite en % (recopie du Data Asset de la mission). */
+	/** Suspicion maximale pour reussir, en points (recopie du Data Asset de la mission). */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
-	float SeuilReussite = 0.0f;
+	float SeuilSuspicion = 0.0f;
 
 	/** Preuves vues par la police. */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
