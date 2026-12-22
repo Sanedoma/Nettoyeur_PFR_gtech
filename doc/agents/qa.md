@@ -4,6 +4,79 @@
 
 ---
 
+## QA T013 — Revérification de Q1 — 2026-12-22
+**Verdict :** ❌ **Renvoyé à gameplay-cpp** pour un seul point, nouveau (Q4). **Q1 est corrigé.**
+Testé sur `tache/T013-ajustements`, commit `0758fc3`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+Même méthode que l'entrée précédente : processus du jeu séparés, sans rendu, à pas fixe, vraies *Input Actions* envoyées par script. **Aucune vraie souris, aucune image regardée.** Pour chaque essai, le joueur et la housse sont placés par script et la housse est remplie avec `Nettoyeur.TestRanger`.
+Après chaque sortie, le script compare la position de l'élément aux volumes des murs et des meubles du niveau. Ce calcul ne dépend pas du code du jeu.
+
+### Compilation
+`Build.bat … -Rebuild`, éditeur fermé : module entièrement recompilé, `Result: Succeeded`, 0 erreur, 0 avertissement. Sans `-Rebuild`, l'outil répond « Target is up to date » et ne prouve rien.
+
+### Critères d'acceptation
+- [x] **Compilation**
+- [x] **Housse ouverte** — Q1 corrigé, voir les mesures. Q4 est signalé à part.
+- [ ] **Journaux, notions, Fil pédagogique** — §8 de gameplay-cpp est clair et complet. Le Fil se remplit à la validation.
+
+### Q1, à 60 images/s
+Mur nu, angle, passage de 1 m derrière l'armoire, portes P1, P3 et P6, coups secs dans la porte P3, le couloir et derrière l'armoire :
+
+| Contenu | Un élément sort | Mur ou meuble traversé | Joueur projeté ou coincé |
+|---|---|---|---|
+| 1 bras | 16 sur 16 | 0 | 0 |
+| 1 jambe | 16 sur 16 | 0 | 0 |
+| 2 bras | 16 sur 16 | 0 | 0 |
+| corps | 15 sur 16 | 0 | 0 |
+
+- **Le cas sans sortie** est le corps en diagonale dans l'angle : aucune secousse détectée, comme prévu par Q1c.
+- **`O.py`** : les 6 contenus perdent un élément. Les 3 qui échouaient passent, avec les mêmes chocs (573, 560 et 527 cm/s).
+- **Deux bras contre le montant de P3, touche maintenue** : le second bras sort au choc suivant, environ 2 s de jeu après le premier. C'est le délai prévu.
+- **Couloir dans sa largeur** (2 m) : un bras sort 1 fois sur 4, le corps 0 fois sur 5. L'élan est trop court pour une secousse, sauf une fois avec le corps : choc de 324 cm/s, « pas de place autour ». C'est la limite connue du §8.
+- **Q1d** : au milieu d'une pièce, marche, 12 crans de molette et virages de 90° en 0,8 s avec 1, 2 et 3 éléments : rien ne sort. Dans le couloir, le même virage envoie la housse dans le mur (274 cm/s) et un élément sort : normal.
+- **Le saut ne se teste pas** : il est interdit quand un objet est tenu. La mention du saut dans le §8 de gameplay-cpp ne prouve donc rien.
+
+### Fréquence d'images plus basse
+
+| Images/s | Contenu | Hors fenêtres |
+|---|---|---|
+| 30 | 1 bras | 10 sorties sur 10, rien de traversé |
+| 15 | 1 bras, puis corps | 10 sur 10 chacun, rien de traversé |
+| 9 | 1 bras | 7 sur 10 |
+
+À 9 images/s, **la housse portée passe à travers un mur** dans 2 essais sur 10 (centre à 1 m derrière le mur du salon). Le troisième essai sans sortie passe la porte sans choc. Hors de T013 à mon avis, mais je n'ai pas rejoué ce cas sur l'ancienne version.
+
+### Défauts
+**Q4 — moyen : devant une fenêtre ouverte, un élément peut sortir dehors.**
+Aucun mur n'est traversé : l'ouverture est libre, donc `TrouverPlace` accepte la place.
+
+| Situation | Résultat |
+|---|---|
+| Corps, coup sec à 2 m de F1 ou F3, housse dans la longueur du regard | au sol **dehors** (2 essais sur 2) |
+| Corps, coup sec, housse en travers | dans la pièce (3 sur 3) |
+| Bras ou jambe, de face, housse en travers, 60 images/s | sur le **rebord** des 4 fenêtres |
+| Bras, même geste, 30 et 15 images/s | tombe **dehors** (4 sur 4) |
+| Corps, de face contre F3, 15 images/s | au sol **dehors** |
+
+- **Effet sur le score :** S'échapper sans rien faire donne 40 points, corps vu. Avec le corps sorti par F1, le policier ne le voit pas : 32 points, soit 40 + 4 (2 taches de fuite) - 12. Un seul geste retire donc les 12 points du corps, alors que la règle impose de l'évacuer dans la housse fermée.
+- **Ce qui tient :** l'évacuation est refusée, la preuve reste active. Rien n'est perdu : le corps se retire à l'intérieur avec R depuis la fenêtre, et le bras se reprend sur le rebord. Un bras sur le rebord est vu par la police.
+- **Origine :** pour le corps, la condition existait sans doute déjà dans `79f64a3` (le joueur n'est pas sur le trajet), et je ne l'avais pas testée. Pour un membre de face, la correction de Q1 rend le cas plus fréquent.
+
+### Non-régression
+- **Housse fermée et pleine** : marche de 21 m, molette, mur, deux coups secs : rien, aucune tache. **Ouverte et vide** : rien.
+- **Ouverte et pleine** : elle fuit à la marche, deux coups secs font sortir deux éléments. L'élément ressorti se reporte et se range de nouveau.
+- **Scénario de réussite complet** : `SUCCES | RondeTerminee | Suspicion = 9.50 (seuil 13.00)`, 5 vues, 7 évacuées, 5 min 16 s. Identique au premier passage.
+- **Journaux** : aucun Warning ni Error des catégories du jeu.
+
+### Relecture code
+Un seul fichier source, `Housse.cpp`. Trajet et place sont bien séparés, le code est commenté. Le trajet est un simple rayon entre deux centres : il ne sait pas qu'une ouverture mène dehors.
+
+### Procédure de validation pour le développeur
+La liste est dans `doc/taches/T013-ajustements.md`, section « Tests du développeur ». À faire en priorité : n° 5 (sensibilité avec ta vraie souris), n° 6 (Q1), et n° 11 une fois Q4 corrigé.
+
+---
+
 ## QA T013 — Ajustements du Sprint 1 — 2026-12-22
 **Verdict :** ❌ **Renvoyé à gameplay-cpp**, pour un seul défaut (Q1). Le reste passe.
 Testé sur `tache/T013-ajustements`, commit `79f64a3`. Rien n'a été corrigé, enregistré ni commité.

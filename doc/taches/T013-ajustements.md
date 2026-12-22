@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** Prêt pour QA (Q1 corrigé, compilé le 2026-12-22)
+**Statut :** Renvoyé à gameplay-cpp (Q1 validé ; reste Q4, sortie par une fenêtre ouverte)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -46,11 +46,11 @@ Le prompt « R (maintenir) : Tirer » ne s'affiche pas sur un corps cloué. Il a
 - Modifier `L_Maison` ou son équilibrage (T019).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement. *(QA : non refaite, l'éditeur était ouvert. Résultat donné par gameplay-cpp seulement.)*
+- [x] Compilation sans erreur ni avertissement. *(QA : module entièrement recompilé avec `-Rebuild`, 0 erreur, 0 avertissement.)*
 - [x] La suspicion ne dépend que des preuves vues : à preuves vues identiques, ajouter des preuves non vues ne change rien.
 - [x] Dans `L_Maison` : sans rien faire, 40 points → échec ; scénario de réussite joué avec les vrais gestes → 13 points ou moins.
 - [x] Le résultat, le verdict et le tableau affichent des points. Aucun ancien texte en « % » ne reste pour le score de la police.
-- [ ] Housse ouverte et pleine : elle fuit quand on la porte et perd un élément sur une secousse. Fermée ou vide : rien. Une marche normale ne fait rien sortir. *(QA : tout est vérifié, sauf le choc contre un mur sans le corps dans la housse : rien ne sort. Voir Q1.)*
+- [x] Housse ouverte et pleine : elle fuit quand on la porte et perd un élément sur une secousse. Fermée ou vide : rien. Une marche normale ne fait rien sortir. *(QA : Q1 corrigé et vérifié. Q4, nouveau : devant une fenêtre ouverte, l'élément peut sortir dehors.)*
 - [x] N2 et N4 corrigés. N3 corrigé ou expliqué.
 - [x] Pas de prompt « Tirer » sur un corps cloué ; il revient après le décrochage.
 - [x] Aucune régression : housse, évacuation, saignement du corps, ronde, fuite en 3e personne, arrestation. Log sans Warning ni Error du jeu.
@@ -117,6 +117,15 @@ Cause confirmée : le rayon de `TrouverPlace` partait de l'intérieur de la caps
 | Q1c | Le corps, de face puis dans un angle | il sort de face ; en diagonale dans l'angle, rien si aucun choc n'atteint 250 cm/s (pas de ligne `secousse`) |
 | Q1d | Marche, saut, molette, virage normal | rien ne sort |
 
+### Revérification QA (2026-12-22, commit `0758fc3`)
+**Q1 est corrigé.** Q1a, Q1b et Q1c donnent le résultat attendu. Q1d aussi, sauf le saut, qui ne se teste pas : le jeu l'interdit tant qu'on tient un objet (`CanJumpInternal`). Mesures : `doc/agents/qa.md`.
+
+**Q4 — à corriger ou à trancher.** Devant une fenêtre ouverte, un élément peut sortir **dehors**. Aucun mur n'est traversé : `TrouverPlace` ne vérifie que les obstacles, et l'ouverture est libre.
+- **Corps :** `L_Maison`, corps seul dans la housse ouverte, joueur en (560, 210) face à la fenêtre du salon, housse dans la longueur du regard, coup sec de 120° en 0,25 s. Le corps finit au sol dehors, en (571, -101).
+- **Conséquence :** l'évacuation est bien refusée (« il faut la housse »), mais la police ne voit plus le corps : ses 12 points disparaissent du score.
+- **Bras ou jambe :** de face contre la fenêtre, housse en travers, il finit sur le rebord. À 60 images/s il y reste ; à 30 et 15, il tombe dehors.
+- **Attendu :** l'élément reste du côté du joueur. Sinon, une décision du développeur dit que c'est accepté.
+
 ### Tests du développeur (après la correction de Q1)
 Porter = **clic droit maintenu**. Garde l'éditeur au premier plan.
 
@@ -132,6 +141,7 @@ Porter = **clic droit maintenu**. Garde l'éditeur au premier plan.
 | 8 | Dans le jardin (porte arrière), lâche la housse ouverte, reprends-la, relâche-la | « Ferme la housse d'abord » à chaque fois |
 | 9 | Joue la mission : corps et membres dans la housse, housse fermée jetée dehors, lampe, chaise et couteau par les fenêtres, éponge sur tes traces, cachette derrière l'armoire | MISSION RÉUSSIE, 13 points ou moins (la QA a obtenu 9,5) |
 | 10 | `Lvl_FirstPerson`, vise le corps cloué, puis décroche-le au pied-de-biche (E, 3 fois) | pas de « Tirer » avant ; « R (maintenir) : Tirer » juste après |
+| 11 | Après la correction de Q4 : corps dans la housse ouverte, coup sec devant une fenêtre ouverte | le corps tombe dans la pièce, pas dehors |
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
