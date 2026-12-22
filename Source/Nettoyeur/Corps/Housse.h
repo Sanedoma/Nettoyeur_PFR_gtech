@@ -117,7 +117,7 @@ public:
 	/**
 	 * T013 : vitesse a laquelle le joueur doit tourner le regard (degres par seconde,
 	 * mesuree sur 0,1 s) pour que la housse balance brusquement. Marcher, demarrer,
-	 * s'arreter, sauter ou tourner la housse a la molette ne comptent pas.
+	 * s'arreter ou tourner la housse a la molette ne comptent pas.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Housse|Secousse",
 		meta = (ClampMin = "90.0", UIMax = "1500.0"))
@@ -265,7 +265,7 @@ private:
 	/** Sort le dernier element range pour lequel il y a de la place a cote de la housse. */
 	void SortirElement();
 
-	/** Cherche une place libre a cote de la housse, sans mur entre les deux. */
+	/** Cherche une place libre a cote de la housse, sans mur entre les deux et jamais dehors (zone Dehors). */
 	bool TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& OutRotation) const;
 
 	/** Abonnees a ZoneDepot : un corps entre dans la zone ou en sort. */

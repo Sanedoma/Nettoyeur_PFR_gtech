@@ -1,6 +1,6 @@
 # T013 — Ajustements du Sprint 1
 
-**Statut :** Renvoyé à gameplay-cpp (Q1 validé ; reste Q4, sortie par une fenêtre ouverte)
+**Statut :** Prêt pour QA (Q4 corrigé, compilé le 2026-12-22)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` seulement si un asset doit changer, puis `qa`
 **Branche :** `tache/T013-ajustements`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -81,7 +81,7 @@ Ne téléporte pas le joueur (`BugItGo`) pendant qu'il porte la housse ouverte :
 | 3 | Même chose, après avoir créé des traces que la police ne voit pas | la suspicion reste à 40 |
 | 4 | Scénario de réussite avec les vrais gestes : housse **fermée** pour la porter, objets évacués, traces nettoyées, cachette 1, ronde à vitesse 1 | RÉUSSIE, 13 points ou moins |
 | 5 | Ouvrir la housse au sol, tirer le corps (R) dessus | la housse ne bouge pas ; relâcher R : `… range` |
-| 6 | Porter la housse ouverte et pleine, marcher, s'arrêter net, sauter, tourner normalement, molette | du sang tous les 150 cm environ ; rien ne sort |
+| 6 | Porter la housse ouverte et pleine, marcher, s'arrêter net, tourner normalement, molette | du sang tous les 150 cm environ ; rien ne sort |
 | 7 | La porter de face contre un mur, en marchant | `secousse, choc (cm/s) = …` puis `… est sorti` : un seul élément, à côté, visible et saisissable |
 | 8 | Tourner la souris d'un coup sec | `secousse, balancement (deg/s) = …`, un élément sort ; pas d'autre avant 2 s |
 | 9 | `Nettoyeur.Corps` après une sortie | l'élément est à l'emplacement `Scene` ; il saigne de nouveau quand on le porte |
@@ -115,7 +115,7 @@ Cause confirmée : le rayon de `TrouverPlace` partait de l'intérieur de la caps
 | Q1a | Housse ouverte avec 1 bras, puis 1 jambe, puis 2 bras ; marcher de face contre un mur nu | `secousse, choc (cm/s) = 550` environ, puis `… est sorti` : un seul élément |
 | Q1b | Même chose dans un angle de pièce | un élément sort et reste dans la pièce ; le joueur n'est ni projeté ni coincé |
 | Q1c | Le corps, de face puis dans un angle | il sort de face ; en diagonale dans l'angle, rien si aucun choc n'atteint 250 cm/s (pas de ligne `secousse`) |
-| Q1d | Marche, saut, molette, virage normal | rien ne sort |
+| Q1d | Marche, molette, virage normal | rien ne sort |
 
 ### Revérification QA (2026-12-22, commit `0758fc3`)
 **Q1 est corrigé.** Q1a, Q1b et Q1c donnent le résultat attendu. Q1d aussi, sauf le saut, qui ne se teste pas : le jeu l'interdit tant qu'on tient un objet (`CanJumpInternal`). Mesures : `doc/agents/qa.md`.
@@ -125,6 +125,19 @@ Cause confirmée : le rayon de `TrouverPlace` partait de l'intérieur de la caps
 - **Conséquence :** l'évacuation est bien refusée (« il faut la housse »), mais la police ne voit plus le corps : ses 12 points disparaissent du score.
 - **Bras ou jambe :** de face contre la fenêtre, housse en travers, il finit sur le rebord. À 60 images/s il y reste ; à 30 et 15, il tombe dehors.
 - **Attendu :** l'élément reste du côté du joueur. Sinon, une décision du développeur dit que c'est accepté.
+
+### Correction de Q4 (gameplay-cpp, 2026-12-22)
+Une place est refusée si elle touche une zone Dehors (avec 25 cm de marge, qui couvrent le rebord et le seuil), ou si elle est juste devant une ouverture dans le sens où le joueur pousse. On essaie alors la suivante ; si aucune ne convient, rien ne sort. Code : `Corps/Housse.cpp`. Aucun geste éditeur. Détail : `doc/agents/gameplay-cpp.md`, T013 §9.
+
+À revérifier par la QA :
+
+| # | Geste | Attendu |
+|---|---|---|
+| Q4a | Corps, joueur en (560, 210) face à F1, housse dans la longueur du regard, coup sec de 120° en 0,25 s | le corps sort **dans la pièce** |
+| Q4b | Bras puis jambe, de face contre chaque fenêtre, housse en travers, à 60, 30 et 15 images/s | dans la pièce, jamais sur le rebord ni dehors |
+| Q4c | Même chose à la porte d'entrée et à la porte arrière | dans la pièce ; rien dehors, même si le joueur continue d'avancer |
+| Q4d | Housse tenue à travers une ouverture, puis coup sec | l'élément sort dans la pièce, ou `pas de place autour, rien ne sort` |
+| Q4e | Q1a à Q1c | mêmes résultats qu'avant |
 
 ### Tests du développeur (après la correction de Q1)
 Porter = **clic droit maintenu**. Garde l'éditeur au premier plan.

@@ -36,6 +36,42 @@ namespace
 
 	/** Recul (cm) du second essai de TrouverPlace : de quoi passer derriere le joueur (capsule de 68 cm). */
 	constexpr float ReculSortie = 75.0f;
+
+	/**
+	 * Marge (cm) ajoutee a l'element quand on cherche s'il touche une zone Dehors. La zone
+	 * commence derriere le mur (a 30 cm de la piece dans L_Maison) : la marge
+	 * couvre l'epaisseur du mur, donc le rebord de la fenetre et le seuil de la porte.
+	 */
+	constexpr float MargeDehors = 25.0f;
+
+	/** Distance (cm) dont le joueur, qui avance encore apres le choc, peut pousser l'element avec la housse. */
+	constexpr float MargePoussee = 100.0f;
+
+	/**
+	 * Q4 (QA T013) : une place dehors, ou dans l'ouverture d'une fenetre ou d'une porte ?
+	 * Les murs n'y repondent pas : une ouverture est libre. On demande donc aux zones Dehors :
+	 *   - la place elargie de MargeDehors en touche une ;
+	 *   - ou la ligne joueur -> place, prolongee de MargePoussee, en traverse une : place
+	 *     au-dela de la zone, ou juste devant une porte ouverte (la housse l'y pousserait).
+	 */
+	bool EstPlaceDehors(const UWorld* Monde, const APawn* Joueur, const FVector& Centre, const FQuat& Rotation,
+		const FVector& DemiTaille)
+	{
+		const FCollisionShape Elargie = FCollisionShape::MakeBox(DemiTaille + FVector(MargeDehors));
+		const FVector Depart = Joueur ? Joueur->GetActorLocation() : Centre;
+		const FVector Fin = Centre + (Centre - Depart).GetSafeNormal2D() * MargePoussee;
+		for (TActorIterator<AZoneDehors> It(Monde); It; ++It)
+		{
+			UBoxComponent* Boite = It->Boite;
+			FHitResult Traversee;
+			if (Boite && (Boite->OverlapComponent(Centre, Rotation, Elargie)
+				|| Boite->LineTraceComponent(Traversee, Depart, Fin, FCollisionQueryParams::DefaultQueryParam)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 }
 
 AHousse::AHousse()
@@ -333,7 +369,7 @@ void AHousse::Tick(float DeltaSeconds)
 	/*
 	 * Balancement PAR RAPPORT AU PORTEUR : la housse est tenue au bout du regard ; dans le
 	 * repere du joueur, seul un regard qui tourne la deplace. On mesure donc l'angle entre
-	 * deux directions de regard. Marcher (600 cm/s), demarrer, s'arreter net ou sauter ne
+	 * deux directions de regard. Marcher (600 cm/s), demarrer ou s'arreter net ne
 	 * change pas cet angle ; la molette tourne la housse, pas le regard.
 	 * Exemple : 60 degres en 0,1 s = 600 deg/s -> secousse ; 90 degres en 0,5 s = 180 -> non.
 	 */
@@ -481,7 +517,8 @@ bool AHousse::TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& O
 	 */
 	FCollisionQueryParams ParametresTrajet = Parametres;
 	const APlayerController* Controleur = GetWorld()->GetFirstPlayerController();
-	ParametresTrajet.AddIgnoredActor(Controleur ? Controleur->GetPawn() : nullptr);
+	const APawn* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
+	ParametresTrajet.AddIgnoredActor(Joueur);
 
 	// Les deux grands cotes d'abord, puis les deux bouts ; si tout est pris (un corps dans
 	// un angle), les memes directions un peu plus loin.
@@ -501,9 +538,11 @@ bool AHousse::TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& O
 
 			// Rien entre la housse et la place (sinon l'element passerait a travers un mur), et
 			// la place elle-meme est libre. Canal PhysicsBody : ce qui bloquerait l'element.
+			// Et jamais dehors : une secousse n'est pas une facon d'evacuer un corps (Q4).
 			if (GetWorld()->LineTraceTestByChannel(Depart, Centre, ECC_PhysicsBody, ParametresTrajet)
 				|| GetWorld()->OverlapBlockingTestByChannel(Centre, OutRotation, ECC_PhysicsBody,
-					FCollisionShape::MakeBox(DemiTaille), Parametres))
+					FCollisionShape::MakeBox(DemiTaille), Parametres)
+				|| EstPlaceDehors(GetWorld(), Joueur, Centre, OutRotation, DemiTaille))
 			{
 				continue;
 			}

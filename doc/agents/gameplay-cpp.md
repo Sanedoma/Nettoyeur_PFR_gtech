@@ -72,7 +72,7 @@ L'examen reste **différé** ([`SetTimerForNextTick`](#notion-timer)) : `OnHoldC
 **La fuite** est un `UComposantSaignement` de plus (`Fuite`), éteint au départ (`bActifAuDepart = false`). `Reprendre()` le relance depuis la position actuelle sans remettre à zéro le nombre de taches : ouvrir et fermer ne contourne pas le plafond. Le type de sang vient du premier élément rangé qui en a un : rien à régler dans `BP_Housse`.
 
 **Les secousses** : deux mesures, dans un [Tick allumé à la demande](#notion-tick-a-la-demande).
-- **Balancement** = vitesse à laquelle le joueur **tourne le regard**, mesurée sur 0,1 s. La housse est tenue au bout du regard ; dans le repère du joueur, seul ce mouvement la balance. Marcher, démarrer, s'arrêter net et sauter donnent 0, la molette aussi. J'ai écarté « vitesse de la housse moins vitesse du joueur » : un arrêt net depuis 600 cm/s donne alors un grand écart sans aucune maladresse.
+- **Balancement** = vitesse à laquelle le joueur **tourne le regard**, mesurée sur 0,1 s. La housse est tenue au bout du regard ; dans le repère du joueur, seul ce mouvement la balance. Marcher, démarrer et s'arrêter net donnent 0, la molette aussi. J'ai écarté « vitesse de la housse moins vitesse du joueur » : un arrêt net depuis 600 cm/s donne alors un grand écart sans aucune maladresse.
 - **Choc** = vitesse d'**approche** du décor, c'est-à-dire la part de la vitesse perpendiculaire à la surface ([produit scalaire](#notion-produit-scalaire) avec la normale). Longer un mur donne presque 0. La vitesse est relevée par le Tick juste avant la physique, car dans l'événement le choc l'a déjà changée. L'impulsion fournie par l'événement n'est pas utilisée : elle contient aussi la poussée du Physics Handle.
 
 <a id="notion-hit-event"></a>
@@ -120,7 +120,7 @@ Aucun.
 |---|---|
 | S'échapper sans rien faire (`L_Maison`) | `ECHEC`, suspicion **40,00** (seuil 13,00), 11 vues, 2 restantes |
 | Corps tiré sur la housse ouverte | housse déplacée de **0 cm**, corps rangé au relâcher |
-| Housse ouverte portée à 586 cm/s, départs et arrêts nets, saut, virage à 180 °/s | elle fuit, rien ne sort |
+| Housse ouverte portée à 586 cm/s, départs et arrêts nets, virage à 180 °/s | elle fuit, rien ne sort |
 | 6 crans de molette | rien ne sort |
 | Mur pris de face | choc 408 cm/s, un élément sort ; appui prolongé ensuite : rien. *Un seul cas essayé : la QA a montré que les autres échouaient (Q1, §8)* |
 | Regard tourné à 600 °/s, 3 fois | un élément par secousse, le corps en dernier ; aucun ravalé aussitôt |
@@ -164,10 +164,41 @@ Si les quatre côtés sont pris (un corps dans un angle de pièce), les mêmes d
 - Le huitième essai du corps est normal : en diagonale dans l'angle, aucun choc n'atteint 250 cm/s, donc il n'y a pas de secousse.
 - Après chaque sortie, l'élément est dans la pièce et visible depuis le joueur. Le joueur n'est ni projeté (jamais plus vite que sa marche ou sa chute, 25 cm de déplacement au plus) ni coincé : il repart à chaque fois.
 - Script de la QA (`O.py`) : les 6 contenus perdent un élément, dont les 3 qui échouaient.
-- Marche, saut, 24 crans de molette et virages de 90° en 0,8 s, avec 1, 2 puis 3 éléments : rien ne sort.
+- Marche, 24 crans de molette et virages de 90° en 0,8 s, avec 1, 2 puis 3 éléments : rien ne sort.
 - Compilation : `Succeeded`, 0 erreur, 0 avertissement.
 
 **Reste connu.** Si vraiment aucune place n'existe, rien ne sort et le délai de 2 s court quand même : c'est voulu, sinon le journal se répéterait à chaque contact.
+
+### 9. Correction Q4 : jamais dehors (retour de QA, 2026-12-22)
+**Défaut.** Près d'une fenêtre ouverte, une secousse pouvait faire tomber le corps dehors, où la police ne le voit plus. `TrouverPlace` ne cherchait que des obstacles, et une ouverture est libre.
+
+**Règle (orchestrateur).** Un élément qui sort d'une secousse reste dans la maison. Une place dehors, sur un rebord ou dans une porte extérieure est refusée et on essaie la suivante. Si aucune ne convient, rien ne sort.
+
+**Correction, dans `Corps/Housse.cpp`.** Chaque fenêtre et chaque porte extérieure de `L_Maison` a déjà sa `AZoneDehors`, qui commence à 30 cm de la pièce (20 cm de mur, puis 10 cm). La fonction `EstPlaceDehors` refuse une place dans deux cas :
+1. **L'élément élargi de 25 cm (`MargeDehors`) touche une zone.** La marge couvre l'épaisseur du mur, donc le rebord et le seuil. Elle s'arrête 5 cm avant la face intérieure du mur : un élément posé contre un mur plein n'est pas refusé.
+2. **La ligne joueur → place, prolongée de 1 m (`MargePoussee`), traverse une zone.** Cela écarte une place au-delà de la zone, et une place juste devant une porte ouverte.
+
+**Pourquoi le prolongement de 1 m ?** Sans lui, un essai a échoué : à 15 images/s, le bras sortait bien dans l'entrée, mais entre la housse et la porte. Le joueur avançait encore, et la housse le poussait dehors.
+
+**Pourquoi pas un test de hauteur du sol ?** Il aurait écarté le rebord, mais aussi les tables et le canapé, et il n'aurait rien vu à une porte, où le sol est au même niveau. Les zones répondent aux deux cas.
+
+**La housse déjà dehors.** Le joueur ne peut pas sortir (bloqueurs aux ouvertures), mais la housse tenue peut dépasser : son centre va jusqu'à 90 cm derrière le mur. La ligne part donc du **joueur**, pas de la housse : une place dans la pièce reste acceptée, une place dehors est refusée. Si un jour le joueur se tient lui-même dans une zone Dehors, toutes les places seront refusées et rien ne sortira.
+
+**Essais** (sans rendu, touches injectées, `L_Maison`) :
+
+| Essai | Résultat |
+|---|---|
+| Bras, jambe, corps × 4 fenêtres et 2 portes extérieures (de face, coup sec) × 60, 30 et 15 images/s : 261 cas | **0 dehors, 0 sur un rebord** ; 197 sorties dans la maison, 59 sans sortie, 5 éléments sortis avant le geste |
+| Housse tenue à travers l'ouverture, puis coup sec (60 et 15 images/s) : 60 cas | **0 dehors** ; 59 sorties dans la maison, 1 sans sortie |
+| Q1 rejoué : mur, angle, mur longé | inchangé : 8, 8, 8 et 7 sur 8 |
+| Banc de la QA (coin, passage de l'armoire, portes intérieures, couloir) | mêmes résultats qu'avant ; les 4 fenêtres, qui échouaient, passent |
+
+- Sur les 59 cas sans sortie, 52 n'ont pas eu de secousse (la housse passe en longueur dans l'ouverture sans rien toucher) et 7 ont donné « pas de place autour ».
+- Compilation : `Succeeded`, 0 erreur, 0 avertissement.
+
+**À retenir pour les prochains niveaux.** La règle repose sur les zones : une ouverture vers l'extérieur sans `ZoneDehors` juste derrière ne serait pas protégée.
+
+**Hors de cette correction.** Un élément déjà au sol que le joueur pousse plus tard par une porte ouverte, et les objets lancés volontairement.
 
 ---
 
