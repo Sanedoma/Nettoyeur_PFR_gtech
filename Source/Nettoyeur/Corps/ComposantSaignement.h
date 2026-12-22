@@ -20,8 +20,10 @@ class UEvidenceTypeDataAsset;
  * dans le score et le total, et se nettoie comme les autres.
  *
  * Pas de Tick : une minuterie qui se repete (IntervalleVerification) mesure le
- * chemin parcouru depuis la derniere verification. Elle s'arrete pour de bon
- * quand le plafond MaxTachesCreees est atteint ou quand l'objet est range (Arreter).
+ * chemin parcouru depuis la derniere verification. Elle s'arrete quand le plafond
+ * MaxTachesCreees est atteint (pour de bon) ou quand l'objet est range (Arreter).
+ * T013 : Reprendre la relance (partie sortie de la housse) ; la housse portee
+ * ouverte utilise aussi ce composant (AHousse::Fuite).
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class NETTOYEUR_API UComposantSaignement : public UActorComponent
@@ -67,9 +69,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Saignement|Debug")
 	bool bDebugSaignement = false;
 
-	/** Coupe le saignement pour de bon (objet range dans la housse). */
+	/**
+	 * Vrai = saigne des le debut de la partie (corps, parties). Faux = attend Reprendre
+	 * (T013 : la housse ne fuit que portee ouverte et non vide).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Saignement")
+	bool bActifAuDepart = true;
+
+	/** Coupe le saignement (objet range dans la housse) jusqu'a un eventuel Reprendre. */
 	UFUNCTION(BlueprintCallable, Category = "Saignement")
 	void Arreter();
+
+	/**
+	 * T013 : relance le saignement a partir de la position actuelle (partie sortie de la
+	 * housse, housse portee ouverte). Le nombre de taches deja creees et la distance deja
+	 * parcourue sont gardes : on ne contourne pas le plafond. Sans effet si le saignement
+	 * tourne deja, si le plafond est atteint ou sans TypePreuveSang.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Saignement")
+	void Reprendre();
 
 	/** Vrai tant que l'objet peut encore saigner (pas range, plafond non atteint). */
 	UFUNCTION(BlueprintPure, Category = "Saignement")

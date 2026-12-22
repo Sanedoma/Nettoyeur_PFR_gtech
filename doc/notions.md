@@ -73,6 +73,7 @@
 - **Chemin d'un asset et `LoadObject<T>`** — `/Game/Dossier/Nom.Nom`, *Copier la référence* ; charger un asset par son chemin (outils de test) → [explication](agents/gameplay-cpp.md#notion-loadobject)
 - **Classe générée d'un Blueprint (`_C`) et `LoadClass`** — un BP produit une classe `BP_X_C` ; c'est elle qu'on fait apparaître ; `LoadClass<T>` vérifie aussi l'héritage → [explication](agents/gameplay-cpp.md#notion-classe-blueprint-c)
 - **`FText::Format`, `FText::FormatNamed`, `FNumberFormattingOptions`** — texte traduisible avec `{0}` ou `{Nom}` ; nombre écrit selon la langue, nombre de décimales → [explication](agents/gameplay-cpp.md#notion-ftext-format)
+- **Pluriel dans un `FText` (`{N}|plural(one=...,other=...)`)** — choisir « point » ou « points » selon un nombre et la langue → [explication](agents/gameplay-cpp.md#notion-ftext-plural)
 - **Chemins d'`#include` dans un sous-dossier du module** — recherche à côté du fichier puis dans `Source/` : `"Nettoyeur/Evidence/X.h"` depuis `Outils/` → [explication](agents/gameplay-cpp.md#notion-chemins-include)
 - **Dépendance de module : inclure ≠ lier** — UBT ne lie que les modules du `.Build.cs` (pas ceux des dépendances) ; sinon `LNK2019` → [explication](agents/gameplay-cpp.md#notion-dependance-liaison)
 - **Minuterie (`FTimerManager::SetTimer`, `FTimerHandle`, `ClearTimer`)** — appeler une fonction dans N secondes sans Tick ; même poignée = redémarrer → [explication](agents/gameplay-cpp.md#notion-timer)
@@ -92,6 +93,7 @@
 - **Bind Event to + Custom Event** — s'abonner en Blueprint à un événement diffusé par le C++ → [explication](agents/editeur-contenu.md#notion-bind-event)
 - **Transformation absolue d'un composant (`SetUsingAbsoluteLocation/Rotation/Scale`)** — attaché mais ne suit pas son parent ; position lue comme position monde → [explication](agents/gameplay-cpp.md#notion-transform-absolue)
 - **Data Asset (`UDataAsset`, `UPrimaryDataAsset`)** — fichier de données du Content Browser défini par une classe C++ ; les acteurs y font référence (types de preuve) → [explication](agents/gameplay-cpp.md#notion-data-asset)
+- **Renommer une `UPROPERTY` déjà enregistrée dans un asset** — les valeurs sont enregistrées par nom : l'ancienne est ignorée, sauf redirection `CoreRedirects` → [explication](agents/gameplay-cpp.md#notion-renommer-uproperty)
 - **Attacher un acteur (`AttachToComponent`, `FAttachmentTransformRules`, `DetachFromActor`, `SetActorHiddenInGame`, `SetActorEnableCollision`)** — suivre un composant (ex. caméra) à une position relative ; couper la physique avant ; cacher, couper les collisions → [explication](agents/gameplay-cpp.md#notion-attacher-acteur)
 - **Character Movement (`UCharacterMovementComponent`, `MaxWalkSpeed`)** — composant qui déplace un `ACharacter` ; vitesse de marche max en cm/s, modifiable en jeu → [explication](agents/gameplay-cpp.md#notion-character-movement)
 - **Changer de niveau : `OpenLevel`, `OpenLevelBySoftObjectPtr`, `TSoftObjectPtr<UWorld>`** — tout le monde est détruit et recréé (mission relancée = à zéro) ; référence « molle » vers un niveau → [explication](agents/gameplay-cpp.md#notion-openlevel)
@@ -114,6 +116,7 @@
 - **`SetPhysicsLinearVelocity` vs `AddImpulse`** — imposer une vitesse (prévisible) ou en ajouter une → [explication](agents/gameplay-cpp.md#notion-setphysicslinearvelocity)
 - **`UGameplayStatics::PredictProjectilePath`** — simuler à l'avance le vol balistique d'une sphère (gravité, sweeps par pas) : points du vol et impact → [explication](agents/gameplay-cpp.md#notion-predictprojectilepath)
 - **Formes « soudées » à un corps physique (*weld*, `bAutoWeld`)** — un enfant avec collision physique s'ajoute au corps du parent ; NoCollision / QueryOnly (Trigger) ne sont jamais soudés, ils suivent seulement → [explication](agents/gameplay-cpp.md#notion-soudure-physique)
+- **Événement de choc (`OnComponentHit`, *Simulation Generates Hit Events*)** — être prévenu qu'un objet physique en bloque un autre ; se répète tant qu'ils se touchent → [explication](agents/gameplay-cpp.md#notion-hit-event)
 
 ## Éditeur (Content Browser, Blueprints, Details…)
 - **Blueprint enfant (classe parente)** — un Blueprint hérite de sa classe parente C++ ; reparentage → [explication](agents/editeur-contenu.md#notion-blueprint-enfant)

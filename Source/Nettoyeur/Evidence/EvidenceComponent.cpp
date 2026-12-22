@@ -221,7 +221,7 @@ bool UEvidenceComponent::MarquerVueParPolice()
 	bVueParPolice = true;
 
 	// On fige l'intensite du moment : si la preuve changeait encore apres la ronde,
-	// le score final resterait celui de ce que la police a vu.
+	// la suspicion resterait celle de ce que la police a vu.
 	IntensiteVueParPolice = Intensite;
 
 	NotifierChangement();

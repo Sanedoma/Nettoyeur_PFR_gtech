@@ -36,12 +36,15 @@ public:
 	float DureeNettoyage = 480.0f;
 
 	/**
-	 * Score final maximal (en %, 0..100) pour reussir : succes si le score des
-	 * preuves vues par la police est <= ce seuil et que le joueur n'est pas arrete.
+	 * T013 (D043) : suspicion maximale, en POINTS, pour reussir : succes si la somme
+	 * gravite x intensite des preuves vues par la police est <= ce seuil et que le
+	 * joueur n'est pas arrete. 13 = environ 25 % des 53 points de L_Maison.
+	 * Nouveau nom (avant : SeuilReussite, en %) : une ancienne valeur enregistree
+	 * dans un Data Asset est ignoree au lieu d'etre relue comme des points.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Regles",
-		meta = (ClampMin = "0.0", ClampMax = "100.0"))
-	float SeuilReussite = 25.0f;
+		meta = (ClampMin = "0.0", UIMax = "100.0"))
+	float SeuilSuspicion = 13.0f;
 
 	/** Niveau du menu principal, ouvert par « Retour au menu » (ex. L_MenuPrincipal). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Niveaux")

@@ -37,6 +37,13 @@ void UComposantSaignement::BeginPlay()
 		return;
 	}
 
+	// T013 : le proprietaire (la housse) appellera Reprendre, apres avoir donne le type de sang.
+	if (!bActifAuDepart)
+	{
+		bActif = false;
+		return;
+	}
+
 	if (!TypePreuveSang)
 	{
 		UE_LOG(LogCorps, Warning, TEXT("Saignement de %s : aucun TypePreuveSang (DA_TypePreuve_Sang), l'objet ne saignera pas."),
@@ -45,12 +52,21 @@ void UComposantSaignement::BeginPlay()
 		return;
 	}
 
-	if (MaxTachesCreees <= 0)
+	bActif = false;
+	Reprendre();
+}
+
+void UComposantSaignement::Reprendre()
+{
+	const AActor* Proprietaire = GetOwner();
+	UWorld* Monde = GetWorld();
+	if (bActif || !Proprietaire || !Monde || !TypePreuveSang || NombreTachesCreees >= MaxTachesCreees)
 	{
-		bActif = false;
 		return;
 	}
 
+	bActif = true;
+	// Repartir d'ici : le chemin fait pendant l'arret (dans la housse) ne compte pas.
 	DernierePosition = Proprietaire->GetActorLocation();
 	Monde->GetTimerManager().SetTimer(MinuterieMesure, this, &UComposantSaignement::Mesurer,
 		FMath::Max(IntervalleVerification, 0.02f), true);

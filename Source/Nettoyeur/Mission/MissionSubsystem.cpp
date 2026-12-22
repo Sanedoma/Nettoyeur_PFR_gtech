@@ -106,8 +106,8 @@ void UMissionSubsystem::DemarrerMission(UMissionDataAsset* Mission)
 	HeureDebutNettoyage = Monde ? Monde->GetTimeSeconds() : 0.0;
 	HeureFinNettoyage = HeureDebutNettoyage;
 
-	UE_LOG(LogMission, Display, TEXT("Mission demarree : %s (%s), chrono %.0f s, seuil %.1f %%"),
-		*Mission->GetName(), *Mission->NomMission.ToString(), DureeNettoyage, Mission->SeuilReussite);
+	UE_LOG(LogMission, Display, TEXT("Mission demarree : %s (%s), chrono %.0f s, seuil de suspicion %.2f point(s)"),
+		*Mission->GetName(), *Mission->NomMission.ToString(), DureeNettoyage, Mission->SeuilSuspicion);
 
 	// Phase d'abord (les widgets relisent tout sur OnPhaseChange), puis le chrono.
 	DefinirPhase(EPhaseMission::Nettoyage);
@@ -582,13 +582,13 @@ void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 {
 	Resultat = FResultatMission();
 	Resultat.Raison = Raison;
-	Resultat.SeuilReussite = MissionEnCours ? MissionEnCours->SeuilReussite : 0.0f;
+	Resultat.SeuilSuspicion = MissionEnCours ? MissionEnCours->SeuilSuspicion : 0.0f;
 	Resultat.TempsUtilise = static_cast<float>(FMath::Max(HeureFinNettoyage - HeureDebutNettoyage, 0.0));
 
 	const UEvidenceSubsystem* Registre = GetWorld() ? GetWorld()->GetSubsystem<UEvidenceSubsystem>() : nullptr;
 	if (Registre)
 	{
-		Resultat.ScoreFinal = Registre->GetScoreVuParPolice();
+		Resultat.Suspicion = Registre->GetSuspicion();
 
 		// T008 : meme regle que SimulerRonde pour savoir ce que le joueur emporte
 		// (seulement s'il s'est echappe ; s'il reste ou est arrete, rien n'est emporte).
@@ -651,10 +651,10 @@ void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 		}
 	}
 
-	// D025 : succes = score des preuves vues <= seuil ET pas d'arrestation.
-	// La petite marge evite qu'un 25,000001 % (calcul en float) rate un seuil de 25 %.
+	// D043 : succes = suspicion (points des preuves vues) <= seuil ET pas d'arrestation.
+	// La petite marge evite qu'un 13,000001 (calcul en float) rate un seuil de 13.
 	Resultat.bSucces = Raison != ERaisonFinMission::Arrete
-		&& Resultat.ScoreFinal <= Resultat.SeuilReussite + UE_KINDA_SMALL_NUMBER;
+		&& Resultat.Suspicion <= Resultat.SeuilSuspicion + UE_KINDA_SMALL_NUMBER;
 }
 
 void UMissionSubsystem::DefinirPhase(EPhaseMission NouvellePhase)
@@ -677,18 +677,18 @@ void UMissionSubsystem::LoguerEtat() const
 {
 	const UEvidenceSubsystem* Registre = GetWorld() ? GetWorld()->GetSubsystem<UEvidenceSubsystem>() : nullptr;
 
-	UE_LOG(LogMission, Display, TEXT("Mission : %s | Phase = %s | Chrono = %s (%.1f s restantes sur %.0f) | Seuil = %.1f %%"),
+	UE_LOG(LogMission, Display, TEXT("Mission : %s | Phase = %s | Chrono = %s (%.1f s restantes sur %.0f) | Seuil de suspicion = %.2f point(s)"),
 		MissionEnCours ? *MissionEnCours->GetName() : TEXT("aucune"),
 		*NomEnumMission(Phase),
 		*FormaterTemps(GetTempsRestant()).ToString(),
 		GetTempsRestant(),
 		DureeNettoyage,
-		MissionEnCours ? MissionEnCours->SeuilReussite : 0.0f);
+		MissionEnCours ? MissionEnCours->SeuilSuspicion : 0.0f);
 
 	if (Registre)
 	{
-		UE_LOG(LogMission, Display, TEXT("  Score de detection (risque, toutes les preuves actives) = %.1f %% | Score vu par la police = %.1f %% | Total = %.2f"),
-			Registre->GetScoreDetection(), Registre->GetScoreVuParPolice(), Registre->GetTotalMaximal());
+		UE_LOG(LogMission, Display, TEXT("  Score de detection (risque, toutes les preuves actives) = %.1f %% | Gravite totale = %.2f | Suspicion de la police = %.2f point(s)"),
+			Registre->GetScoreDetection(), Registre->GetTotalMaximal(), Registre->GetSuspicion());
 	}
 
 	if (bJoueurEchappe)
@@ -699,11 +699,11 @@ void UMissionSubsystem::LoguerEtat() const
 	if (Phase == EPhaseMission::Resultat)
 	{
 		UE_LOG(LogMission, Display,
-			TEXT("  Resultat : %s | Raison = %s | Score final = %.1f %% (seuil %.1f %%) | Vues = %d | Restantes = %d | Emportees = %d | Evacuees = %d | Traitees = %d | Traces du joueur = %d | Temps utilise = %.1f s"),
+			TEXT("  Resultat : %s | Raison = %s | Suspicion = %.2f point(s) (seuil %.2f) | Vues = %d | Restantes = %d | Emportees = %d | Evacuees = %d | Traitees = %d | Traces du joueur = %d | Temps utilise = %.1f s"),
 			Resultat.bSucces ? TEXT("SUCCES") : TEXT("ECHEC"),
 			*NomEnumMission(Resultat.Raison),
-			Resultat.ScoreFinal,
-			Resultat.SeuilReussite,
+			Resultat.Suspicion,
+			Resultat.SeuilSuspicion,
 			Resultat.NombrePreuvesVues,
 			Resultat.NombrePreuvesRestantes,
 			Resultat.NombrePreuvesEmportees,
@@ -808,7 +808,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs CommandeMissionEtat(
 		TEXT("Nettoyeur.Mission.Etat"),
-		TEXT("Ecrit la phase, le chrono, les scores (risque et vu par la police) et le bilan dans l'Output Log (LogMission)."),
+		TEXT("Ecrit la phase, le chrono, le score de detection (%), la suspicion de la police (points) et le bilan dans l'Output Log (LogMission)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ExecuterMissionEtat));
 
 	FAutoConsoleCommandWithWorldAndArgs CommandeMissionFinChrono(

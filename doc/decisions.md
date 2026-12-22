@@ -233,3 +233,7 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 - ce que compte le total du score de la police (T013).
 
 **Raison :** choix du développeur entre trois directions (dissimuler, van, art) ; c'est la suite la plus directe des systèmes du Sprint 1.
+
+## D043 — Score de la police en points de suspicion — 2026-12-22
+**Décision (développeur) :** remplace la formule de D025. La **suspicion** est la somme de gravité × intensité des preuves **vues** par la police, sans division. Réussite si elle ne dépasse pas un **seuil en points** réglé dans `UMissionDataAsset` (13 pour la maison, l'équivalent des 25 % de 53) et si le joueur n'est pas arrêté. Le score de détection en pourcentage, indicateur de risque en cours de partie, ne change pas.
+**Raison :** avec l'ancien pourcentage, les preuves jamais vues comptaient au dénominateur : laisser des traces non vues faisait baisser le score. Seul ce que la police voit doit compter.

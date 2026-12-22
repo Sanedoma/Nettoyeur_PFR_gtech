@@ -49,15 +49,15 @@ public:
 	float GetScoreDetection() const { return ScoreDetection; }
 
 	/**
-	 * T007 (D025) : score final de la mission en %, 0..100 :
-	 * 100 x Somme(gravite x intensite AU MOMENT OU LA POLICE L'A VUE, preuves vues)
-	 *     / le meme total que le score de detection (gravites + gravite retiree, D014).
-	 * Calcule a la demande (lu une fois, a la fin de la mission). 0 sans preuve.
+	 * T013 (D043) : suspicion de la police, en POINTS (pas un pourcentage) :
+	 * Somme(gravite x intensite AU MOMENT OU LA POLICE L'A VUE), preuves vues seulement.
+	 * Aucune division : une preuve non vue ne compte ni pour ni contre le joueur.
+	 * Calcule a la demande (lu une fois, a la fin de la mission). 0 si rien n'est vu.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Preuves")
-	float GetScoreVuParPolice() const;
+	float GetSuspicion() const;
 
-	/** Denominateur des deux scores : gravites des preuves enregistrees (sauf Invalides) + gravite retiree. */
+	/** Denominateur du score de detection : gravites des preuves enregistrees (sauf Invalides) + gravite retiree. */
 	UFUNCTION(BlueprintPure, Category = "Preuves")
 	float GetTotalMaximal() const;
 
