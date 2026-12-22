@@ -1,6 +1,6 @@
 # A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
 
-**Statut :** À faire
+**Statut :** Modélisé et exporté, import Unreal à faire
 **Piste :** Art
 **Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
 **Branche :** `art/A001-test-pipeline`
@@ -40,3 +40,20 @@ Si l'objet arrive mal orienté, à la mauvaise taille ou avec des normales fauss
 - [ ] Non-régression : nettoyage, Pull de `BP_ObjetPull_Test`, prompt inchangés.
 - [ ] `doc/art/pipeline.md` passe en version 1 (réglages confirmés ou corrigés).
 - [ ] Journaux conformes à `doc/CONVENTION.md` (sections Blender et export/import complètes).
+
+## Réalisation blender-modelisation
+_2026-12-22 — détail dans `doc/agents/blender-modelisation.md`, entrée A001._
+
+- **Livré :** `Art/Sources/Props/SM_Seau.blend` et `Art/Export/Props/SM_Seau.fbx` (préréglage `Nettoyeur_SM`, sans écart au pipeline).
+- **Mesuré dans le FBX réimporté dans Blender :** 30,0 × 30,1 × 30,0 cm, 1 480 triangles, 1 UV, 1 matériau (`MI_Seau`), pivot au centre de la base.
+- **Collision :** une seule, `UCX_SM_Seau_00` (tronc de cône plein, 60 triangles). Rien ne peut donc entrer dans le seau.
+- **Avant de l'objet :** le côté où l'anse est rabattue (−Y dans Blender).
+
+**À vérifier par l'importeur** (cible `Content/Nettoyeur/Props/`, réglages du pipeline §8, *Generate Missing Collision* décoché)
+1. Un seul Static Mesh `SM_Seau` est créé ; `UCX_SM_Seau_00` ne devient pas un mesh visible.
+2. Approx Size ≈ 30 × 30 × 30 cm, 1 480 triangles, seau debout, bas à Z = 0.
+3. **Direction de l'anse :** noter l'axe exact (+X, −X, +Y ou −Y). Le pipeline attend +X, ce n'est pas confirmé, et l'import de J001 laisse penser que ce sera l'axe Y. Si ce n'est pas +X, le signaler avant de corriger.
+4. Collision simple : **une** forme convexe qui suit le corps. L'anse dépasse de 14 mm au plus, c'est voulu.
+5. Ombrage : paroi et anse lisses, angles nets au rebord et au fond, intérieur visible (pas de trou).
+6. Aucun avertissement d'import.
+7. En jeu : le seau glisse, bascule et roule sans trembler ; regarder s'il est gênant que la poignée entre un peu dans le sol quand il est couché dessus.

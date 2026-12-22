@@ -2,6 +2,157 @@
 
 > Entrées selon `doc/CONVENTION.md`, la plus récente en haut.
 
+## A001 — Seau (test du pipeline) — 2026-12-22
+
+**Objectif :** fournir un premier objet physique complet (mesh, UV, collision, FBX) pour tester le circuit Blender → Unreal. En jeu, le joueur le tirera au sol (profil [Pull]).
+**Étape du GDD :** préparation de l'étape 9, §6.2 (objets physiques).
+**Branche :** `art/A001-test-pipeline` (worktree `Nettoyeur_art`).
+**Logiciel :** Blender 5.3.0 en français, piloté par le MCP Blender (add-on 2.0, laissé tel quel). Le mesh a été construit par script ; le §4 donne les gestes manuels équivalents, avec les mêmes cotes. Je n'ai pas rejoué ces gestes à la souris : le résultat manuel peut différer dans le détail (ordre des sommets, disposition des îlots UV).
+
+### 1. Fichiers créés / modifiés
+- `Art/Sources/Props/SM_Seau.blend` — créé — la source : `SM_Seau`, `UCX_SM_Seau_00`, matériau `MI_Seau`.
+- `Art/Export/Props/SM_Seau.fbx` — créé — l'export pour Unreal (52 268 octets).
+- `doc/agents/blender-modelisation.md`, `doc/notions.md`, `doc/taches/A001-test-pipeline-seau.md` — modifiés — documentation.
+- L'arborescence `Art/` existait déjà (J001) : rien à créer. Les fichiers `SM_TacheSang*` n'ont pas été touchés.
+
+### 2. Construction (le « pourquoi »)
+Aucun code C++.
+- **Anse rabattue vers l'avant (−Y), 25° sous l'horizontale.** Relevée, elle porterait l'objet à environ 43 cm de haut et gênerait la physique. Rabattue, le seau tient dans 30 × 30 × 30 cm. Elle sert aussi de **repère d'orientation** : sans elle, un seau est identique de tous les côtés et on ne pourrait pas contrôler l'avant dans Unreal.
+- **Paroi avec une vraie épaisseur (environ 3 mm).** Unreal n'affiche par défaut que le côté avant d'une face : une paroi simple serait invisible vue de l'intérieur.
+- **Fond en retrait de 3 mm**, posé sur un anneau à Z = 0, comme un vrai seau.
+- **Pièces séparées dans un seul objet** (corps, tige, poignée, 2 oreilles) : elles s'interpénètrent sans être soudées. C'est plus simple et invisible.
+- **Une seule collision**, un tronc de cône **plein** à 16 côtés. L'anse n'a pas la sienne. Conséquences acceptées : on ne peut rien mettre *dans* le seau (sa collision est pleine), et la poignée dépasse de la collision de 14 mm au maximum ; couché sur l'avant, le seau l'enfoncera donc un peu dans le sol. Oreilles : 5 mm de dépassement ; reste du corps : 1,7 mm.
+
+> **Notion nouvelle — Vrille (Spin)** <a id="notion-vrille"></a>
+> On dessine seulement le **demi-profil** d'un objet rond, puis Blender le fait tourner autour d'un axe, comme l'argile sur un tour de potier. 32 pas sur 360° = un seau à 32 côtés. (Ajoutée à `doc/notions.md`.)
+
+> **Notion nouvelle — Couture UV (seam)** <a id="notion-couture-uv"></a>
+> Pour mettre à plat une boîte en carton, on coupe certaines arêtes. Une couture est cette coupe : Blender y sépare le mesh quand il le déplie. Chaque morceau à plat est un **îlot**. On cache les coutures là où on les voit peu (ici à l'arrière et sous le rebord). (Ajoutée à `doc/notions.md`.)
+
+> **Notion nouvelle — Ombrage lisse et arêtes nettes** <a id="notion-aretes-nettes"></a>
+> L'**ombrage lisse** adoucit la lumière entre deux faces : un cylindre à 32 côtés paraît rond sans polygone de plus. Une **arête nette** (sharp) interdit cet adoucissement là où l'objet a un vrai angle, par exemple entre le fond et la paroi. (Ajoutée à `doc/notions.md`.)
+
+> **Notion nouvelle — Collision convexe `UCX_`** <a id="notion-collision-convexe"></a>
+> Une forme est **convexe** si elle n'a aucun creux : une ficelle tendue entre deux de ses points reste toujours dedans. Le moteur physique calcule très vite les chocs entre formes convexes. On modélise donc une enveloppe simple autour de l'objet ; Unreal la reconnaît à son nom, `UCX_` + nom du mesh + `_00`, et ne l'affiche pas en jeu. (Ajoutée à `doc/notions.md`.)
+
+### 3. Configuration
+- Scène → **Unités** : Métrique, échelle 1,0, mètres (déjà en place, vérifié).
+- Propriétés → **Sortie** → Cadence : **30 i/s** (pipeline §9 ; sans effet sur un objet fixe).
+- Préréglage `Nettoyeur_SM` : il existait depuis J001, relu et utilisé sans modification.
+
+### 4. Étapes dans Blender (comme un humain les ferait)
+
+**4.1 Préparer le fichier**
+1. Nouveau fichier **Général**. En **Mode Objet** : `A` (tout sélectionner), `X` → **Supprimer** (cube, lumière, caméra).
+2. `Ctrl+Maj+S` (**Fichier → Enregistrer sous**) → `Art/Sources/Props/SM_Seau.blend`.
+
+**4.2 Le corps, à la Vrille** (voir [Vrille](#notion-vrille))
+1. `Maj+C` (curseur 3D à l'origine). `Maj+A` → **Maillage → Plan**. `Tab` (**Mode Édition**), `A`, puis `M` → **Fusionner → Au centre** : il reste un seul sommet. Pavé `3` (vue de droite).
+2. `N` → onglet **Élément** : donne au sommet la position X = 0 et les valeurs Y et Z du premier point ci-dessous. Puis, pour chaque point suivant : `E` (**Maillage → Extruder**), `Entrée`, et saisis Y et Z.
+
+| # | Y (rayon, m) | Z (m) | Partie |
+|---|---|---|---|
+| 1 | 0 | 0,003 | centre du dessous |
+| 2 | 0,092 | 0,003 | bord du retrait |
+| 3 | 0,095 | 0 | anneau d'appui, intérieur |
+| 4 | 0,103 | 0 | anneau d'appui, extérieur |
+| 5 | 0,106 | 0,003 | bas de la paroi |
+| 6 | 0,1425 | 0,286 | haut de la paroi |
+| 7 | 0,149 | 0,287 | dessous du rebord |
+| 8 | 0,150 | 0,290 | rebord |
+| 9 | 0,150 | 0,297 | rebord |
+| 10 | 0,148 | 0,300 | dessus du rebord |
+| 11 | 0,143 | 0,300 | dessus du rebord |
+| 12 | 0,141 | 0,297 | haut de l'intérieur |
+| 13 | 0,1039 | 0,011 | bas de l'intérieur |
+| 14 | 0,100 | 0,008 | bord du fond |
+| 15 | 0 | 0,008 | centre du fond |
+
+3. `A`, puis outil **Vrille (Spin)** dans la barre d'outils à gauche (ou `F3` → « Spin »). Dans **Ajuster la dernière opération** : Pas = **32**, Angle = **360°**, Centre = **0 / 0 / 0**, Axe = **0 / 0 / 1**.
+4. `A`, `M` → **Par distance** (0,0001 m) pour souder le début et la fin du tour. `Maj+N` (**Maillage → Normales → Recalculer vers l'extérieur**).
+5. `Tab`. Dans l'Outliner, renomme l'objet et son maillage `SM_Seau`.
+
+**4.3 L'anse et sa poignée**
+1. Mode Objet, `Maj+A` → **Maillage → Cercle** : Sommets = **48**, Rayon = **0,1465 m**, remplissage **Rien**.
+2. `Tab`, pavé `7` (dessus), supprime les sommets de la moitié **+Y** (`X` → **Sommets**) en gardant les deux extrémités sur l'axe X.
+3. `A`, avec le pivot sur le **curseur 3D** (`.`) : `S` `Y` `1,0785` ; puis `R` `X` `25` (l'avant descend) ; puis `G` `Z` `0,27`. Contrôle : le point avant doit être à Y = −0,143, Z = 0,203.
+4. `Tab`. `Maj+D` puis `Échap` : garde une copie pour la poignée.
+5. Sur l'original : **Objet → Convertir → Courbe**. Propriétés → **Données de la courbe** → **Géométrie → Biseau** : Rond, Profondeur = **0,003 m**, Résolution = **2**, **Remplir les extrémités** coché.
+6. Sur la copie : en Mode Édition, ne garde que les **7 sommets** du milieu, puis même conversion avec Profondeur = **0,008 m** et Résolution = **4**.
+7. Reconvertis les deux : **Objet → Convertir → Maillage**.
+
+**4.4 Les oreilles** (les attaches de l'anse)
+1. `Maj+A` → **Maillage → Cylindre** : Sommets = **12**, Rayon = **0,011 m**, Profondeur = **0,011 m**, Position **0,1445 / 0 / 0,27**, Rotation Y = **90°**.
+2. `Maj+D`, puis `X` `-0,289` `Entrée` pour l'autre côté.
+3. Sélectionne oreilles, tige et poignée, puis le corps **en dernier** ; `Ctrl+J` (**Objet → Joindre**). `Ctrl+A` → **Toutes les transformations**.
+4. L'origine doit être en 0 / 0 / 0. Sinon : `Maj+C`, puis clic droit → **Définir l'origine → Origine au curseur 3D**.
+
+**4.5 Lissage** (voir [arêtes nettes](#notion-aretes-nettes))
+1. Mode Objet, clic droit → **Ombrage lisse**.
+2. `Tab`, `2` (arêtes). **Sélectionner → Sélectionner les arêtes vives** (Select Sharp Edges), angle **50°**, puis **Arête → Marquer comme vive**.
+3. `Alt+clic` sur le cercle du bord du fond intérieur (point 14), `Maj+Alt+clic` sur celui du retrait dessous (point 2) → **Arête → Marquer comme vive**. Sinon la lumière bave sur ces deux disques plats.
+4. **Piège rencontré :** mon premier seuil, 40°, marquait aussi les arêtes en long de la tige. La tige a 8 côtés, donc 45° entre deux faces : elle paraissait taillée au couteau. À 50°, elle est ronde (536 → 280 arêtes nettes).
+
+**4.6 Dépliage UV** (voir [couture](#notion-couture-uv))
+1. Mode Édition, `2`. `Alt+clic` sur les cercles des points **4, 6, 11 et 13**, puis sélectionne à l'arrière (+Y) la ligne verticale du point 4 au point 13 en passant par le rebord. Fais de même pour une ligne en long et les deux bouts de la tige, de la poignée et de chaque oreille.
+2. **Arête → Marquer une couture** (menu `Ctrl+E`).
+3. `A`, `U` → **Déplier → Basé sur l'angle**.
+4. Espace **Édition d'UV**, `A`, **UV → Moyenner l'échelle des îlots**, puis **UV → Empaqueter les îlots** : Rotation cochée, Méthode de marge **Fraction**, Marge **0,008**.
+
+**4.7 Matériau**
+Propriétés → **Matériau → Nouveau**, nommé `MI_Seau`. BSDF guidé : Couleur de base **0,10 / 0,20 / 0,27** (bleu-gris désaturé, neutre par rapport aux preuves), Rugosité **0,5**, Métallique **0**. Couleur provisoire : la palette sera fixée en A002.
+
+**4.8 Collision** (voir [collision convexe](#notion-collision-convexe))
+1. Mode Objet, `Maj+A` → **Maillage → Cône** : Sommets = **16**, Rayon 1 = **0,109 m**, Rayon 2 = **0,154 m**, Profondeur = **0,30 m**, Position Z = **0,15 m**, Rotation Z = **11,25°** (un plat face à l'avant).
+2. `Ctrl+A` → **Toutes les transformations**, puis origine en 0 / 0 / 0 comme en 4.4.
+3. Nomme l'objet et son maillage `UCX_SM_Seau_00`. Propriétés → **Objet → Affichage dans la vue → Afficher comme : Filaire**. Aucun matériau.
+
+**4.9 Contrôles** : Superpositions → **Orientation des faces** (rien en rouge à l'extérieur) et **Statistiques** ; `N` → Élément → Dimensions. Puis `Ctrl+S`.
+
+### 4 bis. Export / import
+- `Art/Sources/Props/SM_Seau.blend` → `Art/Export/Props/SM_Seau.fbx` → (à faire par `editeur-contenu`) `Content/Nettoyeur/Props/SM_Seau`.
+- Gestes : sélectionne `SM_Seau` **et** `UCX_SM_Seau_00`. **Fichier → Exporter → FBX (.fbx)** → Préréglages d'opérateur → `Nettoyeur_SM` → vérifie **Objets sélectionnés**, Avant **−Y**, Haut **Z**, **Échelle d'unité FBX**, Lissage **Face** → **Exporter FBX**.
+- Options qui diffèrent de `doc/art/pipeline.md` : aucune.
+- Contrôle du FBX, réimporté dans un **second Blender lancé à part**, scène vide :
+
+| Mesure | `SM_Seau` | `UCX_SM_Seau_00` |
+|---|---|---|
+| Dimensions X × Y × Z | 0,300 × 0,301 × 0,300 m | 0,302 × 0,302 × 0,300 m |
+| Z min / max | 0 / 0,300 | 0 / 0,300 |
+| Triangles | 1 480 | 60 |
+| Position / rotation / échelle | 0 / 0 / 1 | 0 / 0 / 1 |
+| UV / matériau | `UVMap` / `MI_Seau` | aucun / aucun |
+| Avant | poignée à Y = −0,151, donc −Y | symétrique |
+
+- **À savoir :** le FBX contient deux objets, sans caméra ni lumière. Dans le fichier, chaque objet porte une **rotation de 180° autour de Z**, écrite par l'exporteur à cause de « Avant −Y ». Blender l'annule à la réimportation ; ce contrôle ne dit donc **pas** où sera l'avant dans Unreal.
+
+### 5. Compilation et tests
+- Compilation : sans objet.
+- Géométrie : 750 sommets, 744 faces, 0 arête ouverte ou non-manifold, 0 sommet en double ; normales sorties sur les 5 pièces (volume signé positif) ; 0 face dégénérée.
+- Anse / corps : 3,4 mm de jeu au minimum, pas de traversée hors des oreilles.
+- UV : un calque, entre 0,008 et 0,992, 0 pixel de chevauchement (mesuré à 1024²), 54 % de surface utilisée, environ 10 px/cm en 1024².
+- Collision : fermée et convexe (vérifié), 32 sommets.
+- Non testé : tout ce qui concerne Unreal.
+
+### 6. Git
+- Aucun commit (consigne de l'orchestrateur). À committer : les deux fichiers `SM_Seau` et les trois fichiers de doc.
+- `git check-attr filter` : `.blend` et `.fbx` → **lfs**. `git lfs ls-files` ne les listera qu'après `git add`.
+
+### 7. Résultat et points ouverts
+**Checklist pipeline §10**
+- [x] Nom et rangement conformes.
+- [x] Dimensions : **0,300 × 0,301 × 0,300 m**.
+- [x] Transformations appliquées, pivot au centre de la base (0 / 0 / 0).
+- [x] Normales correctes : vérifiées par calcul, pas avec l'overlay.
+- [x] Collision `UCX_SM_Seau_00` présente.
+- [x] Budget « objet moyen » : **1 480 / 5 000 triangles**, 1 matériau, aucune texture (prévu par la fiche).
+- [x] Export avec les valeurs du préréglage `Nettoyeur_SM`.
+- [x] Aspect contrôlé dans le viewport : seau bleu-gris, rebord épais, anse rabattue devant. Pas de capture enregistrée dans le dépôt.
+
+**Points ouverts**
+- **Orientation dans Unreal : non confirmée.** Le pipeline attend l'avant vers +X. Or J001, exportée avec le même préréglage, est arrivée avec 60 cm en X et 45 cm en Y, comme dans Blender : les axes X et Y n'ont pas été échangés. L'avant du seau risque donc d'arriver sur l'axe **Y**. À mesurer à l'import grâce à l'anse.
+- Le préréglage `Nettoyeur_SM` n'existe que dans `%APPDATA%` du développeur, pas dans le dépôt.
+
 ## J001 — Tache de sang (Blender) — 2026-11-16
 
 **Objectif :** fournir à Unreal une vraie tache de sang (mesh + textures) et un **masque d'effacement** pour que le nettoyage partiel soit visible : à chaque essuyage, la tache se retire des bords vers le centre.
