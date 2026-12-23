@@ -33,9 +33,14 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 - Le joueur doit comprendre ce qui se passe : à l'arrêt, la lumière du policier devient violette.
 - La ronde simulée, sans policier, garde la règle actuelle (elle ne voit pas les preuves UV).
 
+### 4. Le seau se porte et se redresse (ajout demandé par le développeur, 2026-12-23)
+- `BP_Seau` se **porte** (clic droit maintenu) au lieu de se tirer, et se lance comme les autres petits objets.
+- Quand on le prend, il se **redresse** tout seul : un seau renversé par un objet lancé peut être remis debout.
+- Le redressement est un réglage par objet, désactivé par défaut. Les autres objets gardent leur inclinaison.
+
 ## Fichiers et assets autorisés
-- Code : `Source/Nettoyeur/Outils/*`, `Evidence/*`, `Police/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`.
-- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, placement dans `Lvl_FirstPerson`.
+- Code : `Source/Nettoyeur/Outils/*`, `Evidence/*`, `Police/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `InteractionProfileComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`.
+- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), placement dans `Lvl_FirstPerson`.
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
@@ -52,6 +57,7 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 - [ ] Une fois découverte, elle se nettoie au chiffon, lampe rangée. Nettoyée, elle ne réapparaît plus.
 - [ ] À un arrêt, la police voit une preuve UV à portée, et la suspicion augmente de sa gravité. En marchant, hors de portée, derrière un mur ou nettoyée : non.
 - [ ] Allumer la lampe ou découvrir une preuve ne change ni la suspicion ni le score de détection.
+- [ ] Le seau se porte. Pris couché ou retourné, il se redresse en main et se repose debout. Il n'affiche plus « Tirer ». Les autres objets portés gardent leur inclinaison.
 - [ ] Aucune régression : preuves visibles à l'œil nu, ceinture, nettoyage, lancer, ronde. Dans `L_Maison`, toujours 40 points sans rien faire.
 - [ ] Log sans Warning ni Error du jeu.
 - [ ] Journaux, notions et **Fil pédagogique** conformes.
