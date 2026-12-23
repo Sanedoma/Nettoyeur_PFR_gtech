@@ -4,6 +4,117 @@
 
 ---
 
+## T015 — Traces du joueur : câblage des pas, des gants et des fiches de mission — 2026-12-23
+
+**Objectif :** faire marcher les traces du joueur avec de vrais assets, et poser une paire de gants dans le niveau de test.
+**Étape du GDD :** §3, §5.3 ; décisions D045, D047.
+**Branche :** `tache/T015-traces-joueur` (**aucun commit** : l'orchestrateur commite).
+
+> Fait par script dans l'éditeur. Le §4 donne les gestes équivalents ; je ne les ai pas rejoués à la souris.
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Preuves/BP_Preuve_TracePas.uasset` — créé — la forme d'une trace de pas.
+- `Content/Nettoyeur/Preuves/Types/DA_TypePreuve_TracePas.uasset` — modifié — fait apparaître ce Blueprint.
+- `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter.uasset` — modifié — deux réglages du composant **TracesJoueur** ; graphe non touché.
+- `Content/Nettoyeur/Outils/BP_Gants.uasset` — créé — la paire de gants.
+- `Content/Nettoyeur/Mission/DA_Mission_Test.uasset` — créé — copie de `DA_Mission_Maison`, sans gants au départ.
+- `Content/Nettoyeur/Mission/DA_Mission_Maison.uasset` — modifié — case des gants cochée.
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/` — `6/OH/HF24…` créé (les gants), `8/7F/3IZ9…` modifié (`ConfigMission`). Voir [One File Per Actor](#notion-ofpa).
+- `doc/taches/T015-traces-joueur.md`, `doc/notions.md`, ce journal.
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Aucun réglage de projet modifié.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.1 Le Blueprint des pas
+1. **Navigateur de contenu (Content Browser)** → `Contenu/Nettoyeur/Preuves` → clic droit → **Classe Blueprint (Blueprint Class)** → **Toutes les classes (All Classes)** → `PreuveNettoyable` → nom `BP_Preuve_TracePas`.
+2. Composant **MeshPreuve** : *Static Mesh* = `Cube` (contenu du moteur, `BasicShapes`) ; *Échelle (Scale)* = **0,28 / 0,11 / 0,005**, soit 28 × 11 × 0,5 cm ; *Matériau* élément 0 = `M_Tache` (provisoire).
+3. Composant **ComposantPreuve** → *Type Preuve* = `DA_TypePreuve_TracePas`. **Compiler (Compile)**, **Enregistrer (Save)**.
+4. `Preuves/Types/DA_TypePreuve_TracePas` → *Classe A Apparaitre* : `BP_PreuveNettoyable` → **`BP_Preuve_TracePas`**. **Enregistrer**.
+
+#### 4.2 Le joueur
+`Contenu/FirstPerson/Blueprints/BP_FirstPersonCharacter` → panneau **Composants (Components)** → **TracesJoueur** → **Détails (Details)** :
+- *Traces | Pas* → *Type Preuve Trace Pas* : vide → `DA_TypePreuve_TracePas` ;
+- *Traces | Empreintes* → *Type Preuve Empreinte* : vide → `DA_TypePreuve_Empreinte`.
+
+**Compiler**, **Enregistrer**. L'avertissement du journal disparaît.
+
+#### 4.3 Les gants
+1. `Contenu/Nettoyeur/Outils` → clic droit → **Classe Blueprint** → **Toutes les classes** → `Gants` → nom `BP_Gants`.
+2. Composant **MeshGants** → *Matériau* élément 0 = `MI_Policier_Bleu` (bleu comme des gants jetables, provisoire). Les outils voisins sont blancs ou gris. **Compiler**, **Enregistrer**.
+3. Ouvre `Contenu/FirstPerson/Lvl_FirstPerson`, glisse `BP_Gants` dans la vue : *Position* **180 / 70 / 211,5**, rotation 0. Ne touche pas à l'échelle : 0,2 / 0,12 / 0,03 vient du Blueprint.
+
+Ils sont 70 cm devant la rangée des outils : 30 cm les séparent du pied-de-biche et 50 cm du chiffon, donc on ne vise pas l'un pour l'autre.
+
+#### 4.4 Les deux fiches de mission
+1. `Contenu/Nettoyeur/Mission` → clic droit sur `DA_Mission_Maison` → **Dupliquer (Duplicate)** → `DA_Mission_Test`. **Dupliquer avant de cocher** : la copie garde la case décochée. **Enregistrer**.
+2. `DA_Mission_Maison` → *Mission | Regles* → ***Le joueur commence avec des gants*** **coché**. **Enregistrer**.
+3. Dans `Lvl_FirstPerson`, **Organiseur (Outliner)** → `ConfigMission` → **Détails** → *Mission* : `DA_Mission_Maison` → **`DA_Mission_Test`**.
+4. `Ctrl+S`.
+
+<a id="notion-asset-partage"></a>
+> **Notion nouvelle — Un asset partagé change partout à la fois**
+> Un acteur ne contient pas sa fiche : il garde seulement une **référence**, comme une adresse. `L_Maison` et `Lvl_FirstPerson` pointaient vers la même fiche. Cocher une case changeait donc les deux niveaux. Pour les régler séparément, on duplique la fiche et on change l'adresse dans un des deux. Le prix : une copie ne suit plus l'original. Avant de modifier un asset : clic droit → **Visionneuse de références (Reference Viewer)** montre qui l'utilise. (Ajoutée à `doc/notions.md`.)
+
+#### 4.5 Rien d'autre à ajouter au niveau
+`BP_TacheSang_1` a derrière elle, vers l'ouest, juste assez de sol plat pour les six pas. Il y a deux caisses et un seau à porter, une caisse à tirer. Aucune tache ajoutée : les 44 points auraient changé.
+
+#### Contour des textes de la ceinture (retouche de l'orchestrateur, 2026-12-23)
+`Content/Nettoyeur/Outils/WBP_Ceinture` → **Concepteur (Designer)** → `TextePoids`, puis `TexteMessage` → *Apparence* → **Police (Font)** → **Réglages de contour (Outline Settings)** : *Taille* **1**, *Couleur* noir, opacité 0,9 → **Compiler**, **Enregistrer**. Même raison qu'au chronomètre en T014 : le blanc se perdait sur un sol clair. Contour de 1 et non 2, car ces textes sont petits. Fait par script.
+
+### 5. Compilation et tests
+**Compilation :** aucune (pas de code). Blueprints compilés sans erreur.
+
+Le jeu est lancé dans un processus séparé, donc il relit les assets **depuis le disque**. Mesures à 60 images/s fixes, sans image. Les touches sont envoyées par script.
+
+| Pas (`Lvl_FirstPerson`) | Obtenu |
+|---|---|
+| Marcher de l'est vers l'ouest dans `BP_TacheSang_1` | 6 `BP_Preuve_TracePas` de 28 × 11 cm, de x = 26 à x = −324, tous les 70 cm, gauche et droit ; intensités 1 ; 0,83 ; 0,67 ; 0,5 ; 0,33 ; 0,17 |
+| Remarcher dessus / contourner la tache à 95 cm | 0 nouvelle trace / 0 |
+| `BP_TacheSang_2` vers l'ouest | 6 pas ; ils descendent la marche de 10 cm, et le dernier est couché sur la rampe (27°) |
+| Éponge sur un pas | « E : Nettoyer (Éponge) », effacé en 4 essuyages |
+
+| Empreintes et gants | Obtenu |
+|---|---|
+| Porter une caisse sans gants | 1 empreinte, non découverte ; elle suit la caisse (écart 0,0 cm) ; toujours 1 après reprise |
+| Tirer une caisse sans gants | 1 empreinte sur elle |
+| Viser les gants, 4 endroits, caméra à 2,3–2,6 m | visés à chaque fois, avec 6 à 10° de marge de gauche à droite ; chiffon, pied-de-biche et serpillière toujours visables |
+| F | « F : Mettre les gants », puis « Poids : 0.0 kg \| Gants mis » ; ceinture et vitesse inchangées |
+| Gants mis : porter une caisse, porter le seau, tirer | aucune empreinte |
+
+| Ronde complète sans rien faire, vitesse 1 | Suspicion | Gants au départ |
+|---|---|---|
+| `Lvl_FirstPerson` | **44** | non |
+| `L_Maison` | **40** | oui |
+
+**Écran, captures 1920 × 1080 regardées :**
+- « Poids : 3.2 kg | Gants mis » tient au-dessus de la ceinture, centré.
+- Écran de résultat avec 19 traces : la plus longue ligne fait environ 1 350 px et laisse 287 px de chaque côté. Rien ne déborde, **aucun widget modifié**. Cette partie-là tournait à 15 images/s : elle prouve la mise en page, pas des mesures. Ses nombres sont cohérents (15 pas + 2 empreintes + 2 taches = 19).
+
+**Journal :** aucun Warning ni Error du jeu.
+
+### 6. Git
+Aucun commit.
+
+### 7. Résultat et points ouverts
+- Les étapes A à E de la fiche sont faites.
+- Avec `M_Tache`, les six pas ont **la même couleur** : la pâleur attend le matériau de `rendu`.
+- Le texte du poids est blanc sans contour : on le lit mal au-dessus du sol jaune très éclairé. Ce n'est pas un débordement, je ne l'ai pas changé. Correction possible : le même contour que le chronomètre (T014, §4.8) sur `TextePoids` de `WBP_Ceinture`.
+- Le personnage du modèle a déjà des mains noires gantées, avec ou sans gants. Seul le texte dit la vérité.
+- `DA_Mission_Test` est une copie : une règle changée dans `DA_Mission_Maison` est à reporter à la main.
+- **Pas testé :** la touche F physique, une résolution autre que 1920 × 1080, l'empreinte éclairée à la lampe UV et le chiffon avec ces assets, l'évacuation dehors, la serpillière sur un pas, le saut (déjà mesurés par `gameplay-cpp` avec des formes provisoires, sauf la serpillière).
+
+### 8. Pièges pour le fil pédagogique
+- Cocher une case dans une fiche utilisée par deux niveaux.
+- Cocher d'abord et dupliquer ensuite : la copie serait cochée aussi.
+- Ajouter une tache « pour tester » : le score de référence change.
+
+---
+
 ## T014 — Lampe UV, empreintes de test, seau à porter — 2026-12-23
 
 **Objectif :** donner au joueur une vraie lampe UV à ramasser, des empreintes à trouver dans le niveau de test, et un seau qui se porte et se redresse.

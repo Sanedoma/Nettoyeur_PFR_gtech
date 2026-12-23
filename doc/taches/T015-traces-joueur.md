@@ -1,6 +1,6 @@
 # T015 — Traces du joueur : pas dans le sang et empreintes
 
-**Statut :** C++ prêt pour QA (2026-12-23) — reste le câblage `editeur-contenu`, puis `rendu`
+**Statut :** C++ et câblage prêts (2026-12-23) — reste `rendu` (matériau des pas), puis `qa`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (types, gants, placement de test), puis `rendu` (traces de pas), puis `qa`
 **Branche :** `tache/T015-traces-joueur`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -42,7 +42,7 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 
 ## Fichiers et assets autorisés
 - Code : `Source/Nettoyeur/Evidence/*`, `Outils/*`, `Corps/ComposantDepot.*`, `Corps/Housse.*`, `Mission/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`, et de nouveaux fichiers si nécessaire.
-- Assets : `Content/Nettoyeur/Preuves/`, `Materiaux/`, `Outils/`, `DA_Mission_Maison` (la case des gants seulement), `DA_Mission_Test` (à créer : copie, case décochée, pour `Lvl_FirstPerson`), `BP_FirstPersonCharacter` (*Class Defaults* seulement), placement dans `Lvl_FirstPerson`.
+- Assets : `Content/Nettoyeur/Preuves/`, `Materiaux/`, `Outils/`, `DA_Mission_Maison` (la case des gants seulement), `DA_Mission_Test` (à créer : copie, case décochée, pour `Lvl_FirstPerson`), `BP_FirstPersonCharacter` (*Class Defaults* seulement), `WBP_Ceinture` (contour noir des textes, ajout de l'orchestrateur), placement dans `Lvl_FirstPerson`.
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
@@ -128,6 +128,35 @@ Console : `Nettoyeur.Traces` écrit l'état des semelles, des gants et de chaque
 | `Lvl_FirstPerson` sans rien faire, vitesse 1 | **44** points |
 
 **Pas encore testé :** tout le visuel, les vrais Blueprints, la touche F physique, un pas sur une pente ou une marche.
+
+## Réalisation editeur-contenu (2026-12-23)
+Étapes A à E faites. Gestes et mesures : `doc/agents/editeur-contenu.md`, entrée T015.
+
+| Asset | Fait |
+|---|---|
+| `Preuves/BP_Preuve_TracePas` | créé ; cube 0,28 / 0,11 / 0,005, `M_Tache` provisoire |
+| `Preuves/Types/DA_TypePreuve_TracePas` | *Classe A Apparaitre* = `BP_Preuve_TracePas` |
+| `BP_FirstPersonCharacter` | les deux types donnés à **TracesJoueur** |
+| `Outils/BP_Gants` | créé ; `MI_Policier_Bleu` provisoire |
+| `Mission/DA_Mission_Maison` | case des gants cochée |
+| `Mission/DA_Mission_Test` | créée ; identique, case décochée |
+
+Dans `Lvl_FirstPerson` : `BP_Gants` posé en **180 / 70 / 211,5** ; `ConfigMission` utilise `DA_Mission_Test`. Rien d'autre n'est déplacé ni ajouté. `L_Maison` n'est pas modifiée.
+
+**Mesuré :** 44 points dans `Lvl_FirstPerson`, 40 dans `L_Maison` (joueur ganté au départ) ; aucun Warning ni Error du jeu. « Gants mis » et la ligne des traces tiennent à l'écran en 1920 × 1080 ; aucun widget modifié.
+
+**Pour `rendu` :**
+- Mettre le matériau des pas sur **MeshPreuve** de `BP_Preuve_TracePas`, élément 0. Avec `M_Tache`, les six pas ont tous la même couleur.
+- Le sol de test est orange très vif, avec un reflet presque blanc à l'ouest de la tache : y vérifier que les pas pâles restent visibles.
+- Le cube fait 0,5 cm d'épaisseur : ses côtés se voient de près.
+
+**Pour `qa` :**
+- **Six pas sur sol plat :** pars de l'est de `BP_TacheSang_1` (x ≈ 215, y = 0) et marche vers l'ouest, vers le corps cloué. Les pas vont de x = 26 à x = −324. Vers l’est, le joueur est arrêté vers x = 283 (sans doute par le tableau), après un seul pas.
+- **Marche et rampe :** depuis `BP_TacheSang_2`, marche vers l'ouest à y = −150.
+- **Objets :** à porter `BP_ObjetGrab_Test1`, `BP_ObjetGrab_SansLancer`, `BP_Seau` ; à tirer `BP_ObjetPull_Test`.
+- **Pas testé ici :** touche F physique, autres résolutions, lampe UV et chiffon sur une empreinte du joueur, évacuation, serpillière sur un pas, saut.
+
+**À décider :** ajouter un contour noir au texte du poids dans `WBP_Ceinture` ? Blanc sur sol très clair, il se lit mal. Non appliqué.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
