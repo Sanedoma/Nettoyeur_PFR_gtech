@@ -1,6 +1,6 @@
 # T014 — Lampe UV et découverte des preuves
 
-**Statut :** En cours (démarrée le 2026-12-23) — C++ fait et compilé ; reste `editeur-contenu` puis `rendu`, ensuite Prêt pour QA
+**Statut :** En cours (assets créés, rendu à faire) — démarrée le 2026-12-23
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (outil, placement de test), puis `rendu` (lumière et apparence UV), puis `qa`
 **Branche :** `tache/T014-lampe-uv`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -40,7 +40,7 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 
 ## Fichiers et assets autorisés
 - Code : `Source/Nettoyeur/Outils/*`, `Evidence/*`, `Police/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `InteractionProfileComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`.
-- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), placement dans `Lvl_FirstPerson`, `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
+- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` (*Class Defaults* seulement, étape C ; graphe inchangé), placement dans `Lvl_FirstPerson`, `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
@@ -70,11 +70,23 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 ## Réalisation gameplay-cpp (2026-12-23)
 Code écrit, compilé (0 erreur, 0 avertissement) et essayé en jeu sans image. Détail et mesures : `doc/agents/gameplay-cpp.md`, entrée T014.
 
-### À décider avant la QA
-`L_Maison` sans rien faire donne **47 points, et non 40**. L'empreinte `Empreinte_TableCuisine` (7 points) est vue par la lampe UV de la police au point 6, comme le veut la règle 3. Elle est invisible pour le joueur, et ce niveau n'a pas de lampe avant T019. Le critère « toujours 40 points » ne peut donc pas être rempli tant que cette empreinte est là. Choix possibles :
-- retirer l'empreinte de `L_Maison` jusqu'à T019 (retour à 40) ;
-- placer dès maintenant une lampe et un chiffon accessibles ;
-- accepter 47 et corriger le critère.
+### Décision : `Empreinte_TableCuisine` retirée de `L_Maison` jusqu'à T019
+Avec elle, `L_Maison` donnait 47 points sans rien faire au lieu de 40 : la police la voyait à l'UV (7 points) à l'arrêt du point 6, alors que ce niveau n'a pas de lampe pour le joueur. Elle est retirée ; la ronde redonne **40** (mesuré).
+
+**Pour la remettre à l'identique en T019 :**
+
+| Réglage | Valeur |
+|---|---|
+| Blueprint à glisser dans `L_Maison` | `Content/Nettoyeur/Preuves/BP_PreuveNettoyable` |
+| Nom dans l'Organiseur | `Empreinte_TableCuisine` |
+| Dossier de l'Organiseur / tags | `Preuves` / aucun |
+| Position | **1682 / 463 / 75** (sur la table de la cuisine ; le pivot est un coin du cube) |
+| Rotation / Échelle | 0 / 0 / 0 ; **0,25 / 0,25 / 0,02** |
+| **ComposantPreuve** → *Type Preuve* | **`DA_TypePreuve_Empreinte`**, seul réglage changé à la main (gravité 7, nom et « UV seulement » en découlent) |
+| Mesh, matériau, collision | ceux du Blueprint : `SM_Cube`, `M_Tache`, *BlockAllDynamic* |
+| Attachée à / attachés | aucun |
+
+En T019, mettre en plus *Pawn* sur **Ignore**, comme les empreintes de `Lvl_FirstPerson`. Ce n'était pas le cas avant le retrait.
 
 ### Étapes pour `editeur-contenu`
 **A. Data Asset.** `Content/Nettoyeur/Outils/` → clic droit → **Divers** → **Data Asset** → `ToolDataAsset` → `DA_Outil_LampeUV` : *Nom Affiche* = `Lampe UV` ; *Poids* = **0,5** (proposition) ; *Devient Souille* = décoché. Ne l'ajouter à aucune liste *Outils Compatibles*.
@@ -111,12 +123,50 @@ Console : `Nettoyeur.LampeUV` écrit l'état de la lampe et de chaque preuve UV 
 | Ranger, G, quitter la maison | la lampe s'éteint |
 | Seau debout, couché, retourné | il se porte ; droit en 1 s environ ; reposé debout ; pas de « Tirer » |
 | Caisse ou morceau de corps penché | garde son inclinaison en main |
-| Ronde dans `L_Maison`, vitesse 1 | lampe blanche en marche, violette à l'arrêt ; journal `voit la preuve Empreinte_TableCuisine … a la lampe UV` à l'arrêt du point 6 ; total **47** (40 sans l'empreinte) |
+| Ronde dans `L_Maison`, vitesse 1 | lampe blanche en marche, violette à l'arrêt ; aucune preuve vue à la lampe UV ; total **40** |
+| Ronde dans `Lvl_FirstPerson`, vitesse 1 | journal `voit la preuve Empreinte_ArretPolice … a la lampe UV` à l'arrêt du point 3 ; total **44** |
 | Même ronde, empreinte nettoyée | elle n'est pas vue |
 
 Pour changer un réglage en jeu, utiliser `setnopec Classe Propriete Valeur` : `set_editor_property` reconstruit l'acteur et fausse l'essai.
 
 **Pas encore testé :** tout le visuel, le paramètre `Revelation`, le vrai Blueprint de la lampe, la touche physique, quitter la maison lampe allumée, une ronde dans `Lvl_FirstPerson`, une preuve UV dans une housse.
+
+## Réalisation editeur-contenu (2026-12-23)
+Étapes A à F faites. Gestes et mesures : `doc/agents/editeur-contenu.md`, entrée T014.
+
+| Asset | Réglages |
+|---|---|
+| `DA_Outil_LampeUV` (créé) | `Lampe UV`, 0,5 kg, *Devient Souille* décoché, pas d'icône |
+| `BP_Outil_LampeUV` (créé, parent `OutilLampeUV`) | `Cylinder`, échelle 0,04 / 0,04 / 0,2, matériau `MI_Corps_Metal` (provisoire) ; *Rotation En Main* Pitch −90 ; *Decalage En Main* 45 / 25 / −25 (défaut gardé) |
+| `BP_FirstPersonCharacter` | *Action Allumer Outil* = `IA_Lancer` |
+| `BP_Seau` | [Grab, Launch], *Redresser En Main* coché ; *Pawn* = Ignore et 1,2 kg inchangés |
+| `L_Maison` | `Empreinte_TableCuisine` retirée, les 102 autres acteurs inchangés |
+
+**Acteurs de `Lvl_FirstPerson`** (centre de l'objet) :
+
+| Acteur | Centre | À quoi il sert |
+|---|---|---|
+| `BP_Outil_LampeUV` | 250 / −85 / 212 | la lampe, couchée entre l'éponge et la caisse |
+| `Empreinte_Mur` | 100 / 350 / 300 | face avant de `Mur_Cachette`. **Vue aussi par la police**, à l'arrêt du point 4 |
+| `Empreinte_DerriereMur` | 100 / 370 / 300 | face arrière du même mur, juste derrière l'autre : ne doit pas être trouvée depuis l'avant |
+| `Empreinte_ArretPolice` | −150 / −60 / 210 | au sol. Vue par la police à l'arrêt du point 3 (−150 ; −280), à 2,2 m |
+| `BP_PreuveNettoyable` (déjà là) | 0 / 260 / 211 | en partie **sous** la caisse `BP_ObjetPull_Test` : tirer la caisse avant de l'éclairer. Non vue par la police |
+| `BP_Seau` (déjà là, non déplacé) | 50 / −190 / 211 | debout au sol, place logique pour un objet à porter |
+
+Les trois nouvelles font 25 × 25 × 0,5 cm. Les quatre ont *Pawn* = Ignore.
+
+**Pour `rendu` :**
+- Les empreintes utilisent `M_Tache` (matériau de `BP_PreuveNettoyable`). Pour l'instant, une empreinte découverte a le même aspect dans le faisceau et en dehors.
+- Sur les murs, l'axe **+Z local** des empreintes regarde vers l'extérieur du mur. Le motif doit donc être sur la face du dessus du cube, comme au sol.
+- `BP_Outil_LampeUV` → **LumiereUV** : valeurs du C++ (60 candelas, violet). Sous l'éclairage orange très fort de `Lvl_FirstPerson`, le faisceau se voit à peine : l'intensité est à revoir.
+
+**Pour `qa` :**
+- À 60 images/s, ronde de `Lvl_FirstPerson` sans rien faire : **44 points, 7 preuves vues**, dont `Empreinte_ArretPolice` et `Empreinte_Mur` à la lampe UV. `L_Maison` : **40 points, 11 preuves**.
+- La lampe est fine : viser d'assez près (moins de 1,8 m), en regardant vers le bas.
+- Après F, l'outil est rangé : il faut appuyer sur 1 pour le prendre en main (comportement existant).
+- Dans l'éditeur en arrière-plan (3 images/s), le seau n'a pas fini de se redresser en 2 s. À 60 images/s, il est droit. Mesurer à 60.
+
+**Pas testé :** la vraie touche de la souris (l'action `IA_Lancer` a été envoyée par script), le nettoyage d'une empreinte au chiffon avec ces assets, G avec la lampe allumée, `Empreinte_DerriereMur` éclairée depuis l'arrière, l'empreinte sous la caisse.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
