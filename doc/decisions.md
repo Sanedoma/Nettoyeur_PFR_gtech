@@ -259,3 +259,12 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 - Une preuve UV découverte garde une marque discrète hors du faisceau, et reste nettoyable. (Orchestrateur.)
 
 **Raison :** sans la police, une preuve UV n'aurait aucun effet. Et comme le joueur ne tient qu'un outil à la fois, il doit pouvoir ranger la lampe puis prendre le chiffon sans perdre l'endroit.
+
+## D047 — Traces du joueur : pas dans le sang, empreintes sans gants — 2026-12-23
+**Décision :**
+- **Le sang nettoyé ne laisse aucune trace**, même à la lampe UV. (Développeur.)
+- Les pas laissés après avoir marché dans le sang sont visibles à l'œil nu, et de plus en plus pâles. (Orchestrateur.)
+- Une empreinte de main au plus par objet, sur les objets portés ou tirés. Les outils, la housse, le corps et ses parties n'en reçoivent pas. (Orchestrateur.)
+- Les gants se mettent une fois pour toutes, hors de la ceinture. Une mission peut faire commencer le joueur déjà ganté : c'est le cas de `L_Maison` jusqu'à T019, car elle n'a encore ni gants ni lampe UV. (Orchestrateur.)
+
+**Raison :** ce qui est nettoyé ne compte plus, la règle reste claire. Deux nouvelles façons de se trahir suffisent pour ce sprint. Limiter les empreintes évite qu'une partie sans gants soit perdue d'avance.

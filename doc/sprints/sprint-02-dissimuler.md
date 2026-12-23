@@ -15,7 +15,7 @@
 Chaque fiche de tâche précise et peut ajuster ces règles. Ce qui reste à trancher est marqué ❓.
 1. **Lampe UV** : nouvel outil de la ceinture.
    - Allumée, elle éclaire un cône devant le joueur.
-   - Les preuves « UV seulement » (empreintes, sang mal nettoyé…) apparaissent quand elles sont dans ce cône. Une fois vues, elles restent marquées comme **découvertes**.
+   - Les preuves « UV seulement » (empreintes ; le sang nettoyé ne laisse rien, D047) apparaissent quand elles sont dans ce cône. Une fois vues, elles restent marquées comme **découvertes**.
    - Elle ne change pas le score.
    - ✅ (D046) **La police a aussi une lampe UV à ses arrêts.** À un arrêt, une preuve UV dans son cône est vue. Sans cette règle, les preuves UV ne servent à rien.
 2. **Traces du joueur** (réactions en chaîne) :
@@ -65,7 +65,7 @@ Ordre de réalisation : une tâche code à la fois (`CLAUDE.md` §4). La piste a
 |---|---|---|---|---|---|
 | T013 | Ajustements du Sprint 1 | Housse ouverte déplacée brusquement → sang ou élément qui ressort. Score de la police en points de suspicion (D043). N2 : dépôt réexaminé quand on reprend la housse dans la zone. N4 : corps lâché sur la housse ouverte. Prompt « Tirer » masqué sur un corps cloué | gameplay-cpp | Sprint 1 | ✅ Validée |
 | T014 | Lampe UV et découverte | Outil lampe UV (ceinture, allumer et éteindre), cône de révélation des preuves UV, marquage « découverte », lampe UV de la police aux arrêts (D046) | gameplay-cpp, editeur-contenu, rendu (lumière UV) | T013 | ✅ Validée |
-| T015 | Traces du joueur | Semelles contaminées après le sang frais → traces de pas (`CreerPreuve`, origine Joueur). Gants (équipement au spawn) ; sans gants, une saisie laisse une empreinte UV sur l'objet. Écran de résultat : les traces du joueur sont détaillées | gameplay-cpp, editeur-contenu | T014 | À faire |
+| T015 | Traces du joueur | Semelles contaminées après le sang frais → traces de pas (`CreerPreuve`, origine Joueur). Gants (équipement au spawn) ; sans gants, une saisie laisse une empreinte UV sur l'objet. Écran de résultat : les traces du joueur sont détaillées | gameplay-cpp, editeur-contenu, rendu | T014 | En cours |
 | T016 | Contenants | Composant contenant générique (housse, armoire, sac poubelle) avec capacité, ouvrir et fermer, contenu masqué si fermé. Sacs évacuables. Règles corps et morceaux | gameplay-cpp, editeur-contenu | T013 | À faire |
 | T017 | Se cacher | S'accroupir (Ctrl, hauteur des yeux, vitesse) ; cachette dans l'armoire (entrer et sortir avec E, vue depuis l'intérieur) ; le regard de la police en tient compte | gameplay-cpp, editeur-contenu | T016 | À faire |
 | T018 | Recouvrir et casser | **D'abord : défaut D1 de T014** (une empreinte UV à moins de 5 cm sous un sol est trouvée, donc sans doute aussi sous un tapis). Recouvrables (tapis, tableau) qui masquent une preuve en dessous. Cassables (vase, assiette) : seuil d'impact → débris-preuves | gameplay-cpp, editeur-contenu | T016 | À faire |
@@ -79,6 +79,7 @@ Ordre de réalisation : une tâche code à la fois (`CLAUDE.md` §4). La piste a
 ## Suivi
 | Date | Événement |
 |---|---|
+| 2026-12-23 | T015 démarrée. Le développeur décide que le sang nettoyé ne laisse aucune trace (D047). |
 | 2026-12-23 | T014 validée par le développeur et mergée, avec trois ajouts : seau à porter, nouveau réticule, textes plus lisibles. |
 | 2026-12-23 | A001 validée par le développeur et mergée : pipeline Blender → Unreal en version 1 (D044, D045). T014 démarrée. |
 | 2026-12-22 | T013 validée par le développeur et mergée. A001 : seau modélisé et exporté, import Unreal lancé. |

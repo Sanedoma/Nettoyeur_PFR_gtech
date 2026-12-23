@@ -75,7 +75,7 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-Aucune. Prochaine tâche code : **T015** (traces du joueur). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+**T015** — Traces du joueur (branche `tache/T015-traces-joueur`). Piste art : **A002** (charte visuelle), à faire avec le développeur.
 
 **T014 (2026-12-23)**, ce qui existe en plus :
 - **Lampe UV** (`AOutilLampeUV`, `BP_Outil_LampeUV`, dans `Lvl_FirstPerson` seulement) : clic gauche, trouve les preuves « UV seulement » à 400 cm et 20° au plus. Commande `Nettoyeur.LampeUV`.
