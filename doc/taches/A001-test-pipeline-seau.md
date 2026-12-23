@@ -1,6 +1,6 @@
 # A001 — Tester le pipeline Blender → Unreal avec un objet simple (seau)
 
-**Statut :** QA OK, attend la validation du développeur
+**Statut :** ✅ Validée par le développeur (2026-12-23)
 **Piste :** Art
 **Agents :** `blender-modelisation` → `editeur-contenu` (import) → `qa`
 **Branche :** `art/A001-test-pipeline`
@@ -101,3 +101,14 @@ _2026-12-22 — détail dans `doc/agents/qa.md`._
 
 **Dans Blender**, `Art/Sources/Props/SM_Seau.blend` :
 8. Tourne autour du seau : rebord épais, intérieur visible, anse rabattue vers l'avant (−Y). Superpositions → **Orientation des faces** : tout l'extérieur est bleu.
+
+## Fil pédagogique
+- **Ce que le joueur voit :** un seau bleu-gris est posé dans le niveau de test. On le vise, on le tire avec R, il glisse et se pose. C'est le premier objet du jeu fabriqué dans Blender de bout en bout.
+- **L'idée en mots simples :** Blender est l'atelier où l'on fabrique le seau, Unreal est la scène de théâtre où l'on joue avec. Entre les deux, on l'envoie dans un carton (le fichier FBX). Il faut coller la bonne étiquette dessus : sa taille, où est l'avant, et une forme simple et invisible qui dit à la physique où il commence et où il s'arrête.
+- **Ce qu'on apprend :** créer un objet rond avec la vrille ; déplier un objet (UV) ; garder des arêtes nettes ; dessiner une collision `UCX_` ; exporter en FBX avec un préréglage ; importer dans Unreal et contrôler taille, orientation et collision ; réimporter après une modification. Voir `doc/notions.md` et `doc/art/pipeline.md`.
+- **Étapes à refaire :** 1) régler Blender en mètres ; 2) dessiner le profil du seau et le faire tourner ; 3) ajouter l'anse, rabattue vers l'avant comme repère ; 4) déplier les UV ; 5) créer `UCX_SM_Seau_00` ; 6) exporter ; 7) importer avec les réglages du pipeline §8 ; 8) créer `BP_Seau` avec la physique et l'interaction Tirer ; 9) l'essayer en jeu. Détail : journaux `blender-modelisation.md` et `editeur-contenu.md`, entrées A001.
+- **Pièges rencontrés :**
+  - Le seau arrivait tourné d'un quart de tour. Un premier réglage corrigeait le problème, mais Unreal ne le gardait pas en mémoire : au réimport suivant, l'erreur revenait. Leçon : essayer aussi la deuxième fois, pas seulement la première.
+  - Unreal effaçait les arêtes nettes de Blender (*Recompute Normals*).
+  - Le joueur poussait le seau, trop léger, à travers les murs. Le joueur passe maintenant à travers le seau (D045).
+- **Pour aller plus loin :** change la forme du seau dans Blender (plus haut, plus évasé), réexporte et réimporte : l'objet du jeu se met à jour tout seul. Ou fabrique une bassine avec la même méthode.
