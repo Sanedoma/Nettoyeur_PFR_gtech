@@ -1,6 +1,6 @@
 # T014 — Lampe UV et découverte des preuves
 
-**Statut :** En cours (assets créés, rendu à faire) — démarrée le 2026-12-23
+**Statut :** Prêt pour QA — démarrée le 2026-12-23
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (outil, placement de test), puis `rendu` (lumière et apparence UV), puis `qa`
 **Branche :** `tache/T014-lampe-uv`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -167,6 +167,22 @@ Les trois nouvelles font 25 × 25 × 0,5 cm. Les quatre ont *Pawn* = Ignore.
 - Dans l'éditeur en arrière-plan (3 images/s), le seau n'a pas fini de se redresser en 2 s. À 60 images/s, il est droit. Mesurer à 60.
 
 **Pas testé :** la vraie touche de la souris (l'action `IA_Lancer` a été envoyée par script), le nettoyage d'une empreinte au chiffon avec ces assets, G avec la lampe allumée, `Empreinte_DerriereMur` éclairée depuis l'arrière, l'empreinte sous la caisse.
+
+## Réalisation rendu (2026-12-23)
+Détail, graphe et mesures : `doc/agents/rendu.md`, entrée T014.
+
+- **`M_Empreinte` / `MI_Empreinte`** (créés) : une main de 20 cm dessinée par calcul. Verte et nette à `Revelation` = 1, gris-vert et discrète à 0,25, invisible à 0. `Progression` la troue peu à peu.
+- **`BP_Preuve_Empreinte`** (créé, enfant de `BP_PreuveNettoyable`) : **le réglage unique des empreintes**. `DA_TypePreuve_Empreinte` → *Classe A Apparaitre* pointe dessus, donc celles de T015 l'utiliseront sans C++ de plus. Pour en poser une à la main, glisser ce Blueprint.
+- **`Lvl_FirstPerson`** : les 4 empreintes sont maintenant des `BP_Preuve_Empreinte` (mêmes noms, positions et tailles).
+- **Lampe du joueur :** violet plus bleu, 120 cd, bord doux. **Policier :** blanc froid 80 cd en marche, violet 350 cd à l'arrêt.
+
+**Pour `qa` :**
+- Juger les couleurs dans `L_Maison`. Dans `Lvl_FirstPerson`, la lumière orange (8 000 cd) noie le violet, sauf à l'ombre, par exemple derrière `Mur_Cachette`.
+- Entre 3 et 4 m, l'empreinte brille mais le rond violet ne se voit presque plus : le code arrête la lumière exactement à la portée. À corriger en C++ si cela gêne.
+- Vérifier à 60 images/s le bord des faisceaux, granuleux à 3 images/s.
+- En T019, remettre `Empreinte_TableCuisine` avec `BP_Preuve_Empreinte`, pas `BP_PreuveNettoyable`.
+
+**Pas testé :** rendu fluide à 60 images/s, ronde complète dans `L_Maison`, empreinte sous la caisse, jeu empaqueté.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

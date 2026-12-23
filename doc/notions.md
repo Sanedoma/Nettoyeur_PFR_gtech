@@ -175,6 +175,10 @@
 - **Matériau translucide non éclairé (Translucent + Unlit, Emissive, Opacity) et drapeaux d'utilisation (*Usage*, ex. *Used with Instanced Static Meshes*)** — objet semi-transparent qui ne réagit pas à la lumière ; un matériau doit déclarer les types de meshes qui l'utilisent → [explication](agents/editeur-contenu.md#notion-translucent-unlit-usage)
 - **Intensité d'une Point Light (candelas) et exposition automatique** — 60 cd pour une pièce ; la caméra s'adapte à la lumière moyenne : intérieur trop fort = ciel noir aux fenêtres → [explication](agents/editeur-contenu.md#notion-lumiere-exposition)
 - **Spot Light (lumière en cône)** — *Outer Cone Angle* = demi-angle, *Inner Cone Angle* = zone pleine, *Attenuation Radius* = portée ; Movable si elle bouge → [explication](agents/gameplay-cpp.md#notion-spot-light)
+- **Champ de distance signé (SDF)** — dessiner une forme par calcul : distance au bord, négative dedans → [explication](agents/rendu.md#notion-sdf)
+- **Nœud Custom (HLSL)** — quelques lignes de code dans un matériau, quand il faudrait des dizaines de nœuds → [explication](agents/rendu.md#notion-noeud-custom)
+- **EyeAdaptationInverse** — garder la même clarté à l'écran malgré l'exposition automatique → [explication](agents/rendu.md#notion-eye-adaptation-inverse)
+- **MegaLights** — beaucoup de lumières avec ombres à coût presque fixe, par tirage au sort et lissage → [explication](agents/rendu.md#notion-megalights)
 
 ## Outils et workflow (compilation, Live Coding, Git LFS…)
 - **Copier des nœuds en texte (T3D)** — Ctrl+C sur des nœuds pour relever un graphe et ses connexions → [explication](agents/editeur-contenu.md#notion-copier-noeuds-texte)
