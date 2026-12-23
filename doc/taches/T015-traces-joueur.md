@@ -1,6 +1,6 @@
 # T015 — Traces du joueur : pas dans le sang et empreintes
 
-**Statut :** C++ et câblage prêts (2026-12-23) — reste `rendu` (matériau des pas), puis `qa`
+**Statut :** Prêt pour QA (2026-12-23) — deux défauts de l'empreinte de main à corriger ou à accepter, voir « Réalisation rendu »
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (types, gants, placement de test), puis `rendu` (traces de pas), puis `qa`
 **Branche :** `tache/T015-traces-joueur`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -157,6 +157,24 @@ Dans `Lvl_FirstPerson` : `BP_Gants` posé en **180 / 70 / 211,5** ; `ConfigMissi
 - **Pas testé ici :** touche F physique, autres résolutions, lampe UV et chiffon sur une empreinte du joueur, évacuation, serpillière sur un pas, saut.
 
 **À décider :** ajouter un contour noir au texte du poids dans `WBP_Ceinture` ? Blanc sur sol très clair, il se lit mal. Non appliqué.
+
+## Réalisation rendu (2026-12-23)
+Graphe, gestes et mesures : `doc/agents/rendu.md`, entrée T015.
+
+| Asset | Fait |
+|---|---|
+| `Materiaux/M_TracePas`, `MI_TracePas` | créés ; semelle dessinée par calcul, éclairée comme le sol, pâlit avec `Progression` |
+| `Preuves/BP_Preuve_TracePas` | élément 0 = `MI_TracePas` ; *Cast Shadow* décoché |
+| `Materiaux/M_Empreinte` | corrigé : sur un petit objet, la main est réduite au lieu d'être coupée |
+| `Outils/BP_Gants` | inchangé : les matériaux clairs existants le confondent avec les outils blancs |
+
+**Observé en jeu :** six pas visibles et de plus en plus pâles dans les deux niveaux, gauche et droit symétriques, aucun bord de cube, nettoyage à l'éponge sans trou.
+
+**Deux défauts viennent du code, non corrigés :**
+1. **Les doigts de l'empreinte sont couchés** sur tous les objets : le code oriente l'axe +X, le dessin pointe vers +Y.
+2. **Sur le seau visé d'en haut, l'empreinte flotte** au-dessus de l'ouverture.
+
+**À vérifier par `qa` :** serpillière sur un pas, chiffon sur l'empreinte du couteau, traces superposées, fluidité en temps réel.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
