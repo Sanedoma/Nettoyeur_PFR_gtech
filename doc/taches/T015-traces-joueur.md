@@ -1,6 +1,6 @@
 # T015 — Traces du joueur : pas dans le sang et empreintes
 
-**Statut :** Prêt pour QA, second passage (2026-12-23) — D1, D3, D4 et O1 corrigés ; D2 reporté en T018
+**Statut :** Validé QA — en attente du développeur (second passage, 2026-12-23) ; D2 reporté en T018, D5 et D6 mineurs, voir `doc/agents/qa.md`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (types, gants, placement de test), puis `rendu` (traces de pas), puis `qa`
 **Branche :** `tache/T015-traces-joueur`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -56,7 +56,7 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 - [x] Marcher dans le sang puis en sortir laisse des pas gauche et droit, bien orientés, de plus en plus pâles, qui s'arrêtent après le nombre réglé.
 - [x] Contourner le sang, le nettoyer avant de passer, sauter, marcher sur une trace de pas : aucune nouvelle trace.
 - [x] Les traces de pas se voient, se nettoient, et comptent pour la police selon leur intensité.
-- [ ] Sans gants, porter ou tirer un objet y laisse une seule empreinte UV, au bon endroit, qui le suit. Rien sur les outils, la housse et le corps.
+- [x] Sans gants, porter ou tirer un objet y laisse une seule empreinte UV, au bon endroit, qui le suit. Rien sur les outils, la housse et le corps.
 - [x] Avec gants : aucune empreinte. Les gants se mettent avec F et l'écran l'indique.
 - [x] Une empreinte sur un objet évacué ou emporté n'est pas vue par la police.
 - [x] L'écran de résultat détaille les traces du joueur, avec des nombres justes.

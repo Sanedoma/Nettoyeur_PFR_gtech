@@ -143,7 +143,7 @@ Aucune faite par moi. Celles qui restent sont dans la fiche T015, section « Ré
 | L'éclairer à la lampe UV | découverte |
 | Découverte | « Il faut : Chiffon » **et** « Clic droit (maintenir) : Porter » ; saisie et lancer possibles |
 | Chiffon, puis reprise sans gants | nettoyée en 4 essuyages ; une nouvelle apparaît, une seule active |
-| Couteau / seau | empreinte de 6 cm / posée sur l'ouverture du seau (voir §7) |
+| Couteau / seau | empreinte de 6 cm / posée sur l'ouverture du seau (avant correction : elle est maintenant sur le flanc, voir « Retouches ») |
 | Housse, tête, bras, corps | aucune empreinte |
 | F sur les gants | mis et cachés ; ceinture, poids et vitesse inchangés ; « \| Gants mis » |
 | Gants mis : porter, tirer | aucune empreinte |
@@ -181,7 +181,7 @@ Limite acceptée : l'empreinte reste une plaque plate, donc ses bords s'écarten
 
 **2. Un clic droit très bref projetait l'objet (O1).** Le *Physics Handle* tire l'objet vers une **cible**, comme un ressort. `Grab` plaçait cette cible tout de suite à 150 cm devant la caméra : l'objet partait à plus de 15 m/s, et le relâcher à ce moment le laissait filer. La cible part maintenant de la position de l'objet, comme pour `Pull`, et `UpdateHold` l'avance peu à peu.
 
-*Mesuré :* clics de 1 à 30 images à 60 images/s sur le seau, la caisse et le couteau. Hauteur maximale 271 au lieu de 1 543 (sol du plateau à 210), vitesse maximale 304 cm/s au lieu de 1 664. L'objet met un peu plus longtemps à arriver en main.
+*Mesuré par la QA*, pire cas à 60 images/s, avant → après : le seau montait de 17 m, il monte de 60 cm ; la caisse, de 8,5 m → 39 cm ; le couteau, de 5,6 m → 28 cm. L'objet arrive en main en 0,15 à 0,43 s, au lieu de 0,02 à 0,25 s. (Mon propre essai « couteau » visait en fait la caisse : je l'ai retiré.)
 
 **3. Accord avec zéro (D3).** `|plural` suit la langue du texte source, l'anglais, où 0 prend un pluriel. On lui passe donc un nombre à part, `{PasVusAccord}`, qui vaut 1 quand le compte vaut 0.
 

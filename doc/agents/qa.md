@@ -5,8 +5,54 @@
 ---
 
 ## QA T015 — Traces du joueur : pas dans le sang et empreintes — 2026-12-23
-**Verdict :** ❌ **Renvoyé à `gameplay-cpp`** pour un défaut, D1 : la main dépasse encore dans le vide sur le seau. Tout le reste est conforme.
-Testé sur `tache/T015-traces-joueur`, commit `4f9c654`. Rien n'a été corrigé, enregistré ni commité.
+**Verdict :** ✅ **Validé QA au second passage** (commit `dd862d3`). D1, D3 et O1 sont corrigés. Restent D2 (reporté en T018) et deux détails mineurs, D5 et D6.
+Premier passage : commit `4f9c654`, renvoyé pour D1. Rien n'a été corrigé, enregistré ni commité par la QA.
+
+### Second passage — `dd862d3`
+**Méthode.** Pour comparer, la version d'avant a été compilée dans une copie temporaire, supprimée ensuite. « Avant » et « après » viennent donc du même script. `-Rebuild` du nouveau code dans cette copie : 0 erreur, 0 avertissement.
+
+**D1, la main sur l'objet : corrigé.** Onze points de la main dessinée sont comparés au mesh.
+
+| Objet | Prises | Mains avec un point dans le vide |
+|---|---|---|
+| Seau debout, couché (deux sens), retourné, penché | 70 | **0** |
+| Caisse portée, caisse tirée | 19 | **0** |
+| Chaise, lampe (`L_Maison`) | 13 | **0** |
+| Couteau (les deux niveaux) | 20 | 4 : voir D5 |
+
+Captures regardées : seau pris couché par le flanc, couché par l'ouverture, retourné, debout, et caisse. La main est entière et collée. Sur un seau pris couché ou à l'envers, les doigts pointent vers le bas une fois le seau redressé : c'est logique.
+
+**O1, le clic bref : corrigé.** Six objets, clics de 1 à 15 images.
+
+| Pire cas | Avant, 60 images/s | Après, 60 | Après, 30 | Après, 120 |
+|---|---|---|---|---|
+| Seau : montée / vitesse | 1 715 cm / 1 942 cm/s | 60 / 344 | 86 / 412 | 28 / 236 |
+| Caisse | 846 / 1 399 | 39 / 270 | 63 / 363 | 36 / 268 |
+| Couteau | 557 / 1 338 | 28 / 237 | 40 / 326 | 23 / 220 |
+| Bras | 246 / 975 | 15 / 202 | 20 / 238 | 11 / 171 |
+| Housse | 1 707 / 3 579 | 117 / 634 | 161 / 750 | 56 / 372 |
+
+La housse garde le plus grand écart : à 30 images/s, un clic de 3 images la déplace de 2,7 m.
+
+**Ce qui dépend de `Grab`**
+
+| Vérifié | Résultat |
+|---|---|
+| Prise de 1,3 à 2,9 m de l'œil | l'objet arrive en main en 0,15 à 0,43 s (avant : 0,02 à 0,25 s) ; même position finale ; vitesse maximale 689 cm/s au lieu de 5 221 |
+| Lancer, regard stable | 1er choc entre 6 et 38 cm du marqueur de l'arc (centre de l'objet), comme avant. Puissance 0,1 à 1,0 : résultats identiques à avant |
+| Molette | +3 crans = 45°, −6 crans = −90°, aussi juste après la prise |
+| Objet derrière un autre (2 cas), contre un mur (3 cas) | pris ; il pousse moins l'objet de devant ; ne traverse pas le mur |
+| Pris en courant (600 cm/s) | seau, bras, caisse : plus aucun à-coup (18 cm par image au plus, contre 75). Couteau : voir D6 |
+| Seau couché ou retourné | redressé en 0,30 à 0,93 s, comme avant |
+| Housse portée, vide ou pleine | identique ligne à ligne (`O13`) |
+
+**D3 : corrigé.** Lu à l'écran après une partie : « 0 pas (0 vu), 1 empreinte (0 vue), 0 tache de sang (0 vue) ».
+
+**Non-régression.** `suite`, `O13` et `detect` identiques ligne à ligne. `lampe` et `seau` : petits écarts de position et de temps seulement. Sort des objets et nettoyage (seau, couteau, caisse) : conformes. Rondes sans rien faire : **44** et **40**. Log : aucun Warning ni Error du jeu, sauf celui de mon script.
+
+**Relecture.** Code lisible, fonctions courtes, commentaires utiles, pas de doublon. Une mesure du journal est à corriger : « clics sur le couteau » visait en fait la caisse (lignes `focus` de `tap.txt`). Le tableau ci-dessus la remplace. `gameplay-cpp` §5 dit encore « posée sur l'ouverture du seau ».
+
+*La suite décrit le premier passage.*
 
 ### Comment les tests ont été faits
 - **Mesures :** processus de jeu séparés, sans image, à 60 images/s fixes, sur les assets enregistrés. Les vraies *Input Actions* sont envoyées par script. Le joueur et les objets sont souvent placés par script.
@@ -22,14 +68,14 @@ Testé sur `tache/T015-traces-joueur`, commit `4f9c654`. Rien n'a été corrigé
 - [x] **Pas en sortant du sang** — 6 pas, gauche et droit alternés à 9 cm de l'axe, tous les 70 cm ; intensités 1 ; 0,83 ; 0,67 ; 0,5 ; 0,33 ; 0,17. Voir le tableau.
 - [x] **Aucune nouvelle trace** — contourner à 80 cm, tache nettoyée avant, sauter par-dessus, remarcher sur ses pas : 0 à chaque fois.
 - [x] **Visibles, nettoyables, comptés** — visibles sur les captures des deux niveaux. Éponge : 4 essuyages. Serpillière : 2. Chiffon refusé. La police compte 3 points × intensité.
-- [ ] **Une empreinte par objet, au bon endroit** — une seule, elle suit (écart 0,00 cm), rien sur les outils, la housse et le corps. **Mais elle dépasse du seau : D1.**
+- [x] **Une empreinte par objet, au bon endroit** — une seule, elle suit (écart 0,00 cm), rien sur les outils, la housse et le corps. Dépassait du seau (D1) ; corrigé au second passage.
 - [x] **Gants** — F avec la ceinture pleine (4/4) : mis. Poids 5,5 kg et vitesse 420 cm/s inchangés ; « Poids : 5.5 kg | Gants mis ». Ensuite, 0 empreinte sur 4 objets.
 - [x] **Évacué ou emporté** — caisse, seau, couteau et chaise jetés dehors ; couteau et lampe emportés : empreintes non vues, 0 « restante ».
-- [x] **Écran de résultat** — nombres justes dans les 6 parties du tableau plus bas. Accord de « 0 » : D3.
+- [x] **Écran de résultat** — nombres justes dans les 6 parties du tableau plus bas. Accord de « 0 » (D3) : corrigé.
 - [x] **Rondes sans rien faire** — `L_Maison` **40**, ganté au départ ; `Lvl_FirstPerson` **44**, sans gants.
 - [x] **Aucune régression** — ci-dessous.
 - [x] **Log** — aucun Warning ni Error du jeu, sauf un, provoqué par mon script (commande de test sur une caisse, qui n'est pas une preuve).
-- [ ] **Journaux, notions, Fil pédagogique** — sections complètes, liens des notions valides. Reste D4 ; le Fil se remplit à la validation.
+- [ ] **Journaux, notions, Fil pédagogique** — sections complètes, liens des notions valides. Il ne reste que le Fil, qui se remplit à la validation.
 
 | Pas | Obtenu |
 |---|---|
@@ -76,20 +122,24 @@ Scripts de T014 rejoués : `seau`, `O13` (housse), `pol2` et `murs` identiques l
 - **Police et seau :** à l'arrêt, elle voit la main tournée vers elle, et aussi celle du côté opposé : D2.
 
 ### Défauts
-**D1 — moyen, visuel (`gameplay-cpp`) : la main dépasse du seau dans le vide.**
+**D1 — moyen, visuel (`gameplay-cpp`) : la main dépasse du seau dans le vide.** *Corrigé.*
 Le seau est couché et on le prend par le côté de l'ouverture : la paume reste en l'air au-dessus du bord une fois le seau redressé. Sur 24 prises d'un seau couché, 6 dépassent de plus de 2 cm (jusqu'à 7,3). Sur 24 prises d'un seau debout, 8 dépassent du bord d'environ 3 cm (bout des doigts), quand on vise 2° à côté du centre.
 *Reproduire :* couche le seau, place-toi devant l'ouverture, clic droit maintenu une demi-seconde, relâche, éclaire à la lampe UV.
 *Cause probable, lue dans le code :* l'empreinte n'est ramenée sur la face que si celle-ci est plate dans le repère de l'objet ; la paroi du seau est inclinée.
 
-**D2 — mineur (`gameplay-cpp`) : une empreinte est vue à travers un petit objet.**
+**D2 — mineur (`gameplay-cpp`) : une empreinte est vue à travers un petit objet.** *Ouvert, reporté en T018.*
 La lampe du joueur la trouve en éclairant le dos du seau ou de la caisse de 40 cm. La police aussi : 4 seaux dont la main lui tournait le dos ont été vus. Tourner l'objet ne cache donc rien. Pas sur la caisse de 1 m. *Cause probable :* le second point visé est 3 cm au-dessus de l'empreinte, donc au ras du bord de l'objet. Même famille que D1 de T014, à traiter en T018.
 
-**D3 — mineur (`gameplay-cpp`) : accord avec zéro.** L'écran écrit « 0 vus », « 0 empreintes (0 vues) », « 0 taches ». En français, zéro prend le singulier. Singulier et pluriel sont justes à partir de 1.
+**D3 — mineur (`gameplay-cpp`) : accord avec zéro.** *Corrigé.* L'écran écrit « 0 vus », « 0 empreintes (0 vues) », « 0 taches ». En français, zéro prend le singulier. Singulier et pluriel sont justes à partir de 1.
 
-**D4 — mineur (documentation) : journaux en retard.** `rendu` §5 et §7 décrit encore les doigts couchés et la main en l'air ; `gameplay-cpp` §5 et §7 (« Limite visuelle ») aussi ; `editeur-contenu` §7 parle encore du texte du poids sans contour.
+**D4 — mineur (documentation) : journaux en retard.** *Corrigé, sauf une ligne de `gameplay-cpp` §5.* `rendu` §5 et §7 décrit encore les doigts couchés et la main en l'air ; `gameplay-cpp` §5 et §7 (« Limite visuelle ») aussi ; `editeur-contenu` §7 parle encore du texte du poids sans contour.
+
+**D5 — mineur, visuel (`gameplay-cpp`) : la main dépasse sur la tranche du couteau.** 4 prises sur 20. Si on vise le côté fin du couteau, la main de 6 cm est plus large que lui et dépasse d'environ 1 cm. *Cause probable :* on essaie les quatre côtés, jamais le dessus. Pas de capture.
+
+**D6 — mineur, plus ancien que la retouche (`gameplay-cpp`) : le couteau saute quand on le prend en courant.** En courant droit dessus, il fait un bond de 2 à 2,6 m en une image, puis revient en main : 10 prises sur 10 (avant : 8 sur 10, jusqu'à 4,5 m). *Cause supposée :* il cogne la capsule du joueur. Pas à l'arrêt.
 
 ### Observations, non bloquantes
-- **O1 — un clic droit très court catapulte l'objet, à traiter hors de T015.** Relâché après 2 images, le seau monte à 13 m du sol (vitesse 1 664 cm/s), la caisse à plus de 10 m. Mesuré aussi à 30 et 120 images/s : le risque existe jusqu'à environ 70 ms de maintien. Identique avec des gants. T015 n'a pas touché à ce code : le défaut est sans doute plus ancien, mais je n'ai pas mesuré `master`.
+- **O1 — un clic droit très court catapulte l'objet.** *Corrigé au second passage.* Relâché après 2 images, le seau monte à 13 m du sol (vitesse 1 664 cm/s), la caisse à plus de 10 m. Mesuré aussi à 30 et 120 images/s : le risque existe jusqu'à environ 70 ms de maintien. Identique avec des gants. T015 n'a pas touché à ce code : le défaut est sans doute plus ancien, mais je n'ai pas mesuré `master`.
 - **Seau pris à l'envers :** la main est sous le fond, inaccessible une fois le seau redressé.
 - **Le score en %** baisse quand on laisse des traces (100 → 88,6 après une traversée). Le joueur ne le voit pas ; c'est la formule d'avant T015.
 
@@ -104,17 +154,18 @@ Lisible, commenté, pointeurs vérifiés, pas de Tick (minuterie), pas de doublo
 Sections complètes, gestes refaisables, notions expliquées ; tous les liens de `doc/notions.md` vers les journaux existent. À reprendre : D4.
 
 ### Non testé
-Vraie souris et vrai clavier ; fluidité réelle ; autres résolutions ; jeu empaqueté ; deux pas superposés en image ; graphe de `BP_FirstPersonCharacter`.
+Vraie souris et vrai clavier ; fluidité réelle ; autres résolutions ; jeu empaqueté ; deux pas superposés en image ; graphe de `BP_FirstPersonCharacter`. Second passage : pas de capture de l'écran de résultat corrigé, ni de la tranche du couteau, ni de la chaise et de la lampe ; tests avec image arrêtés, car l'espace disque est passé un moment sous 4 Go.
 
 ### Procédure de validation pour le développeur
 Dans `Lvl_FirstPerson`, **Play** :
 1. Marche dans la tache rouge, puis vers le corps cloué : 6 pas de plus en plus pâles. Reviens dessus : rien de neuf.
 2. Prends la caisse (clic droit), pose-la. Ramasse la lampe UV (F), éclaire la caisse : une main, doigts vers le haut sur un côté.
 3. Ramasse le chiffon, essuie la main 4 fois : elle disparaît.
-4. Après la correction de D1 : couche le seau, prends-le par l'ouverture, éclaire-le. La main doit être entière sur le seau.
-5. F sur les gants bleus : « Gants mis » sous le réticule, au-dessus de la ceinture. Prends l'autre caisse : aucune main.
-6. « S'échapper » : lis la ligne « Traces laissées par toi ».
-7. Dans `L_Maison`, échappe-toi tout de suite : « Gants mis » dès le départ, 40 points.
+4. Couche le seau, prends-le par l'ouverture, pose-le, éclaire-le : la main est entière sur le seau. Puis donne des clics droits très brefs sur le seau et la caisse : ils bougent un peu, ils ne s'envolent plus.
+5. Prends la caisse, clic gauche pour viser, relâche le clic droit : elle tombe près du marqueur.
+6. F sur les gants bleus : « Gants mis » sous le réticule, au-dessus de la ceinture. Prends l'autre caisse : aucune main.
+7. « S'échapper » : lis la ligne « Traces laissées par toi ». Les zéros sont au singulier.
+8. Dans `L_Maison`, échappe-toi tout de suite : « Gants mis » dès le départ, 40 points.
 
 ---
 
