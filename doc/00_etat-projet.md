@@ -75,7 +75,9 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-**A001** — Pipeline Blender → Unreal avec le seau (branche `art/A001-test-pipeline`) : modélisé et exporté, import Unreal en cours. Prochaine tâche code : **T014** (lampe UV).
+**T014** — Lampe UV et découverte (branche `tache/T014-lampe-uv`). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+
+**A001 (2026-12-23)** : `SM_Seau` et `BP_Seau` existent (le seau est placé dans `Lvl_FirstPerson`), et `doc/art/pipeline.md` est en version 1 pour les meshes statiques sans texture.
 
 **T013 (2026-12-22)**, ce qui existe en plus :
 - Score de la police en **points de suspicion** (D043), seuil de 13 dans `DA_Mission_Maison`.
@@ -115,4 +117,5 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T013 | Ajustements du Sprint 1 | ✅ Validée et mergée |
 | T014–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
-| A001–A003 | Piste art | À faire |
+| A001 | Pipeline Blender → Unreal (seau) | ✅ Validée et mergée |
+| A002–A003 | Piste art | À faire |

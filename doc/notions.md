@@ -184,6 +184,9 @@
 - **Fichiers pak (`.pak`, `.utoc`, `.ucas` / IoStore)** — le contenu cuit rangé dans quelques gros fichiers ; manifeste `Manifest_UFSFiles_Win64.txt` → [explication](agents/editeur-contenu.md#notion-pak-iostore)
 - **Staging et archive** — dossier `Windows/` prêt à lancer (lanceur, `Binaries`, `Content/Paks`, `Engine`) ; `-stagingdirectory` ou `-archive` → [explication](agents/editeur-contenu.md#notion-staging-archive)
 - **Journal de l'exécutable, carte en argument, `-ExecCmds`** — `Windows/Nettoyeur/Saved/Logs/Nettoyeur.log` en Development ; tester sans souris ; rien de cela en Shipping → [explication](agents/editeur-contenu.md#notion-log-executable)
+- **Recalculer les normales à l'import (*Recompute Normals*)** — à décocher pour garder les arêtes nettes de Blender → [explication](agents/editeur-contenu.md#notion-recompute-normals)
+- **Collision importée et collision de repli (*Import Collisions*, *Fallback Collision Type*)** — importer les `UCX_` ; quoi fabriquer s'il n'y en a pas → [explication](agents/editeur-contenu.md#notion-collision-repli)
+- **Mettre l'avant sur +X à l'import (*Offset Rotation*, *Force Front X Axis*)** — tourner l'objet à l'import ; seule la première option est mémorisée pour le réimport → [explication](agents/editeur-contenu.md#notion-force-front-x)
 - **Interchange (import FBX / images d'UE 5)** — fichier lu puis pipeline de réglages qui crée les assets ; options d'import, Reimport → [explication](agents/editeur-contenu.md#notion-interchange)
 
 ## Blender et 3D
@@ -202,3 +205,7 @@
 - **Test de chevauchement (`OverlapBlockingTestByProfile`, *Box Overlap*)** — demander si une forme posée à un endroit toucherait quelque chose de bloquant, avant d'y poser un objet → [explication](agents/gameplay-cpp.md#notion-overlap-test)
 - **Réponse de collision par canal (Ignore / Overlap / Block), amortissement linéaire et angulaire** — faire que le joueur traverse les petits objets, freiner un objet qui roule → [explication](agents/gameplay-cpp.md) (entrée T006, correction P3)
 - ***Collision Enabled* : `QueryOnly`, `PhysicsOnly`, `QueryAndPhysics`** — requêtes (rayons, balayages, Character Movement) et simulation physique séparées ; `QueryOnly` = bloque les rayons et le joueur, ne pousse aucun objet physique → [explication](agents/gameplay-cpp.md#notion-collision-enabled)
+- **Vrille (Spin)** — faire tourner un demi-profil autour d'un axe pour créer un objet rond → [explication](agents/blender-modelisation.md#notion-vrille)
+- **Couture UV (seam), îlot** — arête où Blender coupe le mesh pour le déplier à plat → [explication](agents/blender-modelisation.md#notion-couture-uv)
+- **Ombrage lisse et arêtes nettes** — adoucir la lumière entre les faces, sauf aux vrais angles → [explication](agents/blender-modelisation.md#notion-aretes-nettes)
+- **Collision convexe `UCX_`** — enveloppe simple et sans creux, reconnue par Unreal grâce à son nom → [explication](agents/blender-modelisation.md#notion-collision-convexe)
