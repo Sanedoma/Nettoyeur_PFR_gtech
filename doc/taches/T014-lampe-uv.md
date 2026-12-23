@@ -1,6 +1,6 @@
 # T014 — Lampe UV et découverte des preuves
 
-**Statut :** Validé QA — en attente du développeur (démarrée le 2026-12-23)
+**Statut :** ✅ Validée par le développeur le 2026-12-23
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (outil, placement de test), puis `rendu` (lumière et apparence UV), puis `qa`
 **Branche :** `tache/T014-lampe-uv`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -60,7 +60,7 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 - [x] Le seau se porte. Pris couché ou retourné, il se redresse en main et se repose debout. Il n'affiche plus « Tirer ». Les autres objets portés gardent leur inclinaison.
 - [x] Aucune régression : preuves visibles à l'œil nu, ceinture, nettoyage, lancer, ronde. Dans `L_Maison`, toujours 40 points sans rien faire.
 - [x] Log sans Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes QA (rappel)
 - Pas de Python sur les delegates de jeu, pas de `set_editor_property` en PIE, le fichier enregistré fait foi.
@@ -215,4 +215,14 @@ Dans `Lvl_FirstPerson`, **Play** :
 Dans `L_Maison` : échappe-toi tout de suite, tu dois avoir **40 points**.
 
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** une lampe violette fait apparaître des mains vertes, invisibles à l'œil nu. Une fois trouvées, elles laissent une marque discrète, que l'on efface au chiffon. La police a la même lampe : elle devient violette quand le policier s'arrête. Et un seau renversé se remet debout quand on le prend.
+- **L'idée en mots simples :** c'est comme un message à l'encre invisible. Il est déjà sur la feuille, mais il faut la bonne lampe pour le lire. Dans le jeu aussi, l'empreinte est là depuis le début : la lampe ne la crée pas, elle la montre. Et si tu ne l'effaces pas, quelqu'un d'autre peut arriver avec la même lampe.
+- **Ce qu'on apprend :** une lumière en cône (Spot Light) ; savoir si un point est dans un cône, assez près et sans mur devant ; répéter une action avec une minuterie plutôt qu'à chaque image ; cacher un objet sans le faire disparaître du jeu ; changer un matériau avec un paramètre ; redresser un objet par le plus court chemin ; ancrer un texte à un bord de l'écran ; dessiner des lignes et des arcs. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) créer l'outil lampe, enfant de la classe des outils, avec une Spot Light ; 2) le clic gauche l'allume et l'éteint ; 3) dix fois par seconde, chercher les empreintes dans le cône ; 4) garder l'empreinte cachée et impossible à viser tant qu'elle n'est pas découverte ; 5) dessiner la main dans un matériau avec un paramètre `Revelation` ; 6) donner la même recherche au policier, seulement à l'arrêt ; 7) cocher *Redresser En Main* sur le seau. Détail : entrées T014 de `doc/agents/gameplay-cpp.md`, `editeur-contenu.md` et `rendu.md`.
+- **Pièges rencontrés :**
+  - La lampe trouvait une main à 4 m, mais sa lumière ne se voyait plus après 3 m : Unreal l'affaiblit jusqu'à zéro à sa portée maximale. On a donné à la lumière une portée plus longue que la recherche.
+  - On ne voyait presque pas le violet dans le niveau de test. La lampe n'y était pour rien : une autre lumière était 130 fois trop forte. Avant de changer un objet, regarde ce qu'il y a autour.
+  - Une main posée sous le sol, jusqu'à 5 cm, peut encore être trouvée : la petite marge qui aide à voir les empreintes plates est trop généreuse. À corriger avant les tapis (T018).
+  - Le chronomètre cachait la main visée : sa position était mesurée depuis le centre de l'écran, pas depuis le haut.
+  - Les pointes du réticule sortaient en pointillés, car elles étaient faites de petits morceaux mis bout à bout. Des lignes emboîtées ont réglé le problème.
+- **Pour aller plus loin :** change *Demi Angle Faisceau* dans `BP_Outil_LampeUV` : à 8°, chercher devient un vrai travail de détective ; à 40°, c'est trop facile. Ou invente une autre preuve invisible, par exemple un message sur un mur.

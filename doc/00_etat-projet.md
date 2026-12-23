@@ -1,7 +1,7 @@
 # État réel du projet — NETTOYEUR
 
 > Tenu par l'orchestrateur. Seul ce fichier fait foi sur ce qui est **réellement** implémenté.
-> Dernière mise à jour : 2026-12-08 — feuille de route de la Version A (T003 à T009, D012), début de T003.
+> Dernière mise à jour : 2026-12-23 — T014 validée (lampe UV).
 
 ## Position dans le plan du GDD
 
@@ -34,7 +34,7 @@ Entre les **étapes 2 et 3** (§11 : interaction générique + manipulation phys
 Détail complet : `doc/agents/editeur-contenu.md` (T000 partie A) et `doc/agents/gameplay-cpp.md` (T000 partie B).
 
 ## Ce qui n'existe pas encore
-Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, lampe UV, mission, inspection, écran de résultat.
+Lancer visé, accroupissement, preuves branchées sur le nettoyage, contenant, mission, inspection, écran de résultat.
 
 ## Dette technique connue (numérotation de `gameplay-cpp.md` §2.9)
 | # | Problème | Traité dans |
@@ -68,14 +68,22 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 ## Points en attente du développeur
 - Nouvelles remarques QA T001 pour T003/T004 : la barre n'est jamais remise à 0 (deuxième preuve) ; un acteur [Wipe] qui n'est pas une `APreuveNettoyable` affiche le prompt sans effet ; la progression 1.0 peut être diffusée deux fois.
 - ~~`Nettoyeur.uproject`~~ : commité séparément le 2026-11-12, voir `decisions.md` D006.
-- Fichier non suivi `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/0/I6/M8RK6YKWGV6E3Q8C5UHZX3.uasset` (un PointLight dans `Lvl_FirstPerson`) : garder ou supprimer ?
+- ~~`PointLight_Orange` dans `Lvl_FirstPerson`~~ : gardé et suivi par Git ; baissé de 8 000 à 60 cd en T014.
 - ~~`BP_FirstPersonCharacter_Backup`~~ : supprimé le 2026-12-08 (aucun référenceur, décision du développeur).
 
 ## Branches (D011)
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-**T014** — Lampe UV et découverte (branche `tache/T014-lampe-uv`). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+Aucune. Prochaine tâche code : **T015** (traces du joueur). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+
+**T014 (2026-12-23)**, ce qui existe en plus :
+- **Lampe UV** (`AOutilLampeUV`, `BP_Outil_LampeUV`, dans `Lvl_FirstPerson` seulement) : clic gauche, trouve les preuves « UV seulement » à 400 cm et 20° au plus. Commande `Nettoyeur.LampeUV`.
+- **Empreintes** (`BP_Preuve_Empreinte`, `M_Empreinte`) : invisibles et non visables avant d'être découvertes.
+- **Police** : voit les preuves UV à ses arrêts, à 500 cm au plus. Lampe blanche en marche, violette à l'arrêt.
+- **Seau** : se porte, se lance et se redresse en main (*Redresser En Main*, réglage par objet).
+- **Interface** : nouveau réticule, chronomètre en haut, contour noir sur les textes.
+- `Empreinte_TableCuisine` est retirée de `L_Maison` jusqu'à T019.
 
 **A001 (2026-12-23)** : `SM_Seau` et `BP_Seau` existent (le seau est placé dans `Lvl_FirstPerson`), et `doc/art/pipeline.md` est en version 1 pour les meshes statiques sans texture.
 
@@ -85,6 +93,7 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 - Objets repris puis reposés sans quitter une zone Dehors : réexaminés. Corps tiré : il entre dans la housse ouverte sans la pousser. Corps cloué : pas de prompt « Tirer ».
 
 Limites connues :
+- une empreinte UV à moins de 5 cm sous un sol peut être trouvée (à corriger au début de T018) ;
 - la vitesse de marche n'est pas recalculée quand un élément sort de la housse (T016) ;
 - marcher vite sur la lampe peut la faire passer sous le sol (T019) ;
 - à 15 images/s ou moins, la housse portée peut s'enfoncer dans un mur, et l'a traversé 2 fois sur 10 à 9 images/s ;
@@ -115,7 +124,8 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T011 | La maison (greybox) + D035–D040 | ✅ Validé (2026-12-14), mergé (2026-12-14) |
 | T012 | Exécutable du sprint | ✅ Validé (2026-12-14), mergé (2026-12-14) |
 | T013 | Ajustements du Sprint 1 | ✅ Validée et mergée |
-| T014–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
+| T014 | Lampe UV et découverte | ✅ Validée et mergée |
+| T015–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001 | Pipeline Blender → Unreal (seau) | ✅ Validée et mergée |
 | A002–A003 | Piste art | À faire |
