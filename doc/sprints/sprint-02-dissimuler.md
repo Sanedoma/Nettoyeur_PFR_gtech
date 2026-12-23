@@ -17,7 +17,7 @@ Chaque fiche de tâche précise et peut ajuster ces règles. Ce qui reste à tra
    - Allumée, elle éclaire un cône devant le joueur.
    - Les preuves « UV seulement » (empreintes, sang mal nettoyé…) apparaissent quand elles sont dans ce cône. Une fois vues, elles restent marquées comme **découvertes**.
    - Elle ne change pas le score.
-   - ❓ **La police a aussi une lampe UV à ses arrêts.** À un arrêt, une preuve UV dans son cône est vue. Sans cette règle, les preuves UV ne servent à rien. Proposé : oui.
+   - ✅ (D046) **La police a aussi une lampe UV à ses arrêts.** À un arrêt, une preuve UV dans son cône est vue. Sans cette règle, les preuves UV ne servent à rien.
 2. **Traces du joueur** (réactions en chaîne) :
    - **Marcher dans le sang frais** contamine les semelles : les pas suivants laissent des **traces de pas** (preuves créées par le joueur, nettoyables). La contamination s'arrête après quelques pas.
    - **Gants** posés au spawn : on les met avec F. **Sans gants**, saisir un objet y laisse une **empreinte** (preuve UV).
@@ -64,7 +64,7 @@ Ordre de réalisation : une tâche code à la fois (`CLAUDE.md` §4). La piste a
 | # | Tâche | Contenu | Agents | Dépend de | Statut |
 |---|---|---|---|---|---|
 | T013 | Ajustements du Sprint 1 | Housse ouverte déplacée brusquement → sang ou élément qui ressort. Score de la police en points de suspicion (D043). N2 : dépôt réexaminé quand on reprend la housse dans la zone. N4 : corps lâché sur la housse ouverte. Prompt « Tirer » masqué sur un corps cloué | gameplay-cpp | Sprint 1 | ✅ Validée |
-| T014 | Lampe UV et découverte | Outil lampe UV (ceinture, allumer et éteindre), cône de révélation des preuves UV, marquage « découverte », lampe UV de la police aux arrêts (❓ règle 1) | gameplay-cpp, editeur-contenu, rendu (lumière UV) | T013 | En cours |
+| T014 | Lampe UV et découverte | Outil lampe UV (ceinture, allumer et éteindre), cône de révélation des preuves UV, marquage « découverte », lampe UV de la police aux arrêts (D046) | gameplay-cpp, editeur-contenu, rendu (lumière UV) | T013 | En cours |
 | T015 | Traces du joueur | Semelles contaminées après le sang frais → traces de pas (`CreerPreuve`, origine Joueur). Gants (équipement au spawn) ; sans gants, une saisie laisse une empreinte UV sur l'objet. Écran de résultat : les traces du joueur sont détaillées | gameplay-cpp, editeur-contenu | T014 | À faire |
 | T016 | Contenants | Composant contenant générique (housse, armoire, sac poubelle) avec capacité, ouvrir et fermer, contenu masqué si fermé. Sacs évacuables. Règles corps et morceaux | gameplay-cpp, editeur-contenu | T013 | À faire |
 | T017 | Se cacher | S'accroupir (Ctrl, hauteur des yeux, vitesse) ; cachette dans l'armoire (entrer et sortir avec E, vue depuis l'intérieur) ; le regard de la police en tient compte | gameplay-cpp, editeur-contenu | T016 | À faire |

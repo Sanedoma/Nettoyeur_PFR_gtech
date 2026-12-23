@@ -251,3 +251,11 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 **Décision (orchestrateur) :** tout petit objet physique que le joueur porte ou tire reçoit la réponse de collision **Pawn = Ignore**, comme les outils (T006) et la housse (D037). Le joueur et le policier passent à travers au lieu de le pousser ; les murs, le sol et la visée ne changent pas. Les meubles lourds ne sont pas concernés.
 **Raison :** la QA d'A001 a mesuré que le joueur fait passer un seau de 1,2 kg à travers un mur ou sous le sol. Avec Pawn = Ignore, aucune traversée sur 63 essais ; *CCD* ou une masse de 10 kg ne suffisent pas.
 **À vérifier en T019 :** la lampe de `L_Maison`, qui passe parfois sous le sol quand on marche dessus (QA de T013), a peut-être la même cause.
+
+## D046 — Lampe UV du joueur et de la police — 2026-12-23
+**Décision :**
+- La police a une lampe UV **à ses arrêts** : une preuve « UV seulement » à portée y est vue et compte dans la suspicion. En marchant, elle ne la voit pas. (Proposée dans le plan du Sprint 2, accepté par le développeur le 2026-12-22.)
+- Clic gauche allume et éteint la lampe du joueur quand il ne porte rien ; quand il porte un objet, il arme toujours le lancer (D019). (Orchestrateur.)
+- Une preuve UV découverte garde une marque discrète hors du faisceau, et reste nettoyable. (Orchestrateur.)
+
+**Raison :** sans la police, une preuve UV n'aurait aucun effet. Et comme le joueur ne tient qu'un outil à la fois, il doit pouvoir ranger la lampe puis prendre le chiffon sans perdre l'endroit.
