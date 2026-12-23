@@ -18,6 +18,7 @@
 #include "Nettoyeur/InteractionTypes.h"
 #include "Nettoyeur/Outils/InventaireComponent.h"
 #include "Nettoyeur/Outils/Outil.h"
+#include "Nettoyeur/PreuveNettoyable.h"
 
 #define LOCTEXT_NAMESPACE "ZoneDehors"
 
@@ -154,7 +155,8 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 		return EvacuerHousse(Housse);
 	}
 
-	// Condition 3 : la preuve est Active.
+	// Condition 3 : la preuve est Active (la sienne, ou une empreinte collee dessus : T015).
+	const TArray<UEvidenceComponent*> PreuvesCollees = GetPreuvesCollees(Acteur);
 	const bool bPreuveActive = Preuve && Preuve->Etat == EEvidenceState::Active;
 	if (bPreuveActive)
 	{
@@ -165,7 +167,7 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 			return false;
 		}
 	}
-	else if (!Outil)
+	else if (!Outil && PreuvesCollees.IsEmpty())
 	{
 		// Preuve nettoyee, masquee ou invalide : elle ne compte deja plus, on n'y touche pas.
 		UE_LOG(LogPreuves, Display, TEXT("Evacuation : la preuve de %s n'est pas Active, elle n'est pas evacuee."),
@@ -186,12 +188,22 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 			TEXT("Preuve evacuee dehors : %s (%s), gravite %.2f : ne compte plus dans le score, reste dans le total."),
 			*Acteur->GetActorNameOrLabel(), *Preuve->NomAffiche.ToString(), Preuve->Gravite);
 	}
-	else
+	else if (Outil)
 	{
 		// Question 1 de la fiche : un outil propre jete dehors disparait aussi (le
 		// joueur ne comprendrait pas qu'il reste la), mais ce n'est pas une preuve.
 		UE_LOG(LogPreuves, Display, TEXT("Outil jete dehors : %s (pas une preuve active, rien n'est compte)."),
 			*Acteur->GetActorNameOrLabel());
+	}
+
+	// T015 : les empreintes collees partent avec l'objet. Cacher l'objet ne cache pas les
+	// acteurs attaches : chaque empreinte se cache elle-meme en changeant d'emplacement
+	// (APreuveNettoyable::MettreAJourVisibilite).
+	for (UEvidenceComponent* Collee : PreuvesCollees)
+	{
+		Collee->DefinirEmplacement(EEvidenceEmplacement::HorsZone);
+		UE_LOG(LogPreuves, Display, TEXT("Preuve evacuee dehors (collee a %s) : %s, gravite %.2f."),
+			*Acteur->GetActorNameOrLabel(), *Collee->NomAffiche.ToString(), Collee->Gravite);
 	}
 
 	// Un outil evacue sort de la ceinture s'il y etait encore reference.
@@ -257,7 +269,35 @@ bool AZoneDehors::EstCandidat(const AActor* Acteur) const
 	const UInteractionProfileComponent* Profil = Acteur->FindComponentByClass<UInteractionProfileComponent>();
 	const bool bTransportable = Profil
 		&& (Profil->CanPerform(EInteractionType::Grab) || Profil->CanPerform(EInteractionType::Pull));
-	return bTransportable && Acteur->FindComponentByClass<UEvidenceComponent>() != nullptr;
+	return bTransportable
+		&& (Acteur->FindComponentByClass<UEvidenceComponent>() || !GetPreuvesCollees(Acteur).IsEmpty());
+}
+
+TArray<UEvidenceComponent*> AZoneDehors::GetPreuvesCollees(const AActor* Acteur)
+{
+	TArray<UEvidenceComponent*> Preuves;
+	TArray<AActor*> Attaches;
+	if (Acteur)
+	{
+		Acteur->GetAttachedActors(Attaches);
+	}
+	for (const AActor* Attache : Attaches)
+	{
+		const APreuveNettoyable* Collee = Cast<APreuveNettoyable>(Attache);
+		UEvidenceComponent* Preuve = Collee ? Collee->ComposantPreuve.Get() : nullptr;
+		if (Preuve && Preuve->Etat == EEvidenceState::Active && !Preuve->EstEvacuee())
+		{
+			Preuves.Add(Preuve);
+		}
+	}
+	return Preuves;
+}
+
+bool AZoneDehors::Contient(const FVector& Point) const
+{
+	// Dans le repere de la boite, il suffit de comparer chaque axe a la demi-taille.
+	return Boite && FBox(-Boite->GetUnscaledBoxExtent(), Boite->GetUnscaledBoxExtent())
+		.IsInsideOrOn(Boite->GetComponentTransform().InverseTransformPosition(Point));
 }
 
 bool AZoneDehors::EvacuationPermise() const

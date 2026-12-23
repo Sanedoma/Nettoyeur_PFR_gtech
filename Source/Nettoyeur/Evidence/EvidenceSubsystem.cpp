@@ -237,7 +237,7 @@ TArray<UEvidenceComponent*> UEvidenceSubsystem::GetPreuvesParEmplacement(EEviden
 // ---------------------------------------------------------------------------
 
 UEvidenceComponent* UEvidenceSubsystem::CreerPreuve(UEvidenceTypeDataAsset* Type, const FTransform& Transform,
-	AActor* Support, bool bCreeParJoueur)
+	AActor* Support, bool bCreeParJoueur, float Intensite)
 {
 	// 1. Verifications : chaque echec ecrit pourquoi et rend nullptr, sans rien creer.
 	if (!Type)
@@ -287,6 +287,7 @@ UEvidenceComponent* UEvidenceSubsystem::CreerPreuve(UEvidenceTypeDataAsset* Type
 	if (Preuve)
 	{
 		Preuve->bCreeParJoueur = bCreeParJoueur;
+		Preuve->Intensite = Intensite; // bornee a 0..1 par son BeginPlay
 		Preuve->DefinirTypePreuve(Type);
 	}
 
@@ -308,6 +309,7 @@ UEvidenceComponent* UEvidenceSubsystem::CreerPreuve(UEvidenceTypeDataAsset* Type
 		if (Preuve)
 		{
 			Preuve->bCreeParJoueur = bCreeParJoueur;
+			Preuve->DefinirIntensite(Intensite);
 			Preuve->DefinirTypePreuve(Type);
 			NotifierChangementPreuve(Preuve);
 		}
@@ -319,6 +321,7 @@ UEvidenceComponent* UEvidenceSubsystem::CreerPreuve(UEvidenceTypeDataAsset* Type
 			//     RegisterComponent lance aussi son BeginPlay -> enregistrement.
 			Preuve = NewObject<UEvidenceComponent>(Acteur);
 			Preuve->bCreeParJoueur = bCreeParJoueur;
+			Preuve->Intensite = Intensite;
 			Preuve->DefinirTypePreuve(Type);
 			Acteur->AddInstanceComponent(Preuve);
 			Preuve->RegisterComponent();

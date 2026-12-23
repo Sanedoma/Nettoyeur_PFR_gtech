@@ -137,7 +137,7 @@ private:
 
     /**
      * SEULE fonction qui decide si la preuve se voit et se vise (T014) :
-     * nettoyee -> acteur cache ; UV non decouverte -> composants caches ; sinon visible.
+     * nettoyee ou evacuee dehors (T015) -> acteur cache ; UV non decouverte -> composants caches ; sinon visible.
      */
     void MettreAJourVisibilite();
 };

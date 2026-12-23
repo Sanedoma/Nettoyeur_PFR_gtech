@@ -1,6 +1,6 @@
 # T015 — Traces du joueur : pas dans le sang et empreintes
 
-**Statut :** En cours — démarrée le 2026-12-23
+**Statut :** C++ prêt pour QA (2026-12-23) — reste le câblage `editeur-contenu`, puis `rendu`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (types, gants, placement de test), puis `rendu` (traces de pas), puis `qa`
 **Branche :** `tache/T015-traces-joueur`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -32,7 +32,8 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 - **Sans gants**, porter (clic droit) ou tirer (R) un objet y laisse une empreinte « UV seulement », à l'endroit visé, collée à l'objet. Elle le suit quand il bouge.
 - **Une seule empreinte active par objet.** Si elle est nettoyée et que le joueur retouche l'objet sans gants, une nouvelle apparaît.
 - Pas d'empreinte sur les outils, la housse, le corps et ses parties.
-- L'empreinte suit le sort de son objet : évacué dehors, emporté ou rangé dans la housse, elle ne reste ni dans la maison ni au score de la police.
+- L'empreinte suit le sort de son objet : évacué dehors ou emporté, elle ne reste ni dans la maison ni au score de la police.
+- Un objet ordinaire (caisse) jeté dehors est évacué s'il porte une empreinte active ; sans empreinte, rien ne change pour lui.
 - Elle ne gêne ni la visée, ni la prise, ni la physique de l'objet. Une fois découverte, elle se nettoie au chiffon.
 
 ### 4. L'écran de résultat
@@ -41,7 +42,7 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 
 ## Fichiers et assets autorisés
 - Code : `Source/Nettoyeur/Evidence/*`, `Outils/*`, `Corps/ComposantDepot.*`, `Corps/Housse.*`, `Mission/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`, et de nouveaux fichiers si nécessaire.
-- Assets : `Content/Nettoyeur/Preuves/`, `Materiaux/`, `Outils/`, `DA_Mission_Maison` (la case des gants seulement), `BP_FirstPersonCharacter` (*Class Defaults* seulement), placement dans `Lvl_FirstPerson`.
+- Assets : `Content/Nettoyeur/Preuves/`, `Materiaux/`, `Outils/`, `DA_Mission_Maison` (la case des gants seulement), `DA_Mission_Test` (à créer : copie, case décochée, pour `Lvl_FirstPerson`), `BP_FirstPersonCharacter` (*Class Defaults* seulement), placement dans `Lvl_FirstPerson`.
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
@@ -57,7 +58,7 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 - [ ] Les traces de pas se voient, se nettoient, et comptent pour la police selon leur intensité.
 - [ ] Sans gants, porter ou tirer un objet y laisse une seule empreinte UV, au bon endroit, qui le suit. Rien sur les outils, la housse et le corps.
 - [ ] Avec gants : aucune empreinte. Les gants se mettent avec F et l'écran l'indique.
-- [ ] Une empreinte sur un objet évacué, emporté ou rangé dans la housse n'est pas vue par la police.
+- [ ] Une empreinte sur un objet évacué ou emporté n'est pas vue par la police.
 - [ ] L'écran de résultat détaille les traces du joueur, avec des nombres justes.
 - [ ] `L_Maison` : joueur ganté dès le départ, toujours 40 points sans rien faire. `Lvl_FirstPerson` : toujours 44.
 - [ ] Aucune régression : porter, tirer, lancer, nettoyage, ceinture, lampe UV, housse, zone Dehors, ronde.
@@ -68,6 +69,65 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 - Pas de Python sur les delegates de jeu ; en jeu, `setnopec Classe Propriete Valeur`, jamais `set_editor_property`.
 - Mesures dans un processus de jeu séparé, à 60 images/s fixes ; ronde à vitesse 1.
 - Trois processus de jeu en parallèle au maximum, un seul s'il affiche une image.
+
+## Réalisation gameplay-cpp (2026-12-23)
+Code écrit, compilé (0 erreur, 0 avertissement) et essayé en jeu sans image, avec des formes provisoires. Détail et mesures : `doc/agents/gameplay-cpp.md`, entrée T015.
+
+### À trancher avant le câblage
+**`Lvl_FirstPerson` et `L_Maison` utilisent la même fiche, `DA_Mission_Maison`.** Cocher la case des gants pour `L_Maison` gantera aussi le joueur dans `Lvl_FirstPerson` : on ne pourra plus y tester ni les gants ni les empreintes.
+Proposition : dupliquer la fiche en `DA_Mission_Test` (case décochée) et la donner au `ConfigMission` de `Lvl_FirstPerson`. **Accepté par l'orchestrateur le 2026-12-23.**
+
+Autre point : « rangé dans la housse » ne peut pas arriver aujourd'hui. La housse n'accepte que le corps et ses parties, qui ne reçoivent pas d'empreinte. **Règle et critère corrigés ; le cas se posera en T016 avec les autres contenants.**
+
+### Étapes pour `editeur-contenu`
+**A. Blueprint des pas.** `DA_TypePreuve_TracePas` fait apparaître `BP_PreuveNettoyable`, un cube de 80 cm : trop grand.
+1. `Content/Nettoyeur/Preuves/` → clic droit → **Classe Blueprint** → **Toutes les classes** → `PreuveNettoyable` → `BP_Preuve_TracePas`.
+2. **MeshPreuve** : *Static Mesh* = `Cube` (moteur, `/Engine/BasicShapes/`) ; *Échelle* = **0,28 / 0,11 / 0,005**. La longueur du pied suit X, les orteils vers **+X**. Matériau : celui de `rendu`, en attendant `M_Tache`.
+3. **ComposantPreuve** → *Type Preuve* = `DA_TypePreuve_TracePas`. **Compiler**, **Enregistrer**.
+4. `DA_TypePreuve_TracePas` → *Classe A Apparaitre* = `BP_Preuve_TracePas`. **Enregistrer**. Ne pas changer le reste (gravité 3, éponge et serpillière).
+
+La collision et la position sont réglées par le code.
+
+**B. Joueur.** `BP_FirstPersonCharacter` → composant **TracesJoueur** → panneau **Détails** :
+- *Traces | Pas* → *Type Preuve Trace Pas* = `DA_TypePreuve_TracePas` ;
+- *Traces | Empreintes* → *Type Preuve Empreinte* = `DA_TypePreuve_Empreinte`.
+
+**Compiler**, **Enregistrer**. Ne pas toucher au graphe. Tant que ce n'est pas fait, le journal affiche un avertissement et aucune trace n'est créée.
+
+**C. Gants.** `Content/Nettoyeur/Outils/` → clic droit → **Classe Blueprint** → **Toutes les classes** → `Gants` → `BP_Gants`. Matériau de **MeshGants** au choix (cube de 20 x 12 x 3 cm). En poser un dans `Lvl_FirstPerson`, près des autres outils, posé sur le sol (Z ≈ **211,5**).
+
+**D. Fiche de mission.** `DA_Mission_Maison` → *Mission | Regles* → cocher ***Le joueur commence avec des gants***. Puis : clic droit sur `DA_Mission_Maison` → **Dupliquer** → `DA_Mission_Test`, case **décochée**. `Lvl_FirstPerson` → acteur `ConfigMission` → fiche de mission = `DA_Mission_Test`.
+
+**E. Écran.** Vérifier que « Poids : 2,3 kg  |  Gants mis » tient à côté de la ceinture, et que la longue ligne des traces tient dans `WBP_Resultat`.
+
+### Besoins pour `rendu`
+- **Matériau de la trace de pas**, slot 0, avec un paramètre scalaire nommé exactement **`Progression`**, valeur par défaut **0**. Le code envoie `1 − intensité` : 0 pour le premier pas, 0,83 pour le sixième, 1 quand il est nettoyé. Il doit rendre la trace **plus pâle** ; un simple effacement par seuil, comme celui du sang, la trouerait.
+- **Un seul dessin, celui du pied droit**, orteils vers +X. Le pied gauche est le même acteur avec une échelle Y négative.
+- **Empreinte de main :** le matériau actuel convient. Elle est réduite sur les petits objets (6 cm sur le couteau).
+
+### Procédure QA
+Console : `Nettoyeur.Traces` écrit l'état des semelles, des gants et de chaque trace. `Nettoyeur.Traces gants` met les gants.
+
+| Vérifier | Attendu |
+|---|---|
+| Traverser une tache et continuer tout droit | 6 pas, gauche et droit, tous les 70 cm ; le premier à 70–100 cm du bord ; intensités 1 ; 0,83 ; 0,67 ; 0,5 ; 0,33 ; 0,17 |
+| Contourner, sauter, nettoyer avant, remarcher sur ses pas | aucune nouvelle trace |
+| Passer sur la housse posée au sol, ou dans la zone Dehors | pas de trace à cet endroit |
+| Éponge ou serpillière sur un pas | il s'efface |
+| Porter ou tirer sans gants | une empreinte, invisible sans la lampe UV ; elle suit l'objet |
+| Reprendre l'objet | toujours une seule |
+| Lampe UV, puis viser l'empreinte | « Il faut : Chiffon » et la ligne pour porter ou tirer ; l'objet se prend encore |
+| La nettoyer, puis reprendre l'objet | une nouvelle empreinte |
+| Outil, housse, corps, tête, bras | aucune empreinte |
+| F sur les gants | « F : Mettre les gants », puis « Gants mis » ; ceinture et vitesse inchangées |
+| Gants mis, porter et tirer | aucune empreinte |
+| Jeter dehors un objet marqué | l'objet et l'empreinte disparaissent ; `Evacuee=oui`, `VuePolice=non` |
+| S'échapper en tenant un objet marqué | objet et empreinte comptés « emportés » |
+| Écran de résultat | nombre de pas, empreintes et taches restants et vus ; « aucune » sans trace |
+| `L_Maison` sans rien faire, vitesse 1 | gants mis au départ ; **40** points |
+| `Lvl_FirstPerson` sans rien faire, vitesse 1 | **44** points |
+
+**Pas encore testé :** tout le visuel, les vrais Blueprints, la touche F physique, un pas sur une pente ou une marche.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

@@ -12,6 +12,7 @@
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
 #include "Nettoyeur/PersonnageNettoyeur.h"
 #include "Nettoyeur/Police/Policier.h"
+#include "Nettoyeur/PreuveNettoyable.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "TimerManager.h"
 
@@ -578,6 +579,31 @@ void UMissionSubsystem::Terminer(ERaisonFinMission Raison)
 	OnMissionTerminee.Broadcast(Resultat);
 }
 
+namespace
+{
+	/**
+	 * T015 : ligne du bilan ou compter cette trace du joueur, nullptr si aucune (outil
+	 * souille). Pas et empreintes sont de la meme famille (Empreinte) ; ce qui les
+	 * distingue est leur visibilite : un pas se voit a l'oeil nu, une empreinte sous UV.
+	 */
+	FBilanTraces* TrouverBilanTraces(FResultatMission& Resultat, const UEvidenceComponent& Preuve)
+	{
+		if (!Cast<APreuveNettoyable>(Preuve.GetOwner()))
+		{
+			return nullptr;
+		}
+		if (Preuve.Type == EEvidenceType::Sang)
+		{
+			return &Resultat.TracesSang;
+		}
+		if (Preuve.Type == EEvidenceType::Empreinte)
+		{
+			return Preuve.Visibilite == EEvidenceVisibilite::UVSeulement ? &Resultat.TracesEmpreintes : &Resultat.TracesPas;
+		}
+		return nullptr;
+	}
+}
+
 void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 {
 	Resultat = FResultatMission();
@@ -647,6 +673,14 @@ void UMissionSubsystem::CalculerResultat(ERaisonFinMission Raison)
 			if (Preuve->bCreeParJoueur)
 			{
 				++Resultat.NombreTracesJoueur;
+
+				// T015 : detail de ce qui est encore dans la maison.
+				FBilanTraces* Bilan = TrouverBilanTraces(Resultat, *Preuve);
+				if (Bilan && bActive && !bEvacuee && !bEmportee)
+				{
+					++Bilan->Restantes;
+					Bilan->Vues += Preuve->bVueParPolice ? 1 : 0;
+				}
 			}
 		}
 	}
@@ -711,6 +745,10 @@ void UMissionSubsystem::LoguerEtat() const
 			Resultat.NombrePreuvesTraitees,
 			Resultat.NombreTracesJoueur,
 			Resultat.TempsUtilise);
+		UE_LOG(LogMission, Display, TEXT("  Traces du joueur restantes (vues) : pas %d (%d) | empreintes %d (%d) | sang repandu %d (%d)"),
+			Resultat.TracesPas.Restantes, Resultat.TracesPas.Vues,
+			Resultat.TracesEmpreintes.Restantes, Resultat.TracesEmpreintes.Vues,
+			Resultat.TracesSang.Restantes, Resultat.TracesSang.Vues);
 	}
 }
 

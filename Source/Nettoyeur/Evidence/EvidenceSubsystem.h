@@ -84,10 +84,11 @@ public:
 	 * attache l'acteur a Support s'il est fourni. La preuve s'enregistre
 	 * d'elle-meme (BeginPlay). Renvoie son composant, ou nullptr (avec un
 	 * Warning dans LogPreuves) si le type est absent ou n'a pas de classe.
+	 * Intensite (T015) : intensite de depart, 0..1 (une trace de pas est de plus en plus pale).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Preuves")
 	UEvidenceComponent* CreerPreuve(UEvidenceTypeDataAsset* Type, const FTransform& Transform,
-		AActor* Support = nullptr, bool bCreeParJoueur = true);
+		AActor* Support = nullptr, bool bCreeParJoueur = true, float Intensite = 1.0f);
 
 	/** Affiche (ou retire) le score et la liste des preuves en haut de l'ecran. */
 	UFUNCTION(BlueprintCallable, Category = "Preuves|Debug")

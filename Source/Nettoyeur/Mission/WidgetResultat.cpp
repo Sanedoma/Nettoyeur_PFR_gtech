@@ -42,6 +42,13 @@ UWidgetResultat::UWidgetResultat(const FObjectInitializer& ObjectInitializer)
 		"Preuves traitées (nettoyées + évacuées) : {Traitees}\n"
 		"Traces laissées par toi : {Traces}\n"
 		"Temps utilisé : {Temps}");
+
+	// T015 : va dans {Traces}, donc aussi dans un WBP dont FormatDetails serait surcharge.
+	FormatTraces = LOCTEXT("FormatTraces",
+		"{Total}. Encore dans la maison : {Pas} pas ({PasVus} {PasVus}|plural(one=vu,other=vus)), "
+		"{Empreintes} {Empreintes}|plural(one=empreinte,other=empreintes) ({EmpreintesVues} {EmpreintesVues}|plural(one=vue,other=vues)), "
+		"{Sang} {Sang}|plural(one=tache,other=taches) de sang ({SangVu} {SangVu}|plural(one=vue,other=vues))");
+	TexteAucuneTrace = LOCTEXT("AucuneTrace", "aucune");
 }
 
 void UWidgetResultat::NativeConstruct()
@@ -104,7 +111,17 @@ void UWidgetResultat::AfficherResultat(const FResultatMission& Resultat)
 	Arguments.Add(TEXT("Emportees"), FText::AsNumber(Resultat.NombrePreuvesEmportees));
 	Arguments.Add(TEXT("Evacuees"), FText::AsNumber(Resultat.NombrePreuvesEvacuees));
 	Arguments.Add(TEXT("Traitees"), FText::AsNumber(Resultat.NombrePreuvesTraitees));
-	Arguments.Add(TEXT("Traces"), FText::AsNumber(Resultat.NombreTracesJoueur));
+
+	// T015 : pas, empreintes et sang repandu, avec ce que la police en a vu.
+	Arguments.Add(TEXT("Total"), Resultat.NombreTracesJoueur);
+	Arguments.Add(TEXT("Pas"), Resultat.TracesPas.Restantes);
+	Arguments.Add(TEXT("PasVus"), Resultat.TracesPas.Vues);
+	Arguments.Add(TEXT("Empreintes"), Resultat.TracesEmpreintes.Restantes);
+	Arguments.Add(TEXT("EmpreintesVues"), Resultat.TracesEmpreintes.Vues);
+	Arguments.Add(TEXT("Sang"), Resultat.TracesSang.Restantes);
+	Arguments.Add(TEXT("SangVu"), Resultat.TracesSang.Vues);
+	Arguments.Add(TEXT("Traces"), Resultat.NombreTracesJoueur > 0
+		? FText::Format(FormatTraces, Arguments) : TexteAucuneTrace);
 	Arguments.Add(TEXT("Temps"), UMissionSubsystem::FormaterTemps(Resultat.TempsUtilise));
 
 	// T010 : verdict. Meme regle que UMissionSubsystem::CalculerResultat (D043) :

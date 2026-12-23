@@ -10,6 +10,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/GameplayStaticsTypes.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
+#include "PreuveNettoyable.h"
 
 namespace
 {
@@ -193,25 +194,41 @@ bool UInteractionComponent::ActorAllows(const AActor* Actor, EInteractionType In
 
 bool UInteractionComponent::CanFocusPerform(EInteractionType Interaction) const
 {
-    return ActorAllows(CurrentFocus, Interaction);
+    const bool bSaisie = Interaction == EInteractionType::Grab || Interaction == EInteractionType::Pull;
+    return ActorAllows(bSaisie ? GetCibleSaisie() : CurrentFocus.Get(), Interaction);
+}
+
+AActor* UInteractionComponent::GetCibleSaisie() const
+{
+    // Une preuve nettoyable ne se porte jamais elle-même : si elle est collée à un objet,
+    // c'est lui qu'on saisit. Sans cela, une empreinte découverte rendrait l'objet
+    // impossible à prendre à cet endroit.
+    AActor* Porteur = Cast<APreuveNettoyable>(CurrentFocus) ? CurrentFocus->GetAttachParentActor() : nullptr;
+    return Porteur ? Porteur : CurrentFocus.Get();
 }
 
 UPrimitiveComponent* UInteractionComponent::GetFocusPrimitive() const
 {
-    if (!CurrentFocus)
+    const AActor* Cible = GetCibleSaisie();
+    if (!Cible)
     {
         return nullptr;
     }
 
     // 1. Le composant réellement touché, s'il appartient bien à la cible et simule la physique.
-    if (IsValid(CurrentFocusComponent) && CurrentFocusComponent->GetOwner() == CurrentFocus
-        && CurrentFocusComponent->IsSimulatingPhysics())
+    //    T015 : preuve collée touchée -> le composant auquel elle est attachée.
+    UPrimitiveComponent* Touche = IsValid(CurrentFocusComponent) ? CurrentFocusComponent.Get() : nullptr;
+    if (Touche && Cible != CurrentFocus)
     {
-        return CurrentFocusComponent;
+        Touche = Cast<UPrimitiveComponent>(Touche->GetAttachParent());
+    }
+    if (Touche && Touche->GetOwner() == Cible && Touche->IsSimulatingPhysics())
+    {
+        return Touche;
     }
 
     // 2. Sinon la racine, comme avant T002 (Pull / Grab vérifient ensuite qu'elle simule).
-    return Cast<UPrimitiveComponent>(CurrentFocus->GetRootComponent());
+    return Cast<UPrimitiveComponent>(Cible->GetRootComponent());
 }
 
 void UInteractionComponent::Pull()
@@ -226,7 +243,7 @@ void UInteractionComponent::Pull()
     {
         // T009 : le profil autorise Pull mais l'objet est immobile (corps cloué) :
         // on le signale, pour que le joueur sache pourquoi rien ne bouge.
-        OnPullRefuse.Broadcast(CurrentFocus);
+        OnPullRefuse.Broadcast(GetCibleSaisie());
         return;
     }
 
@@ -284,7 +301,7 @@ void UInteractionComponent::Grab()
     // T014 : l'objet vise une position droite (seau renversé). La PRISE se fait avec son
     // orientation réelle ; seule la cible change, et le ressort angulaire du Physics
     // Handle le redresse progressivement (UpdateHold lui donne la cible à chaque image).
-    const UInteractionProfileComponent* Profil = CurrentFocus->FindComponentByClass<UInteractionProfileComponent>();
+    const UInteractionProfileComponent* Profil = GetCibleSaisie()->FindComponentByClass<UInteractionProfileComponent>();
     if (Profil && Profil->bRedresserEnMain)
     {
         HeldTargetRotation = CalculerRotationDroite(RotationPrise);
@@ -401,8 +418,12 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
             break;
         }
 
+        // T015 : une empreinte collée à un objet n'est pas le sol non plus. Sans ce test,
+        // l'objet tiré monterait sur sa propre empreinte.
         UPrimitiveComponent* HitPrimitive = GroundHit.GetComponent();
-        if (HitPrimitive && HitPrimitive->IsSimulatingPhysics())
+        const AActor* HitActor = GroundHit.GetActor();
+        const bool bPreuveCollee = HitActor && HitActor->IsA<APreuveNettoyable>() && HitActor->GetAttachParentActor();
+        if (HitPrimitive && (HitPrimitive->IsSimulatingPhysics() || bPreuveCollee))
         {
             QueryParams.AddIgnoredComponent(HitPrimitive);
             continue;

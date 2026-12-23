@@ -10,6 +10,7 @@
 #include "GameFramework/Pawn.h"
 #include "InteractionComponent.h"
 #include "Mission/BoutonEchapper.h"
+#include "Outils/Gants.h"
 #include "Outils/InventaireComponent.h"
 #include "Outils/Outil.h"
 #include "Outils/OutilLampeUV.h"
@@ -181,6 +182,7 @@ void UWidgetInteraction::RafraichirPrompt()
 	AActor* CibleVisee = ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr;
 	const ABoutonEchapper* BoutonVise = Cast<ABoutonEchapper>(CibleVisee);
 	const AHousse* HousseVisee = Cast<AHousse>(CibleVisee);
+	const AGants* GantsVises = Cast<AGants>(CibleVisee);
 	FText TexteUtiliserCible = FText::GetEmpty();
 	if (BoutonVise && !BoutonVise->TextePrompt.IsEmpty())
 	{
@@ -257,6 +259,16 @@ void UWidgetInteraction::RafraichirPrompt()
 				else
 				{
 					Lignes.Add(Entree.Value);
+				}
+				continue;
+			}
+
+			// T015 : gants visés, leur propre texte ; rien si le joueur en porte déjà.
+			if (Entree.Key == EInteractionType::Ramasser && GantsVises)
+			{
+				if (!Inventaire || !Inventaire->PorteGants())
+				{
+					Lignes.Add(GantsVises->TextePrompt);
 				}
 				continue;
 			}

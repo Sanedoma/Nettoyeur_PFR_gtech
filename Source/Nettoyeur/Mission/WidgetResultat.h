@@ -64,9 +64,21 @@ public:
 	 * Detail du bilan. Arguments : {Raison}, {Verdict} (T010 : la phrase de verdict choisie), {Score}, {Seuil} (en points, D043),
 	 * {Vues}, {Restantes}, {Emportees}, {Evacuees}, {Traitees}, {Traces}, {Temps} (mm:ss).
 	 * T008 : {Emportees} et {Evacuees} ajoutes ; un argument absent du texte est ignore.
+	 * T015 : {Traces} est maintenant une phrase (TexteAucuneTrace ou FormatTraces).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes", meta = (MultiLine = true))
 	FText FormatDetails;
+
+	/**
+	 * T015 : detail des traces du joueur. Arguments : {Total} (toutes, nettoyees comprises),
+	 * {Pas}, {PasVus}, {Empreintes}, {EmpreintesVues}, {Sang}, {SangVu}.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes", meta = (MultiLine = true))
+	FText FormatTraces;
+
+	/** T015 : affiche a la place quand le joueur n'a laisse aucune trace. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes")
+	FText TexteAucuneTrace;
 
 	/** Ecrit le bilan dans les textes. Appelee par le personnage juste apres la creation. */
 	UFUNCTION(BlueprintCallable, Category = "Resultat")

@@ -18,6 +18,10 @@
 #include "Nettoyeur/Corps/Housse.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/InteractionComponent.h"
+#include "Nettoyeur/Mission/ComposantDepot.h"
+#include "Nettoyeur/Mission/MissionDataAsset.h"
+#include "Nettoyeur/Mission/MissionSubsystem.h"
+#include "Gants.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "Outil.h"
 #include "OutilLampeUV.h"
@@ -71,6 +75,14 @@ void UInventaireComponent::BeginPlay()
 	const UCharacterMovementComponent* Mouvement = Personnage ? Personnage->GetCharacterMovement() : nullptr;
 	VitesseBase = Mouvement ? Mouvement->MaxWalkSpeed : 0.0f;
 
+	// T015 : gants des le depart. L'ordre des BeginPlay n'est pas garanti : la mission a
+	// peut-etre deja demarre (appel direct), ou demarrera apres nous (abonnement).
+	if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+	{
+		Mission->OnPhaseChange.AddUniqueDynamic(this, &UInventaireComponent::GererPhaseMission);
+		GererPhaseMission(Mission->GetPhase());
+	}
+
 	// La barre s'est peut-etre construite avant nous : elle se remet a jour ici.
 	NotifierChangement();
 }
@@ -80,6 +92,10 @@ void UInventaireComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (ComposantInteraction)
 	{
 		ComposantInteraction->OnHoldChanged.RemoveDynamic(this, &UInventaireComponent::GererChangementTenue);
+	}
+	if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+	{
+		Mission->OnPhaseChange.RemoveDynamic(this, &UInventaireComponent::GererPhaseMission);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -97,7 +113,42 @@ bool UInventaireComponent::RamasserOutilVise()
 		return false;
 	}
 
+	// T015 : des gants ne vont pas dans la ceinture, on les met. Meme regle que pour un
+	// outil : pas pendant qu'on porte un objet (D021).
+	if (AGants* Gants = Cast<AGants>(ComposantInteraction->GetCurrentFocus()))
+	{
+		if (bPorteGants || MainsOccupees())
+		{
+			return false;
+		}
+		UComposantDepot::CacherActeur(Gants);
+		MettreGants();
+		return true;
+	}
+
 	return Ramasser(Cast<AOutil>(ComposantInteraction->GetCurrentFocus()));
+}
+
+void UInventaireComponent::MettreGants()
+{
+	if (bPorteGants)
+	{
+		return;
+	}
+
+	bPorteGants = true;
+	UE_LOG(LogOutils, Display, TEXT("Gants mis : le joueur ne laisse plus d'empreintes."));
+	OnInventaireChange.Broadcast(); // la barre et le prompt ; ni place ni poids, la vitesse ne change pas
+}
+
+void UInventaireComponent::GererPhaseMission(EPhaseMission NouvellePhase)
+{
+	const UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr;
+	const UMissionDataAsset* Donnees = Mission ? Mission->GetMission() : nullptr;
+	if (NouvellePhase == EPhaseMission::Nettoyage && Donnees && Donnees->bCommencerAvecGants)
+	{
+		MettreGants();
+	}
 }
 
 bool UInventaireComponent::Ramasser(AOutil* Outil)
@@ -531,7 +582,7 @@ void UInventaireComponent::LoguerEtat() const
 
 	const AOutil* EnMain = GetOutilEnMain();
 	UE_LOG(LogOutils, Display,
-		TEXT("Inventaire : %d/%d emplacement(s) | En main = %s | Poids = %.2f kg (reference %.2f kg) | Vitesse = %.1f cm/s (base %.1f, reduction %.1f %%)"),
+		TEXT("Inventaire : %d/%d emplacement(s) | En main = %s | Poids = %.2f kg (reference %.2f kg) | Vitesse = %.1f cm/s (base %.1f, reduction %.1f %%) | Gants = %s"),
 		NombreOccupes,
 		Emplacements.Num(),
 		EnMain ? *FString::Printf(TEXT("[%d] %s"), IndexEnMain + 1, *EnMain->GetActorNameOrLabel()) : TEXT("rien"),
@@ -539,7 +590,8 @@ void UInventaireComponent::LoguerEtat() const
 		PoidsDeReference,
 		Vitesse,
 		VitesseBase,
-		VitesseBase > 0.0f ? 100.0f * (1.0f - Vitesse / VitesseBase) : 0.0f);
+		VitesseBase > 0.0f ? 100.0f * (1.0f - Vitesse / VitesseBase) : 0.0f,
+		bPorteGants ? TEXT("mis") : TEXT("non"));
 
 	for (int32 Index = 0; Index < Emplacements.Num(); ++Index)
 	{

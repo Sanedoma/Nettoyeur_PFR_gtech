@@ -5,6 +5,7 @@
 #include "Corps/Corps.h"
 #include "Corps/Housse.h"
 #include "EnhancedInputComponent.h"
+#include "Evidence/ComposantTracesJoueur.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
@@ -37,6 +38,9 @@ APersonnageNettoyeur::APersonnageNettoyeur()
     // T006 : la ceinture. Composant logique (sans position) : il trouve lui-même
     // la visée, la caméra et le Character Movement au BeginPlay.
     Inventaire = CreateDefaultSubobject<UInventaireComponent>(TEXT("Inventaire"));
+
+    // T015 : traces de pas et empreintes. Trouve lui aussi ses voisins au BeginPlay.
+    TracesJoueur = CreateDefaultSubobject<UComposantTracesJoueur>(TEXT("TracesJoueur"));
 
     // T010 : réticule dessiné par le C++ ; aucun Widget Blueprint à créer.
     ClasseWidgetReticule = UWidgetReticule::StaticClass();

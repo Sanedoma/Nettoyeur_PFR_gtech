@@ -120,6 +120,11 @@
 - **`UGameplayStatics::PredictProjectilePath`** — simuler à l'avance le vol balistique d'une sphère (gravité, sweeps par pas) : points du vol et impact → [explication](agents/gameplay-cpp.md#notion-predictprojectilepath)
 - **Formes « soudées » à un corps physique (*weld*, `bAutoWeld`)** — un enfant avec collision physique s'ajoute au corps du parent ; NoCollision / QueryOnly (Trigger) ne sont jamais soudés, ils suivent seulement → [explication](agents/gameplay-cpp.md#notion-soudure-physique)
 - **Événement de choc (`OnComponentHit`, *Simulation Generates Hit Events*)** — être prévenu qu'un objet physique en bloque un autre ; se répète tant qu'ils se touchent → [explication](agents/gameplay-cpp.md#notion-hit-event)
+- **`OverlapMultiByChannel` (*Box Overlap Actors*)** — lister tous les objets touchés par une forme posée à un endroit (sang sous les pieds) → [explication](agents/gameplay-cpp.md#notion-overlap-multi)
+- **Produit vectoriel (*cross product*)** — direction perpendiculaire à deux autres ; haut × avant = droite → [explication](agents/gameplay-cpp.md#notion-produit-vectoriel)
+- **Échelle négative = miroir** — un seul dessin pour le pied droit et le pied gauche → [explication](agents/gameplay-cpp.md#notion-echelle-negative)
+- **Repère d'un objet (`InverseTransformPosition`, `TransformPosition`, version `NoScale`)** — position d'un point vue depuis un objet tourné ; tester s'il est dans une boîte → [explication](agents/gameplay-cpp.md#notion-repere-objet)
+- **`OnDestroyed`** — être prévenu de la destruction d'un acteur ; ses enfants attachés, eux, ne sont pas détruits → [explication](agents/gameplay-cpp.md#notion-ondestroyed)
 
 ## Éditeur (Content Browser, Blueprints, Details…)
 - **Blueprint enfant (classe parente)** — un Blueprint hérite de sa classe parente C++ ; reparentage → [explication](agents/editeur-contenu.md#notion-blueprint-enfant)

@@ -231,10 +231,13 @@ void APreuveNettoyable::MettreAJourVisibilite()
     const bool bNettoyee = EstNettoyee();
     const bool bNonRevelee = ComposantPreuve && ComposantPreuve->EstNonRevelee();
 
-    SetActorHiddenInGame(bNettoyee);
+    // T015 : une empreinte collee a un objet jete dehors est partie avec lui.
+    const bool bEvacuee = ComposantPreuve && ComposantPreuve->EstEvacuee();
+
+    SetActorHiddenInGame(bNettoyee || bEvacuee);
 
     // Sans collision, ni la visee du joueur ni ses pas ne trahissent une preuve UV cachee.
-    SetActorEnableCollision(!bNettoyee && !bNonRevelee);
+    SetActorEnableCollision(!bNettoyee && !bEvacuee && !bNonRevelee);
 
     // Preuve UV non decouverte : on cache ses COMPOSANTS, pas l'acteur. Un acteur cache
     // veut dire « plus la » pour la police (UEvidenceComponent::GetActeurVisible), alors

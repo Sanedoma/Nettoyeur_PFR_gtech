@@ -53,6 +53,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ceinture")
 	FText FormatPoids;
 
+	/** T015 : texte ajoute apres le poids quand le joueur porte des gants. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ceinture")
+	FText TexteGants;
+
 	/** Duree d'affichage d'un message (ceinture pleine), en secondes. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ceinture", meta = (ClampMin = "0.5", ClampMax = "10.0", Units = "s"))
 	float DureeMessage = 2.5f;

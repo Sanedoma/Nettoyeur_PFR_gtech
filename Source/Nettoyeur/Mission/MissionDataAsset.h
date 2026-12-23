@@ -46,6 +46,14 @@ public:
 		meta = (ClampMin = "0.0", UIMax = "100.0"))
 	float SeuilSuspicion = 13.0f;
 
+	/**
+	 * T015 (D047) : le joueur porte des gants des le debut, il ne laisse donc aucune
+	 * empreinte. Utile tant que le niveau n'a ni gants ni lampe UV (L_Maison, jusqu'a T019).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Regles",
+		meta = (DisplayName = "Le joueur commence avec des gants"))
+	bool bCommencerAvecGants = false;
+
 	/** Niveau du menu principal, ouvert par « Retour au menu » (ex. L_MenuPrincipal). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Niveaux")
 	TSoftObjectPtr<UWorld> NiveauMenu;
