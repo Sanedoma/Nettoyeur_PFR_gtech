@@ -40,7 +40,7 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 
 ## Fichiers et assets autorisés
 - Code : `Source/Nettoyeur/Outils/*`, `Evidence/*`, `Police/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `InteractionProfileComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`.
-- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` (*Class Defaults* seulement, étape C ; graphe inchangé), placement dans `Lvl_FirstPerson`, `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
+- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` (*Class Defaults* seulement, étape C ; graphe inchangé), placement dans `Lvl_FirstPerson`, intensité de `PointLight_Orange` dans `Lvl_FirstPerson` (ajout du 2026-12-23 : elle noie le violet), `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
@@ -183,6 +183,10 @@ Détail, graphe et mesures : `doc/agents/rendu.md`, entrée T014.
 - En T019, remettre `Empreinte_TableCuisine` avec `BP_Preuve_Empreinte`, pas `BP_PreuveNettoyable`.
 
 **Pas testé :** rendu fluide à 60 images/s, ronde complète dans `L_Maison`, empreinte sous la caisse, jeu empaqueté.
+
+## Retouches avant QA (orchestrateur, 2026-12-23)
+- **Lumière de la lampe du joueur :** *Attenuation Radius* = portée de détection × 1,5 (600 cm). La **détection reste à 400 cm**. Entre 4 et 6 m, une lueur faible éclaire donc sans rien trouver. Les notes plus haut sur la lumière invisible entre 3 et 4 m ne valent plus.
+- **`PointLight_Orange` de `Lvl_FirstPerson` :** 8 000 → 60 cd. Les couleurs peuvent maintenant se juger aussi dans ce niveau.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

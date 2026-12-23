@@ -29,7 +29,7 @@ public:
 	/**
 	 * Lumiere visible du faisceau. Couleur, intensite et cone interieur se reglent ici.
 	 * Sa portee (Attenuation Radius) et son cone exterieur sont imposes au debut de la
-	 * partie par PorteeFaisceau et DemiAngleFaisceau : ce qui est eclaire est ce qui est trouve.
+	 * partie par PorteeFaisceau (x 1,5, pour rester visible jusqu'au bout) et DemiAngleFaisceau.
 	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lampe UV")
 	TObjectPtr<USpotLightComponent> LumiereUV;

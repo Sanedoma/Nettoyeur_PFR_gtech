@@ -24,6 +24,12 @@ namespace
 
 	/** Point vise au-dessus d'une preuve (cm), comme APolicier::MargeAuDessusPreuve. */
 	constexpr float MargeAuDessusPreuveUV = 3.0f;
+
+	/**
+	 * La lumiere porte plus loin que la detection. Unreal l'affaiblit jusqu'a zero a son
+	 * Attenuation Radius : sans cette marge, elle serait invisible avant la limite de detection.
+	 */
+	constexpr float FacteurPorteeLumiere = 1.5f;
 }
 
 AOutilLampeUV::AOutilLampeUV()
@@ -35,7 +41,7 @@ AOutilLampeUV::AOutilLampeUV()
 	LumiereUV->SetIntensityUnits(ELightUnits::Candelas);
 	LumiereUV->SetIntensity(60.0f);
 	LumiereUV->SetLightColor(FLinearColor(0.35f, 0.05f, 1.0f));
-	LumiereUV->SetAttenuationRadius(PorteeFaisceau);
+	LumiereUV->SetAttenuationRadius(PorteeFaisceau * FacteurPorteeLumiere);
 	LumiereUV->SetOuterConeAngle(DemiAngleFaisceau);
 	LumiereUV->SetInnerConeAngle(DemiAngleFaisceau * 0.6f);
 	LumiereUV->SetVisibility(false); // eteinte au depart
@@ -45,10 +51,10 @@ void AOutilLampeUV::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Une seule source pour le faisceau : la lumiere montre exactement la zone de detection.
+	// Une seule source pour le faisceau : meme angle que la detection, portee un peu plus longue.
 	if (LumiereUV)
 	{
-		LumiereUV->SetAttenuationRadius(PorteeFaisceau);
+		LumiereUV->SetAttenuationRadius(PorteeFaisceau * FacteurPorteeLumiere);
 		LumiereUV->SetOuterConeAngle(DemiAngleFaisceau);
 		LumiereUV->SetVisibility(false);
 	}

@@ -33,7 +33,9 @@ Elle hérite d'`AOutil` : ramasser, ranger, lâcher et peser marchent sans rien 
 > **Notion nouvelle — Spot Light (lumière en cône)**
 > Une `USpotLightComponent` éclaire comme une lampe torche. *Outer Cone Angle* est le **demi-angle** du cône : 20 donne 40° d'ouverture. Entre *Inner Cone Angle* et lui, la lumière s'affaiblit jusqu'à 0. *Attenuation Radius* est la distance au-delà de laquelle elle n'éclaire plus rien. Une lumière qui bouge doit être en mobilité **Movable**. (Ajoutée à `doc/notions.md`.)
 
-**Ce qui est éclairé est ce qui est trouvé.** Au `BeginPlay`, le C++ copie `PorteeFaisceau` et `DemiAngleFaisceau` dans la lumière. Avec deux réglages séparés, le joueur pourrait éclairer une empreinte sans la trouver.
+**Un seul réglage pour la lumière et la détection.** Au `BeginPlay`, le C++ copie `DemiAngleFaisceau` dans la lumière, et `PorteeFaisceau` × 1,5 dans son *Attenuation Radius* (400 → 600 cm).
+
+*Retouche de l'orchestrateur, 2026-12-23 :* au départ, les deux portées étaient égales. Mais Unreal affaiblit la lumière jusqu'à **zéro** à l'*Attenuation Radius* : entre 3 et 4 m, l'empreinte brillait sans rond violet visible. La marge garde le faisceau visible jusqu'à la limite de détection. Contrepartie : entre 4 et 6 m, une lueur faible éclaire sans rien trouver.
 
 **Le faisceau part de la caméra, pas du mesh.** Le mesh est tenu 25 cm à droite et 25 cm plus bas : son faisceau ne viserait pas le centre de l'écran. `PrendreEnMain` place donc la lumière 20 cm devant les yeux, dans l'axe. Elle est assez proche pour ne pas passer à travers un mur.
 
