@@ -169,6 +169,7 @@ Aucune compilation C++. Jeu lancé dans un processus séparé, captures 1920 × 
 Aucun commit (consigne). Tout est enregistré.
 
 ### 7. Résultat et points ouverts
+- *Les deux défauts suivants, et le tableau du §5, décrivent l'état avant correction : l'orchestrateur les a corrigés le 2026-12-23 (voir `gameplay-cpp.md`, « Retouches »).*
 - **Défaut 1, C++ (`gameplay-cpp`) : doigts couchés.** `LaisserEmpreinte` met l'axe **+X** de la plaque dans le sens des doigts, mais `M_Empreinte` les dessine vers **+Y**. Correction proposée, non essayée : passer `FVector::CrossProduct(Doigts, Point.ImpactNormal)` à `PoserAPlat` au lieu de `Doigts`. Je n'ai pas tourné le dessin : les quatre empreintes déjà placées dans `Lvl_FirstPerson` tourneraient aussi.
 - **Défaut 2, C++ : empreinte en l'air sur le seau.** Le rayon touche la collision, qui semble fermer l'ouverture comme un couvercle. Piste non essayée : tester le vrai mesh (*Trace Complex*), ou ne poser l'empreinte que sur un flanc pour un objet creux.
 - **`BP_Gants` reste en `MI_Policier_Bleu`.** Essayés en jeu : `MI_Maison_Literie` (bleu clair) et `MI_Maison_Blanc`. Sous la lumière orange, les deux ressemblent aux outils blancs voisins.

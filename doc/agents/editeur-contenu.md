@@ -103,7 +103,7 @@ Aucun commit.
 ### 7. Résultat et points ouverts
 - Les étapes A à E de la fiche sont faites.
 - Avec `M_Tache`, les six pas ont **la même couleur** : la pâleur attend le matériau de `rendu`.
-- Le texte du poids est blanc sans contour : on le lit mal au-dessus du sol jaune très éclairé. Ce n'est pas un débordement, je ne l'ai pas changé. Correction possible : le même contour que le chronomètre (T014, §4.8) sur `TextePoids` de `WBP_Ceinture`.
+- *(Corrigé ensuite par un contour de 1, voir §4.)* Le texte du poids était blanc sans contour : on le lit mal au-dessus du sol jaune très éclairé. Ce n'est pas un débordement, je ne l'ai pas changé. Correction possible : le même contour que le chronomètre (T014, §4.8) sur `TextePoids` de `WBP_Ceinture`.
 - Le personnage du modèle a déjà des mains noires gantées, avec ou sans gants. Seul le texte dit la vérité.
 - `DA_Mission_Test` est une copie : une règle changée dans `DA_Mission_Maison` est à reporter à la main.
 - **Pas testé :** la touche F physique, une résolution autre que 1920 × 1080, l'empreinte éclairée à la lampe UV et le chiffon avec ces assets, l'évacuation dehors, la serpillière sur un pas, le saut (déjà mesurés par `gameplay-cpp` avec des formes provisoires, sauf la serpillière).

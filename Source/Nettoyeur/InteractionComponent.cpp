@@ -288,14 +288,13 @@ void UInteractionComponent::Grab()
         return;
     }
 
-    FVector ViewLocation;
-    FRotator ViewRotation;
-    GetViewPoint(ViewLocation, ViewRotation);
-
-    const FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
     const FRotator RotationPrise = Primitive->GetComponentRotation();
     HeldTargetRotation = RotationPrise;
-    HeldTargetLocation = DesiredLocation;
+
+    // T015 (QA, O1) : la cible part de la position RÉELLE de l'objet, comme pour Pull, et
+    // UpdateHold l'amène devant la caméra. Avant, elle sautait d'un coup à HoldDistance :
+    // relâché pendant ce saut (clic très bref), l'objet était projeté à plus de 10 m.
+    HeldTargetLocation = Primitive->GetComponentLocation();
     bIsGrabbing = true;
 
     // T014 : l'objet vise une position droite (seau renversé). La PRISE se fait avec son

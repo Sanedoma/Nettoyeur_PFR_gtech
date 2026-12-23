@@ -72,6 +72,7 @@ public:
 	/**
 	 * T015 : detail des traces du joueur. Arguments : {Total} (toutes, nettoyees comprises),
 	 * {Pas}, {PasVus}, {Empreintes}, {EmpreintesVues}, {Sang}, {SangVu}.
+	 * Pour l'accord, ajouter « Accord » au nom (ex. {PasVusAccord}|plural(...)) : 0 y compte comme 1.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resultat|Textes", meta = (MultiLine = true))
 	FText FormatTraces;

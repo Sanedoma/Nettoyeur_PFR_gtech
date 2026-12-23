@@ -1,6 +1,6 @@
 # T015 — Traces du joueur : pas dans le sang et empreintes
 
-**Statut :** Prêt pour QA (2026-12-23) — deux défauts de l'empreinte de main à corriger ou à accepter, voir « Réalisation rendu »
+**Statut :** Prêt pour QA, second passage (2026-12-23) — D1, D3, D4 et O1 corrigés ; D2 reporté en T018
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (types, gants, placement de test), puis `rendu` (traces de pas), puis `qa`
 **Branche :** `tache/T015-traces-joueur`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -52,17 +52,17 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 - Le défaut D1 de T014 (T018). Le modèle 3D des gants (piste art).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Marcher dans le sang puis en sortir laisse des pas gauche et droit, bien orientés, de plus en plus pâles, qui s'arrêtent après le nombre réglé.
-- [ ] Contourner le sang, le nettoyer avant de passer, sauter, marcher sur une trace de pas : aucune nouvelle trace.
-- [ ] Les traces de pas se voient, se nettoient, et comptent pour la police selon leur intensité.
+- [x] Compilation sans erreur ni avertissement.
+- [x] Marcher dans le sang puis en sortir laisse des pas gauche et droit, bien orientés, de plus en plus pâles, qui s'arrêtent après le nombre réglé.
+- [x] Contourner le sang, le nettoyer avant de passer, sauter, marcher sur une trace de pas : aucune nouvelle trace.
+- [x] Les traces de pas se voient, se nettoient, et comptent pour la police selon leur intensité.
 - [ ] Sans gants, porter ou tirer un objet y laisse une seule empreinte UV, au bon endroit, qui le suit. Rien sur les outils, la housse et le corps.
-- [ ] Avec gants : aucune empreinte. Les gants se mettent avec F et l'écran l'indique.
-- [ ] Une empreinte sur un objet évacué ou emporté n'est pas vue par la police.
-- [ ] L'écran de résultat détaille les traces du joueur, avec des nombres justes.
-- [ ] `L_Maison` : joueur ganté dès le départ, toujours 40 points sans rien faire. `Lvl_FirstPerson` : toujours 44.
-- [ ] Aucune régression : porter, tirer, lancer, nettoyage, ceinture, lampe UV, housse, zone Dehors, ronde.
-- [ ] Log sans Warning ni Error du jeu.
+- [x] Avec gants : aucune empreinte. Les gants se mettent avec F et l'écran l'indique.
+- [x] Une empreinte sur un objet évacué ou emporté n'est pas vue par la police.
+- [x] L'écran de résultat détaille les traces du joueur, avec des nombres justes.
+- [x] `L_Maison` : joueur ganté dès le départ, toujours 40 points sans rien faire. `Lvl_FirstPerson` : toujours 44.
+- [x] Aucune régression : porter, tirer, lancer, nettoyage, ceinture, lampe UV, housse, zone Dehors, ronde.
+- [x] Log sans Warning ni Error du jeu.
 - [ ] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes de test (rappel)
@@ -179,6 +179,12 @@ Graphe, gestes et mesures : `doc/agents/rendu.md`, entrée T015.
 ## Retouches avant QA (orchestrateur, 2026-12-23)
 - Les doigts de l'empreinte pointent maintenant dans le bon sens, et la main ne flotte plus au-dessus du seau : elle va sur le flanc. Les deux défauts signalés par `rendu` plus haut ne valent plus.
 - `TextePoids` et `TexteMessage` de la ceinture ont un contour noir.
+
+## Retouches après la première QA (orchestrateur, 2026-12-23)
+- **D1** : la main repose toujours en entier sur l'objet.
+- **D3** : « 0 vu », « 0 empreinte ». **D4** : journaux à jour.
+- **O1, ajouté au périmètre** (`InteractionComponent.cpp`, fonction `Grab`) : un clic droit très bref ne projette plus l'objet. Le défaut est sans doute plus ancien que T015, mais il gâche tout objet qu'on touche.
+- **D2, reporté en T018** avec le D1 de T014 : une empreinte peut être vue à travers un petit objet.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

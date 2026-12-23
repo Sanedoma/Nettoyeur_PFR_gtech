@@ -92,25 +92,70 @@ namespace
 	}
 
 	/**
-	 * Remplace OutPoint par un point du flanc de l'objet, a mi-hauteur : d'abord le cote du
-	 * joueur, puis les autres. Sans flanc valable, OutPoint ne change pas.
+	 * Vrai si la main ENTIERE repose sur le mesh : le centre, le bout des doigts, le poignet et
+	 * les deux cotes. Sinon elle depasserait dans le vide (bord d'un seau).
 	 */
-	void ChercherFlancVisible(UPrimitiveComponent& Objet, const FVector& Regard, FHitResult& OutPoint)
+	bool EstMainEntiere(UPrimitiveComponent& Objet, const FHitResult& Point, const FVector& Doigts, double DemiEmpreinte)
+	{
+		const FVector Cote = FVector::CrossProduct(Doigts, Point.ImpactNormal);
+		const FVector Ecarts[] = { FVector::ZeroVector, Doigts * 0.9, Doigts * -0.9, Cote * 0.6, Cote * -0.6 };
+		for (const FVector& Ecart : Ecarts)
+		{
+			FHitResult Test = Point;
+			Test.ImpactPoint = Point.ImpactPoint + Ecart * DemiEmpreinte;
+			if (!EstSurSurfaceVisible(Objet, Test))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Cherche, a partir de Point, une place ou la main tient en entier : on glisse par quarts
+	 * vers le milieu de l'objet et, a chaque place, on essaie les doigts dans le sens voulu puis
+	 * couches a gauche et a droite. Point et Doigts ne changent que si une place est trouvee.
+	 */
+	bool ChercherPlaceEntiere(UPrimitiveComponent& Objet, double DemiEmpreinte, FHitResult& Point, FVector& Doigts)
+	{
+		const FCollisionQueryParams Simple(SCENE_QUERY_STAT(PlaceEntiere), false);
+		const FVector VersMilieu = FVector::VectorPlaneProject(Objet.Bounds.Origin - Point.ImpactPoint, Point.ImpactNormal);
+		constexpr double Recul = 20.0; // cm
+		for (int32 Quart = 0; Quart <= 4; ++Quart)
+		{
+			FHitResult Essai = Point;
+			if (Quart > 0)
+			{
+				const FVector Vise = Point.ImpactPoint + VersMilieu * (Quart / 4.0);
+				if (!Objet.LineTraceComponent(Essai, Vise + Point.ImpactNormal * Recul, Vise - Point.ImpactNormal * Recul, Simple))
+				{
+					continue;
+				}
+			}
+			const FVector Droit = FVector::VectorPlaneProject(Doigts, Essai.ImpactNormal).GetSafeNormal();
+			for (const double Angle : { 0.0, 90.0, -90.0 })
+			{
+				const FVector Sens = Droit.RotateAngleAxis(Angle, Essai.ImpactNormal);
+				if (EstMainEntiere(Objet, Essai, Sens, DemiEmpreinte))
+				{
+					Point = Essai;
+					Doigts = Sens;
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Point du flanc de l'objet, a mi-hauteur. Angle 0 : le cote du joueur ; 180 : le cote oppose. */
+	bool TrouverFlanc(UPrimitiveComponent& Objet, const FVector& Regard, double Angle, FHitResult& OutFlanc)
 	{
 		const FCollisionQueryParams Simple(SCENE_QUERY_STAT(FlancVisible), false);
 		const FVector Centre = Objet.Bounds.Origin;
 		const FVector VersObjet = FVector(Regard.X, Regard.Y, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-		for (const double Angle : { 0.0, 90.0, -90.0, 180.0 })
-		{
-			const FVector Direction = VersObjet.RotateAngleAxis(Angle, FVector::UpVector);
-			FHitResult Flanc;
-			if (Objet.LineTraceComponent(Flanc, Centre - Direction * (Objet.Bounds.SphereRadius + 10.0), Centre, Simple)
-				&& EstSurSurfaceVisible(Objet, Flanc))
-			{
-				OutPoint = Flanc;
-				return;
-			}
-		}
+		const FVector Direction = VersObjet.RotateAngleAxis(Angle, FVector::UpVector);
+		return Objet.LineTraceComponent(OutFlanc, Centre - Direction * (Objet.Bounds.SphereRadius + 10.0), Centre, Simple)
+			&& EstSurSurfaceVisible(Objet, OutFlanc);
 	}
 
 	/** Vrai si Point est dans une zone Dehors. */
@@ -375,10 +420,6 @@ void UComposantTracesJoueur::LaisserEmpreinte(UPrimitiveComponent& Tenu)
 	{
 		return;
 	}
-	if (!EstSurSurfaceVisible(Tenu, Point))
-	{
-		ChercherFlancVisible(Tenu, Regard, Point);
-	}
 
 	UEvidenceComponent* Preuve = Registre->CreerPreuve(TypePreuveEmpreinte, FTransform(Point.ImpactPoint), nullptr, true);
 	if (!Preuve)
@@ -413,10 +454,14 @@ void UComposantTracesJoueur::LaisserEmpreinte(UPrimitiveComponent& Tenu)
 
 	// 2. Pres d'une arete : on la ramene sur la face. Seulement sur une face plate du repere
 	//    de l'objet ; sur une forme courbe, la deplacer l'enfoncerait dedans.
-	FVector Position = Repere.InverseTransformPositionNoScale(Point.ImpactPoint);
-	const FVector NormaleLocale = Repere.InverseTransformVectorNoScale(Point.ImpactNormal);
-	if (NormaleLocale.GetAbsMax() > 0.99)
+	auto RamenerSurFace = [&](FHitResult& Impact)
 	{
+		const FVector NormaleLocale = Repere.InverseTransformVectorNoScale(Impact.ImpactNormal);
+		if (NormaleLocale.GetAbsMax() <= 0.99)
+		{
+			return;
+		}
+		FVector Position = Repere.InverseTransformPositionNoScale(Impact.ImpactPoint);
 		for (int32 Axe = 0; Axe < 3; ++Axe)
 		{
 			if (FMath::Abs(NormaleLocale[Axe]) < 0.5)
@@ -425,13 +470,51 @@ void UComposantTracesJoueur::LaisserEmpreinte(UPrimitiveComponent& Tenu)
 				Position[Axe] = FMath::Clamp(Position[Axe], Centre[Axe] - Marge, Centre[Axe] + Marge);
 			}
 		}
-	}
+		Impact.ImpactPoint = Repere.TransformPositionNoScale(Position);
+	};
 
 	// 3. Les doigts vers le haut sur une face verticale, vers l'avant du joueur sur une face horizontale.
-	const FVector Doigts = FMath::Abs(Point.ImpactNormal.Z) > 0.7 ? Regard : FVector::UpVector;
+	auto SensDesDoigts = [&Regard](const FHitResult& Impact)
+	{
+		const FVector Voulu = FMath::Abs(Impact.ImpactNormal.Z) > 0.7 ? Regard : FVector::UpVector;
+		return FVector::VectorPlaneProject(Voulu, Impact.ImpactNormal).GetSafeNormal();
+	};
+
+	const bool bViseVisible = EstSurSurfaceVisible(Tenu, Point);
+	RamenerSurFace(Point);
+	FVector Doigts = SensDesDoigts(Point);
+
+	// La main doit tenir en entier sur l'objet. Sinon (ouverture ou bord d'un seau), on essaie
+	// ses quatre flancs. Aucune place entiere : on garde le point vise, ou un flanc s'il est en l'air.
+	if (!bViseVisible || !ChercherPlaceEntiere(Tenu, DemiEmpreinte, Point, Doigts))
+	{
+		bool bFlancDeSecours = bViseVisible;
+		for (const double Angle : { 0.0, 90.0, -90.0, 180.0 })
+		{
+			FHitResult Flanc;
+			if (!TrouverFlanc(Tenu, Regard, Angle, Flanc))
+			{
+				continue;
+			}
+			RamenerSurFace(Flanc);
+			FVector DoigtsFlanc = SensDesDoigts(Flanc);
+			const bool bEntiere = ChercherPlaceEntiere(Tenu, DemiEmpreinte, Flanc, DoigtsFlanc);
+			if (bEntiere || !bFlancDeSecours)
+			{
+				Point = Flanc;
+				Doigts = DoigtsFlanc;
+				bFlancDeSecours = true;
+			}
+			if (bEntiere)
+			{
+				break;
+			}
+		}
+	}
+
 	// Le dessin de la main pointe vers +Y, alors que PoserAPlat oriente +X : on lui donne la
 	// direction perpendiculaire aux doigts, dans le plan de la surface.
-	PoserAPlat(Empreinte, Repere.TransformPositionNoScale(Position), Point.ImpactNormal,
+	PoserAPlat(Empreinte, Point.ImpactPoint, Point.ImpactNormal,
 		FVector::CrossProduct(Doigts, Point.ImpactNormal), MargeEmpreinte);
 
 	// 4. Collee au composant TENU (celui que la physique deplace), pas seulement a l'acteur.

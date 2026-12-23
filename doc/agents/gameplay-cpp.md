@@ -171,6 +171,20 @@ Deux défauts signalés par `rendu`, corrigés dans `ComposantTracesJoueur.cpp` 
 
 Limite acceptée : l'empreinte reste une plaque plate, donc ses bords s'écartent un peu d'une paroi ronde.
 
+### Retouches après la première QA (orchestrateur, 2026-12-23)
+**1. La main dépassait du seau (D1).** On ne vérifiait que le centre de l'empreinte. Maintenant :
+- `EstMainEntiere` teste cinq points contre le mesh : le centre, le bout des doigts, le poignet et les deux côtés ;
+- si un point tombe dans le vide, `ChercherPlaceEntiere` glisse par quarts vers le milieu de l'objet, et essaie aussi les doigts couchés à gauche ou à droite ;
+- toujours rien : `TrouverFlanc` essaie les quatre côtés de l'objet.
+
+*Mesuré :* 48 prises du seau, debout et couché, tout autour : 48 mains entières, écart maximal au mesh 3,3 cm (paroi ronde, plaque plate). Caisses, couteau, chaise et lampe : inchangés ou mieux placés.
+
+**2. Un clic droit très bref projetait l'objet (O1).** Le *Physics Handle* tire l'objet vers une **cible**, comme un ressort. `Grab` plaçait cette cible tout de suite à 150 cm devant la caméra : l'objet partait à plus de 15 m/s, et le relâcher à ce moment le laissait filer. La cible part maintenant de la position de l'objet, comme pour `Pull`, et `UpdateHold` l'avance peu à peu.
+
+*Mesuré :* clics de 1 à 30 images à 60 images/s sur le seau, la caisse et le couteau. Hauteur maximale 271 au lieu de 1 543 (sol du plateau à 210), vitesse maximale 304 cm/s au lieu de 1 664. L'objet met un peu plus longtemps à arriver en main.
+
+**3. Accord avec zéro (D3).** `|plural` suit la langue du texte source, l'anglais, où 0 prend un pluriel. On lui passe donc un nombre à part, `{PasVusAccord}`, qui vaut 1 quand le compte vaut 0.
+
 ### 6. Git
 - Branche : `tache/T015-traces-joueur`. Commits : aucun (consigne de l'orchestrateur).
 
@@ -178,7 +192,7 @@ Limite acceptée : l'empreinte reste une plaque plate, donc ses bords s'écarten
 - La logique des quatre règles fonctionne avec des formes provisoires.
 - **Pas testé :** tout le visuel (pâleur, dessin gauche/droit, place du texte des gants, longueur de la ligne du bilan), la touche F physique, un pas sur un escalier ou une pente, l'objet tiré qui passe au-dessus d'une empreinte collée, les pas en Shipping.
 - **Contradiction à trancher :** `Lvl_FirstPerson` utilise aussi `DA_Mission_Maison`. Cocher la case y gantera le joueur, et les empreintes ne s'y testeront plus. Proposition dans la fiche.
-- **Limite visuelle :** l'empreinte se pose sur la collision **simple**. Celle du seau est fermée en haut : saisi par-dessus, il porte une empreinte qui flotte sur son ouverture.
+- **Limite visuelle :** l'empreinte est une plaque plate ; sur une paroi ronde, ses côtés s'écartent d'environ 3 cm. L'ancien défaut du seau est corrigé, voir « Retouches ».
 - **Hors de mon périmètre :** le rayon du saignement ne connaît pas les empreintes collées. Un corps qui saigne au-dessus d'une caisse pourrait poser une tache sur une empreinte découverte. Rare, non essayé.
 
 ---

@@ -4,6 +4,120 @@
 
 ---
 
+## QA T015 — Traces du joueur : pas dans le sang et empreintes — 2026-12-23
+**Verdict :** ❌ **Renvoyé à `gameplay-cpp`** pour un défaut, D1 : la main dépasse encore dans le vide sur le seau. Tout le reste est conforme.
+Testé sur `tache/T015-traces-joueur`, commit `4f9c654`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+- **Mesures :** processus de jeu séparés, sans image, à 60 images/s fixes, sur les assets enregistrés. Les vraies *Input Actions* sont envoyées par script. Le joueur et les objets sont souvent placés par script.
+- **Images :** rendu hors écran en 1920 × 1080, captures regardées.
+- **`L_Maison` sans gants :** case de la fiche décochée en mémoire seulement.
+- **Aucune vraie souris, aucun clavier.**
+
+### Compilation
+Éditeur fermé, `Build.bat … -Rebuild` : `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+### Critères d'acceptation
+- [x] **Compilation** — ci-dessus.
+- [x] **Pas en sortant du sang** — 6 pas, gauche et droit alternés à 9 cm de l'axe, tous les 70 cm ; intensités 1 ; 0,83 ; 0,67 ; 0,5 ; 0,33 ; 0,17. Voir le tableau.
+- [x] **Aucune nouvelle trace** — contourner à 80 cm, tache nettoyée avant, sauter par-dessus, remarcher sur ses pas : 0 à chaque fois.
+- [x] **Visibles, nettoyables, comptés** — visibles sur les captures des deux niveaux. Éponge : 4 essuyages. Serpillière : 2. Chiffon refusé. La police compte 3 points × intensité.
+- [ ] **Une empreinte par objet, au bon endroit** — une seule, elle suit (écart 0,00 cm), rien sur les outils, la housse et le corps. **Mais elle dépasse du seau : D1.**
+- [x] **Gants** — F avec la ceinture pleine (4/4) : mis. Poids 5,5 kg et vitesse 420 cm/s inchangés ; « Poids : 5.5 kg | Gants mis ». Ensuite, 0 empreinte sur 4 objets.
+- [x] **Évacué ou emporté** — caisse, seau, couteau et chaise jetés dehors ; couteau et lampe emportés : empreintes non vues, 0 « restante ».
+- [x] **Écran de résultat** — nombres justes dans les 6 parties du tableau plus bas. Accord de « 0 » : D3.
+- [x] **Rondes sans rien faire** — `L_Maison` **40**, ganté au départ ; `Lvl_FirstPerson` **44**, sans gants.
+- [x] **Aucune régression** — ci-dessous.
+- [x] **Log** — aucun Warning ni Error du jeu, sauf un, provoqué par mon script (commande de test sur une caisse, qui n'est pas une preuve).
+- [ ] **Journaux, notions, Fil pédagogique** — sections complètes, liens des notions valides. Reste D4 ; le Fil se remplit à la validation.
+
+| Pas | Obtenu |
+|---|---|
+| Tout droit, en diagonale, à reculons | 6 pas ; cap 0° pour une marche à 0°, 45° pour 45° |
+| En tournant (110°/s) | le cap suit la marche à 4° près |
+| Housse pleine portée (283 cm/s), puis très lent (90 cm/s) | 6 pas, même espacement |
+| Marche de 10 cm et rampe, dans les deux sens | posés sur le sol, couchés sur la rampe (27°) |
+| Immobile 5 s ou piétiner sur la tache | 0 pas |
+| Sauter depuis la tache | 0 en l'air ; les 6 pas commencent après l'atterrissage |
+| Tache nettoyée sous les pieds | les semelles restent sales : 6 pas en partant, puis plus rien |
+| Portes de `L_Maison` | les pas passent de l'entrée au couloir et au salon ; porte d'entrée : arrêté par le bloqueur, 1 pas devant |
+| Zone Dehors / housse posée sur le chemin | pas de trace à cet endroit |
+| Plafond | 40 créés, pas un de plus, même après un nettoyage |
+
+| Empreintes | Obtenu |
+|---|---|
+| Caisse portée ou tirée, chaise | à plat (0,3 à 0,4 cm du mesh), doigts vers le haut sur un flanc, vers l'avant du joueur sur le dessus |
+| Couteau | 6 cm, à plat, doigts vers l'avant |
+| Lampe de `L_Maison`, seau debout | sur le flanc ; un bord de la plaque s'écarte de 3 à 4 cm de la paroi ronde (limite acceptée) |
+| Lampe UV | trouvée de face, sur les trois objets essayés (seau, couteau, caisse) |
+| Chiffon | seau, caisse et couteau nettoyés en 4 essuyages, joueur debout. Seau et caisse repris ensuite : une nouvelle empreinte, une seule active |
+| Viser l'empreinte, joueur debout | possible de 60 à 250 cm sur le seau et la caisse, de 60 à 210 cm sur le couteau |
+| Reprendre l'objet à travers elle, puis lancer | possible sur les trois objets |
+| Objet détruit | empreinte détruite, total inchangé |
+| Caisse sans empreinte posée dehors | reste là, comme avant ; même chose si son empreinte est nettoyée |
+
+| Ronde à vitesse 1 | Calcul | Mesuré | Ligne des traces à l'écran |
+|---|---|---|---|
+| `Lvl_FirstPerson`, 2 pas, 1 tache, caisse touchée | 44 + 2,5 + 3 + 2 + 7 = 58,5 | **58,5** | 6 traces : 2 pas (2 vus), 1 empreinte (1 vue), 1 tache (1 vue) |
+| `L_Maison`, une traversée, chaise touchée | 40 + 10,5 + 7 = 57,5 | **57,5** | 7 traces : 6 pas (6 vus), 1 empreinte (1 vue), 0 tache |
+| `L_Maison`, chaise marquée dehors, lampe marquée emportée | 40 − 3 − 3 = 34 | **34** | 2 traces : 0, 0, 0 |
+| `L_Maison`, 9 pas, 3 objets touchés, couteau sorti de sa cachette | 40 + 6 + 18 + 21 = 85 | **85** | 12 traces : 9 pas (9 vus), 3 empreintes (3 vues), 0 tache |
+| `Lvl_FirstPerson`, 5 pas restants, empreinte non vue | 44 + 8,5 = 52,5 | **52,5** | 5 pas (5 vus), 1 empreinte (0 vue) (lu dans le log) |
+| `Lvl_FirstPerson`, objets marqués jetés dehors, couteau emporté | 44 − 6 = 38 | **38** | 6 traces : 0 pas, 1 empreinte (0 vue), 0 tache |
+
+Les totaux 57,5 et 34 ont été écrits **avant** la ronde. Les autres ont été recalculés après, à partir des preuves vues.
+
+### Non-régression
+Scripts de T014 rejoués : `seau`, `O13` (housse), `pol2` et `murs` identiques ligne à ligne. `suite`, `lampe`, `detect` et `ronde2` diffèrent par le score en %, et `ronde2` par 5 pas vus en plus : le joueur du script laisse maintenant des traces. Dans `lampe`, un prompt « Il faut : Serpillière ou Éponge » apparaît là où il n'y en avait pas ; c'est sans doute un pas sous le réticule, je ne l'ai pas vérifié. Les quatre empreintes placées sont toujours trouvées, entières et nettes.
+
+### Cas limites testés
+- F sur les gants en portant une caisse : refusé, comme pour un outil. Les gants n'effacent pas l'empreinte déjà laissée.
+- Deux taches à 300 cm : le compte repart à 6. Monté sur le lit : un pas sur le lit.
+- **Police et seau :** à l'arrêt, elle voit la main tournée vers elle, et aussi celle du côté opposé : D2.
+
+### Défauts
+**D1 — moyen, visuel (`gameplay-cpp`) : la main dépasse du seau dans le vide.**
+Le seau est couché et on le prend par le côté de l'ouverture : la paume reste en l'air au-dessus du bord une fois le seau redressé. Sur 24 prises d'un seau couché, 6 dépassent de plus de 2 cm (jusqu'à 7,3). Sur 24 prises d'un seau debout, 8 dépassent du bord d'environ 3 cm (bout des doigts), quand on vise 2° à côté du centre.
+*Reproduire :* couche le seau, place-toi devant l'ouverture, clic droit maintenu une demi-seconde, relâche, éclaire à la lampe UV.
+*Cause probable, lue dans le code :* l'empreinte n'est ramenée sur la face que si celle-ci est plate dans le repère de l'objet ; la paroi du seau est inclinée.
+
+**D2 — mineur (`gameplay-cpp`) : une empreinte est vue à travers un petit objet.**
+La lampe du joueur la trouve en éclairant le dos du seau ou de la caisse de 40 cm. La police aussi : 4 seaux dont la main lui tournait le dos ont été vus. Tourner l'objet ne cache donc rien. Pas sur la caisse de 1 m. *Cause probable :* le second point visé est 3 cm au-dessus de l'empreinte, donc au ras du bord de l'objet. Même famille que D1 de T014, à traiter en T018.
+
+**D3 — mineur (`gameplay-cpp`) : accord avec zéro.** L'écran écrit « 0 vus », « 0 empreintes (0 vues) », « 0 taches ». En français, zéro prend le singulier. Singulier et pluriel sont justes à partir de 1.
+
+**D4 — mineur (documentation) : journaux en retard.** `rendu` §5 et §7 décrit encore les doigts couchés et la main en l'air ; `gameplay-cpp` §5 et §7 (« Limite visuelle ») aussi ; `editeur-contenu` §7 parle encore du texte du poids sans contour.
+
+### Observations, non bloquantes
+- **O1 — un clic droit très court catapulte l'objet, à traiter hors de T015.** Relâché après 2 images, le seau monte à 13 m du sol (vitesse 1 664 cm/s), la caisse à plus de 10 m. Mesuré aussi à 30 et 120 images/s : le risque existe jusqu'à environ 70 ms de maintien. Identique avec des gants. T015 n'a pas touché à ce code : le défaut est sans doute plus ancien, mais je n'ai pas mesuré `master`.
+- **Seau pris à l'envers :** la main est sous le fond, inaccessible une fois le seau redressé.
+- **Le score en %** baisse quand on laisse des traces (100 → 88,6 après une traversée). Le joueur ne le voit pas ; c'est la formule d'avant T015.
+
+### Équilibrage (mesuré, sans avis)
+- Une traversée complète coûte **10,5 points** (6 pas) si tout est vu, en plus des 2 points de la tache. Le seuil est 13. Une empreinte vue coûte 7.
+- `L_Maison` a 5 taches. **Aucune n'est obligatoire** : toutes les pièces et toutes les preuves s'atteignent sans toucher le sang. Mais **la porte salon-cuisine est bouchée par 2 taches** : impossible d'y passer sans marcher dedans. Le détour passe par le couloir.
+
+### Relecture code
+Lisible, commenté, pointeurs vérifiés, pas de Tick (minuterie), pas de doublon, périmètre respecté. Les assets créés sont dans Git LFS.
+
+### Relecture documentation
+Sections complètes, gestes refaisables, notions expliquées ; tous les liens de `doc/notions.md` vers les journaux existent. À reprendre : D4.
+
+### Non testé
+Vraie souris et vrai clavier ; fluidité réelle ; autres résolutions ; jeu empaqueté ; deux pas superposés en image ; graphe de `BP_FirstPersonCharacter`.
+
+### Procédure de validation pour le développeur
+Dans `Lvl_FirstPerson`, **Play** :
+1. Marche dans la tache rouge, puis vers le corps cloué : 6 pas de plus en plus pâles. Reviens dessus : rien de neuf.
+2. Prends la caisse (clic droit), pose-la. Ramasse la lampe UV (F), éclaire la caisse : une main, doigts vers le haut sur un côté.
+3. Ramasse le chiffon, essuie la main 4 fois : elle disparaît.
+4. Après la correction de D1 : couche le seau, prends-le par l'ouverture, éclaire-le. La main doit être entière sur le seau.
+5. F sur les gants bleus : « Gants mis » sous le réticule, au-dessus de la ceinture. Prends l'autre caisse : aucune main.
+6. « S'échapper » : lis la ligne « Traces laissées par toi ».
+7. Dans `L_Maison`, échappe-toi tout de suite : « Gants mis » dès le départ, 40 points.
+
+---
+
 ## QA T014 — Lampe UV et découverte des preuves — 2026-12-23
 **Verdict :** ✅ **Validé QA**, en attente du développeur. Aucun défaut bloquant ; trois défauts mineurs (D1 à D3).
 Testé sur `tache/T014-lampe-uv`, commit `11a147b`. Rien n'a été corrigé, enregistré ni commité.
