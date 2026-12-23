@@ -188,6 +188,7 @@ Aucune compilation C++. Essais en Play dans l'éditeur, joueur téléporté par 
 Aucun commit (consigne). Tout est enregistré, prêt à commiter.
 
 ### 7. Résultat et points ouverts
+- **Corrigé le 2026-12-23** (les deux points suivants) : lumière orange à 60 cd, rayon de lumière = 1,5 × portée. Texte d'origine gardé ci-dessous.
 - **`Lvl_FirstPerson` :** `PointLight_Orange` fait 8 000 cd, contre 60 cd par pièce dans `L_Maison`. Le violet n'y ressort qu'à l'ombre. Je conseille de baisser cette lumière plutôt que de fausser la lampe ; l'éclairage du niveau est hors fiche.
 - **Portée visible du faisceau (C++) :** la lumière s'éteint en douceur avant *Attenuation Radius*, que le code met égal à *Portee Faisceau*. Entre 3 et 4 m, la lampe trouve encore mais n'éclaire presque plus. Idée pour `gameplay-cpp` : un rayon de lumière environ 1,5 fois plus long que la portée.
 - **T015 :** le pivot de `SM_Cube` est un coin, donc une empreinte créée est décalée de 12,5 cm par rapport au point visé. Les doigts suivent l'axe +Y local.

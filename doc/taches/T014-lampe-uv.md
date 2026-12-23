@@ -1,6 +1,6 @@
 # T014 — Lampe UV et découverte des preuves
 
-**Statut :** Prêt pour QA — démarrée le 2026-12-23
+**Statut :** Validé QA — en attente du développeur (démarrée le 2026-12-23)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (outil, placement de test), puis `rendu` (lumière et apparence UV), puis `qa`
 **Branche :** `tache/T014-lampe-uv`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -50,16 +50,16 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 - Le modèle 3D définitif de la lampe (piste art).
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] La lampe se ramasse, se prend, s'allume, s'éteint, se range et se lâche. Le clic gauche arme toujours le lancer quand on porte un objet.
-- [ ] Une preuve UV non découverte est invisible et n'affiche aucun prompt, même en la visant.
-- [ ] Sous la lampe, elle apparaît et devient découverte ; derrière un mur ou hors du cône, non.
-- [ ] Une fois découverte, elle se nettoie au chiffon, lampe rangée. Nettoyée, elle ne réapparaît plus.
-- [ ] À un arrêt, la police voit une preuve UV à portée, et la suspicion augmente de sa gravité. En marchant, hors de portée, derrière un mur ou nettoyée : non.
-- [ ] Allumer la lampe ou découvrir une preuve ne change ni la suspicion ni le score de détection.
-- [ ] Le seau se porte. Pris couché ou retourné, il se redresse en main et se repose debout. Il n'affiche plus « Tirer ». Les autres objets portés gardent leur inclinaison.
-- [ ] Aucune régression : preuves visibles à l'œil nu, ceinture, nettoyage, lancer, ronde. Dans `L_Maison`, toujours 40 points sans rien faire.
-- [ ] Log sans Warning ni Error du jeu.
+- [x] Compilation sans erreur ni avertissement.
+- [x] La lampe se ramasse, se prend, s'allume, s'éteint, se range et se lâche. Le clic gauche arme toujours le lancer quand on porte un objet.
+- [x] Une preuve UV non découverte est invisible et n'affiche aucun prompt, même en la visant.
+- [x] Sous la lampe, elle apparaît et devient découverte ; derrière un mur ou hors du cône, non.
+- [x] Une fois découverte, elle se nettoie au chiffon, lampe rangée. Nettoyée, elle ne réapparaît plus.
+- [x] À un arrêt, la police voit une preuve UV à portée, et la suspicion augmente de sa gravité. En marchant, hors de portée, derrière un mur ou nettoyée : non.
+- [x] Allumer la lampe ou découvrir une preuve ne change ni la suspicion ni le score de détection.
+- [x] Le seau se porte. Pris couché ou retourné, il se redresse en main et se repose debout. Il n'affiche plus « Tirer ». Les autres objets portés gardent leur inclinaison.
+- [x] Aucune régression : preuves visibles à l'œil nu, ceinture, nettoyage, lancer, ronde. Dans `L_Maison`, toujours 40 points sans rien faire.
+- [x] Log sans Warning ni Error du jeu.
 - [ ] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes QA (rappel)
@@ -187,6 +187,24 @@ Détail, graphe et mesures : `doc/agents/rendu.md`, entrée T014.
 ## Retouches avant QA (orchestrateur, 2026-12-23)
 - **Lumière de la lampe du joueur :** *Attenuation Radius* = portée de détection × 1,5 (600 cm). La **détection reste à 400 cm**. Entre 4 et 6 m, une lueur faible éclaire donc sans rien trouver. Les notes plus haut sur la lumière invisible entre 3 et 4 m ne valent plus.
 - **`PointLight_Orange` de `Lvl_FirstPerson` :** 8 000 → 60 cd. Les couleurs peuvent maintenant se juger aussi dans ce niveau.
+
+## Résultat QA (2026-12-23)
+Validé, sans défaut bloquant. Rapport : `doc/agents/qa.md`. Défauts mineurs :
+- **D1 :** une empreinte à moins de 5 cm sous un sol peut être trouvée. Reporté au début de T018, car aucun recouvrement n'existe encore.
+- **D2 :** l'aide de la lampe (vert clair, sans fond) se lit mal sur un mur clair. Le chronomètre, trop près du viseur depuis T007, cache le bas de l'empreinte visée. Décision du développeur attendue.
+- **D3 :** journaux dépassés sur trois points. Corrigé.
+
+## Tests du développeur
+Dans `Lvl_FirstPerson`, **Play** :
+1. Vise le mur clair, à gauche de la grosse caisse : rien, aucun prompt.
+2. **F** sur la lampe, **1**, **clic gauche** : une main verte apparaît. Derrière le mur : une autre main.
+3. Recule : la main cesse de briller vers 4 m.
+4. Lampe allumée, prends la petite caisse (**clic droit maintenu**), puis **clic gauche** : la lampe s'éteint, le lancer s'arme.
+5. Prends le chiffon, essuie une main 4 fois (**E**), puis rééclaire-la : rien ne revient.
+6. Lance la caisse sur le seau pour le renverser, puis prends-le : il se redresse. Avance contre un mur : il ne le traverse pas.
+7. **S'échapper** : la lampe du policier est blanche en marche, violette à l'arrêt.
+
+Dans `L_Maison` : échappe-toi tout de suite, tu dois avoir **40 points**.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

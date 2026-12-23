@@ -74,7 +74,7 @@ Le policier avait déjà ce test. La lampe en est le deuxième cas concret : je 
 > **Notion nouvelle — Tolérance de surface dans un test de ligne de vue**
 > Une empreinte est posée à plat sur un mur, parfois un demi-millimètre **dedans**. Comme elle n'a pas de collision, le rayon qui la vise touche le mur et conclut « caché ». On accepte donc un point situé juste sous la surface touchée. La profondeur se mesure perpendiculairement à la surface : c'est le [produit scalaire](#notion-produit-scalaire) entre « point − impact » et la normale. (Ajoutée à `doc/notions.md`.)
 
-Ici : 2 cm de profondeur au plus, et 15 cm le long du rayon. L'autre face d'un mur de 20 cm reste donc cachée. La tolérance vaut 0 pour les preuves visibles.
+Ici : 2 cm de profondeur au plus pour chaque point visé, et 15 cm le long du rayon. Mais le second point visé est 3 cm au-dessus de la preuve : une empreinte posée à plat peut donc être trouvée jusqu'à environ **5 cm** sous un sol (défaut D1 de la QA, à corriger avant T018). L'autre face d'un mur de 20 cm reste donc cachée. La tolérance vaut 0 pour les preuves visibles.
 
 #### 2.4 La police (D046)
 `Regarder()` accepte les preuves UV seulement si `Etat == Arret`, avec `PorteeLampeUV` (500 cm) au lieu de `PorteeVision` (1500 cm). Une preuve UV rangée dans une housse n'est pas vue.
