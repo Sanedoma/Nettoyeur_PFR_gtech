@@ -162,6 +162,15 @@ L'écran de ce dernier essai donnait : 12 traces, 8 pas (8 vus), 1 empreinte (1 
 
 **Journal :** un seul avertissement du jeu, voulu : il signale les deux types de preuve vides. Il disparaît une fois l'étape B de la fiche faite.
 
+### Retouche « main au bon endroit » (orchestrateur, 2026-12-23)
+Deux défauts signalés par `rendu`, corrigés dans `ComposantTracesJoueur.cpp` :
+1. **Doigts couchés.** Le dessin de la main pointe vers +Y, alors que `PoserAPlat` oriente +X. On lui donne donc la direction perpendiculaire aux doigts, dans le plan de la surface : `FVector::CrossProduct(Doigts, Normale)`. Le produit vectoriel de deux directions donne une troisième direction, perpendiculaire aux deux.
+2. **Main flottant au-dessus du seau.** La collision simple du seau est fermée en haut. `EstSurSurfaceVisible` retrace un court rayon (3 cm de part et d'autre) contre les **triangles du mesh** (*Trace Complex*). S'il ne touche rien, `ChercherFlancVisible` pose la main sur le côté de l'objet, à mi-hauteur, d'abord du côté du joueur.
+
+**Mesuré** (jeu séparé, sans image) : caisse portée, caisse tirée et seau, doigts vers le haut ; couteau posé, doigts vers l'avant du joueur ; seau visé d'en haut, main sur le flanc face au joueur (normale 0 / −0,99 / −0,15). Compilé sans erreur ni avertissement. Pas encore vu en image, sauf la caisse.
+
+Limite acceptée : l'empreinte reste une plaque plate, donc ses bords s'écartent un peu d'une paroi ronde.
+
 ### 6. Git
 - Branche : `tache/T015-traces-joueur`. Commits : aucun (consigne de l'orchestrateur).
 

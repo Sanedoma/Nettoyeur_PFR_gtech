@@ -176,5 +176,9 @@ Graphe, gestes et mesures : `doc/agents/rendu.md`, entrée T015.
 
 **À vérifier par `qa` :** serpillière sur un pas, chiffon sur l'empreinte du couteau, traces superposées, fluidité en temps réel.
 
+## Retouches avant QA (orchestrateur, 2026-12-23)
+- Les doigts de l'empreinte pointent maintenant dans le bon sens, et la main ne flotte plus au-dessus du seau : elle va sur le flanc. Les deux défauts signalés par `rendu` plus haut ne valent plus.
+- `TextePoids` et `TexteMessage` de la ceinture ont un contour noir.
+
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

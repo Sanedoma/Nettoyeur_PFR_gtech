@@ -78,6 +78,41 @@ namespace
 		Trace.SetActorLocationAndRotation(Position, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 
+	/**
+	 * Vrai si le mesh affiche existe bien la ou la collision simple a ete touchee. Faux par
+	 * exemple au-dessus d'un seau : sa collision simple ferme l'ouverture comme un couvercle.
+	 */
+	bool EstSurSurfaceVisible(UPrimitiveComponent& Objet, const FHitResult& Point)
+	{
+		constexpr double Tolerance = 3.0; // cm, de part et d'autre de la surface
+		const FCollisionQueryParams Precis(SCENE_QUERY_STAT(SurfaceVisible), true); // true : triangles du mesh
+		const FVector Ecart = Point.ImpactNormal * Tolerance;
+		FHitResult Touche;
+		return Objet.LineTraceComponent(Touche, Point.ImpactPoint + Ecart, Point.ImpactPoint - Ecart, Precis);
+	}
+
+	/**
+	 * Remplace OutPoint par un point du flanc de l'objet, a mi-hauteur : d'abord le cote du
+	 * joueur, puis les autres. Sans flanc valable, OutPoint ne change pas.
+	 */
+	void ChercherFlancVisible(UPrimitiveComponent& Objet, const FVector& Regard, FHitResult& OutPoint)
+	{
+		const FCollisionQueryParams Simple(SCENE_QUERY_STAT(FlancVisible), false);
+		const FVector Centre = Objet.Bounds.Origin;
+		const FVector VersObjet = FVector(Regard.X, Regard.Y, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		for (const double Angle : { 0.0, 90.0, -90.0, 180.0 })
+		{
+			const FVector Direction = VersObjet.RotateAngleAxis(Angle, FVector::UpVector);
+			FHitResult Flanc;
+			if (Objet.LineTraceComponent(Flanc, Centre - Direction * (Objet.Bounds.SphereRadius + 10.0), Centre, Simple)
+				&& EstSurSurfaceVisible(Objet, Flanc))
+			{
+				OutPoint = Flanc;
+				return;
+			}
+		}
+	}
+
 	/** Vrai si Point est dans une zone Dehors. */
 	bool EstDehors(const UWorld& Monde, const FVector& Point)
 	{
@@ -340,6 +375,10 @@ void UComposantTracesJoueur::LaisserEmpreinte(UPrimitiveComponent& Tenu)
 	{
 		return;
 	}
+	if (!EstSurSurfaceVisible(Tenu, Point))
+	{
+		ChercherFlancVisible(Tenu, Regard, Point);
+	}
 
 	UEvidenceComponent* Preuve = Registre->CreerPreuve(TypePreuveEmpreinte, FTransform(Point.ImpactPoint), nullptr, true);
 	if (!Preuve)
@@ -390,7 +429,10 @@ void UComposantTracesJoueur::LaisserEmpreinte(UPrimitiveComponent& Tenu)
 
 	// 3. Les doigts vers le haut sur une face verticale, vers l'avant du joueur sur une face horizontale.
 	const FVector Doigts = FMath::Abs(Point.ImpactNormal.Z) > 0.7 ? Regard : FVector::UpVector;
-	PoserAPlat(Empreinte, Repere.TransformPositionNoScale(Position), Point.ImpactNormal, Doigts, MargeEmpreinte);
+	// Le dessin de la main pointe vers +Y, alors que PoserAPlat oriente +X : on lui donne la
+	// direction perpendiculaire aux doigts, dans le plan de la surface.
+	PoserAPlat(Empreinte, Repere.TransformPositionNoScale(Position), Point.ImpactNormal,
+		FVector::CrossProduct(Doigts, Point.ImpactNormal), MargeEmpreinte);
 
 	// 4. Collee au composant TENU (celui que la physique deplace), pas seulement a l'acteur.
 	Empreinte.AttachToComponent(&Tenu, FAttachmentTransformRules::KeepWorldTransform);
