@@ -80,7 +80,7 @@ Contrôle : j'ai comparé tous les acteurs avant le retrait et après relecture 
 
 À l'enregistrement, l'éditeur a affiché « Extraction impossible depuis le contrôle de révision » pour `L_Maison`. Le fichier a bien été écrit : la relecture ci-dessus le prouve.
 
-#### 4.1 La lampe orange du niveau de test (retouche de l'orchestrateur, 2026-12-23)
+#### 4.7 La lampe orange du niveau de test (retouche de l'orchestrateur, 2026-12-23)
 `Lvl_FirstPerson` → **Organiseur (Outliner)** → `PointLight_Orange` → **Détails** → *Lumière (Light)* → *Intensité (Intensity)* : **8 000 → 60** candelas, comme les pièces de `L_Maison` → **Ctrl+S**. À 8 000, elle noyait le violet de la lampe UV. Couleur et position inchangées. Fait par script.
 
 ### 5. Compilation et tests
