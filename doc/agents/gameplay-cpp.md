@@ -146,6 +146,17 @@ Le redressement prend environ 1 s.
 
 **Non testé :** tout ce qui se voit (couleur, intensité, ombres, marque discrète, lampe violette du policier), le paramètre `Revelation` (aucun matériau ne l'a), le vrai Blueprint de la lampe, la touche physique de la souris, quitter la maison lampe **allumée**, une ronde dans `Lvl_FirstPerson`, une preuve UV dans une housse.
 
+### Ajout « nouveau réticule » (demande du développeur, fait par l'orchestrateur) — 2026-12-23
+**Fichiers :** `WidgetReticule.h/.cpp`. **Objectif :** remplacer le petit carré de T010 par la forme donnée en image : deux arcs, un petit cercle vide, deux pointes horizontales, quatre traits en diagonale.
+
+**Comment.** Les proportions ont été mesurées sur l'image, puis écrites en **fraction du rayon des arcs**. Le réglage `Rayon` (64) agrandit donc tout le dessin d'un coup ; il remplace `Taille`. Le dessin est tracé deux fois : une fois plus épais en noir (contour), une fois en blanc. Le modèle est noir, mais un trait noir disparaîtrait dans une pièce sombre.
+
+<a id="notion-slate-makelines"></a>
+> **Notion nouvelle — `FSlateDrawElement::MakeLines` : tracer des lignes**
+> Relie une liste de points par des traits, d'une seule épaisseur. Un **arc** est donc une suite de petits segments : chaque point vaut `centre + (cos angle, sin angle) × rayon`. Avec 24 segments, l'œil voit une courbe. Une **pointe** qui s'affine se fait avec des lignes emboîtées qui partent du même point : la plus longue est la plus fine. (Premier essai : des morceaux de plus en plus fins mis bout à bout. Le contour laissait un trou à chaque raccord, et la pointe sortait en pointillés.) (Ajoutée à `doc/notions.md`.)
+
+**Équivalent manuel :** aucun élément dans un Concepteur. Pour changer la taille ou la couleur sans C++, créer un Widget Blueprint enfant de `WidgetReticule` et le choisir dans *Classe Widget Reticule* du personnage.
+
 ### 6. Git
 Aucun commit (consigne de l'orchestrateur).
 
@@ -1174,7 +1185,7 @@ Aucune faite par moi (éditeur ouvert par le développeur, consigne). La procéd
 **Où et pourquoi.** Un widget à part, **dessiné entièrement par le C++**, créé par le personnage avec la ceinture et le HUD (`PreparerInterfaceJoueur` → `CreerWidgetReticule`) :
 - `WBP_Interaction` est créé par le graphe Blueprint du personnage et cache ses éléments quand rien n'est visé ; `UWidgetHudMission` se cache hors des phases Nettoyage / Ronde, donc dans un niveau de test sans mission. Y ajouter le réticule aurait obligé à changer leurs règles d'affichage, ou à poser un élément dans leur Concepteur.
 - Un widget à lui : présent en mission **et** sans mission (le personnage le crée toujours), aucun Concepteur, aucun Widget Blueprint (`ClasseWidgetReticule` = la classe C++ par défaut, réglée dans le constructeur du personnage), et une seule règle de masquage : `GererFinMission` le passe en *Collapsed* quand l'écran de résultat s'affiche. Le menu principal n'a pas de personnage : pas de réticule. `EndPlay` le retire comme les autres widgets. En *HitTestInvisible* : il ne prend jamais un clic.
-- Réglages (`UPROPERTY`, catégorie *Reticule*) : `Taille` 5, `Couleur` blanc à 0,8 d'opacité, `EpaisseurContour` 1, `CouleurContour` noir à 0,5 (lisible sur un mur clair). Pour les changer sans C++ : Widget Blueprint enfant de `WidgetReticule` (Class Defaults), choisi dans *Classe Widget Reticule* du personnage.
+- *(Forme et réglage `Taille` remplacés en T014, voir plus haut.)* Réglages (`UPROPERTY`, catégorie *Reticule*) : `Taille` 5, `Couleur` blanc à 0,8 d'opacité, `EpaisseurContour` 1, `CouleurContour` noir à 0,5 (lisible sur un mur clair). Pour les changer sans C++ : Widget Blueprint enfant de `WidgetReticule` (Class Defaults), choisi dans *Classe Widget Reticule* du personnage.
 
 <a id="notion-nativepaint"></a>
 > **Notion nouvelle — Dessiner un widget en C++ : `NativePaint` et `FSlateDrawElement::MakeBox`**

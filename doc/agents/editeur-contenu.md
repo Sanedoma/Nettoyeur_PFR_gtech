@@ -83,6 +83,14 @@ Contrôle : j'ai comparé tous les acteurs avant le retrait et après relecture 
 #### 4.7 La lampe orange du niveau de test (retouche de l'orchestrateur, 2026-12-23)
 `Lvl_FirstPerson` → **Organiseur (Outliner)** → `PointLight_Orange` → **Détails** → *Lumière (Light)* → *Intensité (Intensity)* : **8 000 → 60** candelas, comme les pièces de `L_Maison` → **Ctrl+S**. À 8 000, elle noyait le violet de la lampe UV. Couleur et position inchangées. Fait par script.
 
+#### 4.8 Chronomètre en haut, textes lisibles (retouche de l'orchestrateur, 2026-12-23)
+1. `Content/Nettoyeur/Mission/WBP_HudMission` → **Concepteur (Designer)** → `TexteChrono` → **Détails** → *Emplacement (Slot)* → **Ancres (Anchors)** : préréglage **haut-centre** au lieu de **centre** ; *Position* 0 / 30 ; *Alignement* 0,5 / 0. L'ancre est le point de l'écran d'où se mesure la position : avec l'ancre au centre, « 30 » voulait dire 30 sous le viseur.
+2. Même élément → *Apparence* → **Police (Font)** → **Réglages de contour (Outline Settings)** : *Taille* **2**, *Couleur* noir, opacité 0,9.
+3. `Content/Nettoyeur/WBP_Interaction` → `TexteInteraction` : même contour. Position inchangée.
+4. **Compiler**, **Enregistrer** les deux.
+
+Un contour plutôt qu'un fond : le texte est caché par le C++ quand il est vide, mais un fond séparé resterait affiché. Fait par script.
+
 ### 5. Compilation et tests
 **Compilation :** aucune (pas de code). Blueprints compilés sans erreur.
 

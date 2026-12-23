@@ -40,7 +40,7 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 
 ## Fichiers et assets autorisés
 - Code : `Source/Nettoyeur/Outils/*`, `Evidence/*`, `Police/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `InteractionProfileComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`.
-- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` (*Class Defaults* seulement, étape C ; graphe inchangé), placement dans `Lvl_FirstPerson`, intensité de `PointLight_Orange` dans `Lvl_FirstPerson` (ajout du 2026-12-23 : elle noie le violet), `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
+- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter` (*Class Defaults* seulement, étape C ; graphe inchangé), placement dans `Lvl_FirstPerson`, `WidgetReticule.*` (nouvelle forme demandée par le développeur, 2026-12-23), disposition et lisibilité des textes de `WBP_HudMission` et `WBP_Interaction` (ajout accepté par le développeur, 2026-12-23), intensité de `PointLight_Orange` dans `Lvl_FirstPerson` (ajout du 2026-12-23 : elle noie le violet), `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
@@ -191,8 +191,14 @@ Détail, graphe et mesures : `doc/agents/rendu.md`, entrée T014.
 ## Résultat QA (2026-12-23)
 Validé, sans défaut bloquant. Rapport : `doc/agents/qa.md`. Défauts mineurs :
 - **D1 :** une empreinte à moins de 5 cm sous un sol peut être trouvée. Reporté au début de T018, car aucun recouvrement n'existe encore.
-- **D2 :** l'aide de la lampe (vert clair, sans fond) se lit mal sur un mur clair. Le chronomètre, trop près du viseur depuis T007, cache le bas de l'empreinte visée. Décision du développeur attendue.
+- **D2 :** l'aide de la lampe (vert clair, sans fond) se lit mal sur un mur clair. Le chronomètre, trop près du viseur depuis T007, cache le bas de l'empreinte visée. **Corrigé** avec l'accord du développeur : chronomètre en haut de l'écran, contour noir sur les textes.
 - **D3 :** journaux dépassés sur trois points. Corrigé.
+
+### Ajouts après la QA (orchestrateur, 2026-12-23)
+- `WBP_HudMission`, `WBP_Interaction` : voir D2.
+- Réticule redessiné d'après l'image du développeur (`WidgetReticule`, réglage `Rayon`).
+
+Ces ajouts ne sont pas passés par l'agent `qa` : compilation et captures en jeu seulement.
 
 ## Tests du développeur
 Dans `Lvl_FirstPerson`, **Play** :
@@ -203,6 +209,8 @@ Dans `Lvl_FirstPerson`, **Play** :
 5. Prends le chiffon, essuie une main 4 fois (**E**), puis rééclaire-la : rien ne revient.
 6. Lance la caisse sur le seau pour le renverser, puis prends-le : il se redresse. Avance contre un mur : il ne le traverse pas.
 7. **S'échapper** : la lampe du policier est blanche en marche, violette à l'arrêt.
+
+8. À l'écran : chronomètre en haut, aide lisible, nouveau réticule. Sa taille te convient-elle ?
 
 Dans `L_Maison` : échappe-toi tout de suite, tu dois avoir **40 points**.
 
