@@ -15,6 +15,8 @@ class UEvidenceComponent;
  * Apparence : ProgressionAffichee, envoyee au parametre scalaire du materiau,
  * qui rejoint la progression (1 - intensite) en douceur a chaque changement
  * de la preuve (GDD §5.2 : etat et apparence separes, donnee d'abord).
+ * T014 : une preuve « UV seulement » reste invisible et impossible a viser tant que
+ * la lampe UV ne l'a pas decouverte ; ensuite, marque discrete hors du faisceau.
  */
 UCLASS()
 class NETTOYEUR_API APreuveNettoyable : public AActor
@@ -58,6 +60,20 @@ public:
         meta = (ClampMin = "0.0", UIMax = "2.0", Units = "s"))
     float DureeAnimationEssuyage = 0.4f;
 
+    /**
+     * T014 : nom du parametre scalaire du materiau (slot 0) qui dit combien la preuve
+     * se voit : 1 = nettement (dans le faisceau UV, ou preuve visible a l'oeil nu),
+     * IntensiteMarqueUV = marque discrete (decouverte, hors du faisceau). Sans ce
+     * parametre, une preuve decouverte s'affiche normalement.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Nettoyage|Apparence")
+    FName NomParametreRevelation = TEXT("Revelation");
+
+    /** T014 : valeur de Revelation pour une preuve UV decouverte, hors du faisceau. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Nettoyage|Apparence",
+        meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float IntensiteMarqueUV = 0.25f;
+
     /** Valeur actuellement envoyee au materiau ; rejoint GetProgressionNettoyage(). */
     UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Nettoyage|Apparence")
     float ProgressionAffichee = 0.0f;
@@ -85,7 +101,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Nettoyage")
     bool EstNettoyee() const;
 
-    /** Vrai si un essuyage aurait un effet : preuve Active et intensite > 0. */
+    /** Vrai si un essuyage aurait un effet : preuve Active, intensite > 0, et pas une preuve UV encore cachee. */
     UFUNCTION(BlueprintPure, Category = "Nettoyage")
     bool PeutEtreEssuyee() const;
 
@@ -93,9 +109,15 @@ protected:
     virtual void BeginPlay() override;
 
 private:
-    /** Copie modifiable du materiau du slot 0, creee seulement s'il a le parametre. */
+    /** Copie modifiable du materiau du slot 0, creee seulement s'il a au moins un des deux parametres. */
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> MateriauDynamique;
+
+    /** Vrai si le materiau a NomParametreProgression : l'effacement peut etre anime. */
+    bool bMateriauAProgression = false;
+
+    /** Vrai tant que les composants sont caches parce que la preuve UV n'est pas decouverte. */
+    bool bCacheeNonRevelee = false;
 
     /** Vitesse de l'animation en cours (progression par seconde, toujours positive). */
     float VitesseAnimation = 0.0f;
@@ -110,9 +132,12 @@ private:
     /** Lance l'animation vers la progression actuelle, ou l'applique tout de suite. */
     void SuivreProgression();
 
-    /** Envoie ProgressionAffichee au materiau dynamique (s'il existe). */
+    /** Envoie la progression et la revelation au materiau dynamique (s'il existe). */
     void AppliquerApparence();
 
-    /** Cache la preuve et coupe sa collision si elle est nettoyee, la remontre sinon. */
-    void MettreAJourEtatNettoyage();
+    /**
+     * SEULE fonction qui decide si la preuve se voit et se vise (T014) :
+     * nettoyee -> acteur cache ; UV non decouverte -> composants caches ; sinon visible.
+     */
+    void MettreAJourVisibilite();
 };

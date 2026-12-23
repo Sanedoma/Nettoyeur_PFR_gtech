@@ -12,6 +12,7 @@
 #include "Mission/BoutonEchapper.h"
 #include "Outils/InventaireComponent.h"
 #include "Outils/Outil.h"
+#include "Outils/OutilLampeUV.h"
 #include "Outils/ToolDataAsset.h"
 #include "PreuveNettoyable.h"
 
@@ -30,6 +31,8 @@ UWidgetInteraction::UWidgetInteraction(const FObjectInitializer& ObjectInitializ
 	TextesInteractions.Add(EInteractionType::Decrocher, LOCTEXT("Decrocher", "E : Décrocher"));
 
 	TexteOutilRequis = LOCTEXT("OutilRequis", "Il faut : {Outils}");
+	TexteAllumerLampe = LOCTEXT("AllumerLampe", "Clic gauche : Allumer la lampe");
+	TexteEteindreLampe = LOCTEXT("EteindreLampe", "Clic gauche : Éteindre la lampe");
 }
 
 void UWidgetInteraction::NativeConstruct()
@@ -293,6 +296,17 @@ void UWidgetInteraction::RafraichirPrompt()
 			Lignes.Add(CorpsADecrocher->EstOutilDecrocher(DonneesEnMain)
 				? FText::Format(FormatAvecOutil, LOCTEXT("DecrocherSecours", "E : Décrocher"), DonneesEnMain->GetNomOutil())
 				: CorpsADecrocher->TexteOutilManquant);
+		}
+	}
+
+	// T014 : aide de la lampe UV, en dernier, indépendante de la cible visée.
+	const AOutilLampeUV* Lampe = Cast<AOutilLampeUV>(OutilEnMain);
+	if (Lampe && !bTientObjet)
+	{
+		const FText& TexteLampe = Lampe->EstAllumee() ? TexteEteindreLampe : TexteAllumerLampe;
+		if (!TexteLampe.IsEmpty())
+		{
+			Lignes.Add(TexteLampe);
 		}
 	}
 

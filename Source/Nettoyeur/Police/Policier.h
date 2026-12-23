@@ -12,6 +12,7 @@ class UCapsuleComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class USceneComponent;
+class USpotLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 
@@ -55,6 +56,9 @@ enum class EEtatPolicier : uint8
  *   un eventail de rayons horizontaux, recalcule toutes les IntervalleChampVision secondes.
  * - D039 : une camera en troisieme personne (BrasCamera + CameraSuivi) que la mission
  *   active (SuivreAvecCamera) quand le joueur s'est echappe.
+ *
+ * T014 (D046) : il porte une lampe. En marchant, elle est blanche ; a ses arrets elle
+ * passe a l'UV et il voit aussi les preuves « UV seulement » jusqu'a PorteeLampeUV.
  */
 UCLASS()
 class NETTOYEUR_API APolicier : public APawn
@@ -90,6 +94,13 @@ public:
 	/** Casquette : cube aplati qui depasse vers l'avant (la visiere montre le regard), sans collision. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Policier")
 	TObjectPtr<UStaticMeshComponent> MeshCasquette;
+
+	/**
+	 * T014 : lampe tenue a hauteur des yeux, orientee comme le regard. Allumee pendant la
+	 * ronde. Couleur, intensite, portee et cone sont imposes par le C++ (categorie Lampe).
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Policier")
+	TObjectPtr<USpotLightComponent> LumiereLampe;
 
 	/**
 	 * D038 : zone vue, dessinee au sol pendant la ronde (maillage construit par le C++,
@@ -189,6 +200,34 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Regard",
 		meta = (ClampMin = "0.0", ClampMax = "5.0", Units = "s"))
 	float TempsAvantArrestation = 0.5f;
+
+	// --- Lampe (T014, D046) ---------------------------------------------------------
+
+	/**
+	 * Portee (cm) de sa lampe UV, a ses arrets seulement : au-dela, une preuve « UV
+	 * seulement » n'est pas vue. Plus courte que PorteeVision (elle est plafonnee par elle).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Lampe",
+		meta = (ClampMin = "50.0", ClampMax = "5000.0", Units = "cm"))
+	float PorteeLampeUV = 500.0f;
+
+	/** Couleur de la lampe a un arret (UV). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Lampe")
+	FLinearColor CouleurLampeUV = FLinearColor(0.35f, 0.05f, 1.0f);
+
+	/** Intensite de la lampe a un arret (candelas). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Lampe",
+		meta = (ClampMin = "0.0", UIMax = "500.0"))
+	float IntensiteLampeUV = 120.0f;
+
+	/** Couleur de la lampe en marchant. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Lampe")
+	FLinearColor CouleurLampeMarche = FLinearColor(1.0f, 0.95f, 0.85f);
+
+	/** Intensite de la lampe en marchant (candelas). 0 = pas de lampe en marchant. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Policier|Lampe",
+		meta = (ClampMin = "0.0", UIMax = "500.0"))
+	float IntensiteLampeMarche = 30.0f;
 
 	// --- Champ de vision visible (D038) -------------------------------------------
 
@@ -351,6 +390,9 @@ private:
 	/** Dernier point fait : prevenir la mission. */
 	void FinirChemin();
 
+	/** T014 : regle la lampe selon Etat : UV a un arret, blanche en ronde, eteinte sinon. */
+	void MettreAJourLampe();
+
 	/** Oriente la tete : balayage (degres) a gauche / droite, et inclinaison vers le bas. */
 	void OrienterRegard(float AngleLacet);
 
@@ -358,9 +400,9 @@ private:
 	void Regarder();
 
 	/**
-	 * Vrai si Cible est vue : au moins un des Points est dans le cone, a portee, et
-	 * le rayon des yeux jusqu'a lui n'est arrete par rien d'autre que Cible (ou ce qui
-	 * lui est attache).
+	 * Vrai si Cible est vue : au moins un des Points est dans le cone, a moins de Portee,
+	 * et le rayon des yeux jusqu'a lui n'est arrete par rien d'autre que Cible (ou ce qui
+	 * lui est attache). Voir LigneDeVue::VoitActeur pour ToleranceSurface.
 	 */
-	bool VoitActeur(const AActor* Cible, const TArray<FVector>& PointsVises) const;
+	bool VoitActeur(const AActor* Cible, const TArray<FVector>& PointsVises, float Portee, float ToleranceSurface = 0.0f) const;
 };

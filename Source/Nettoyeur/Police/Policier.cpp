@@ -5,6 +5,7 @@
 #include "CollisionQueryParams.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/CollisionProfile.h"
@@ -18,6 +19,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
+#include "Nettoyeur/Evidence/LigneDeVue.h"
 #include "Nettoyeur/Mission/MissionSubsystem.h"
 #include "ProceduralMeshComponent.h"
 #include "TimerManager.h"
@@ -134,6 +136,15 @@ APolicier::APolicier()
 	MeshCasquette = CreerForme(this, PivotRegard, TEXT("MeshCasquette"), Cube.Succeeded() ? Cube.Object : nullptr,
 		FVector(8.0f, 0.0f, 13.0f), FVector(0.4f, 0.32f, 0.08f));
 
+	// T014 : lampe, enfant du regard. 30 cm devant les yeux : hors de la tete et sous la
+	// casquette (sinon elles lui feraient de l'ombre), mais encore dans la capsule.
+	LumiereLampe = CreateDefaultSubobject<USpotLightComponent>(TEXT("LumiereLampe"));
+	LumiereLampe->SetupAttachment(PivotRegard);
+	LumiereLampe->SetRelativeLocation(FVector(30.0f, 0.0f, 0.0f));
+	LumiereLampe->SetMobility(EComponentMobility::Movable);
+	LumiereLampe->SetIntensityUnits(ELightUnits::Candelas);
+	LumiereLampe->SetVisibility(false); // allumee seulement pendant la ronde
+
 	// D038 : zone vue au sol. Ses sommets sont calcules en coordonnees du MONDE : le
 	// composant est attache (rangement dans l'arbre) mais en transformation absolue, a
 	// l'origine du monde, sans rotation ni echelle ; il ne suit donc pas le policier,
@@ -190,6 +201,7 @@ void APolicier::BeginPlay()
 	SetActorEnableCollision(false);
 	SetActorTickEnabled(false);
 	OrienterRegard(0.0f);
+	MettreAJourLampe();
 
 	// D038 : pas de zone vue avant la ronde.
 	if (ChampVision)
@@ -257,6 +269,7 @@ bool APolicier::DemarrerRonde()
 	NombrePreuvesVues = 0;
 	Etat = EEtatPolicier::Marche;
 	OrienterRegard(0.0f);
+	MettreAJourLampe();
 	SetActorTickEnabled(true);
 
 	// Regard : tout de suite (delai 0), puis toutes les IntervalleRegard secondes.
@@ -289,6 +302,7 @@ void APolicier::ArreterRonde()
 	{
 		Etat = EEtatPolicier::Fini;
 	}
+	MettreAJourLampe();
 }
 
 // ---------------------------------------------------------------------------
@@ -469,6 +483,7 @@ void APolicier::ArriverAuPoint()
 			*GetActorNameOrLabel(), IndexPoint, DureeArret / FMath::Max(MultiplicateurTemps, 0.01f));
 		Etat = EEtatPolicier::Arret;
 		TempsDansEtat = 0.0f;
+		MettreAJourLampe();
 		return;
 	}
 
@@ -488,6 +503,7 @@ void APolicier::PasserAuPointSuivant()
 
 	++IndexPoint;
 	Etat = EEtatPolicier::Marche;
+	MettreAJourLampe();
 }
 
 void APolicier::FinirChemin()
@@ -502,6 +518,25 @@ void APolicier::FinirChemin()
 	{
 		Mission->SignalerFinChemin(this);
 	}
+}
+
+void APolicier::MettreAJourLampe()
+{
+	if (!LumiereLampe)
+	{
+		return;
+	}
+
+	const bool bUV = Etat == EEtatPolicier::Arret;
+	const bool bEnRonde = bUV || Etat == EEtatPolicier::Marche || Etat == EEtatPolicier::Bloque;
+
+	// Cone et portee du regard : la lumiere montre ce qu'il peut voir.
+	LumiereLampe->SetOuterConeAngle(DemiAngleVision);
+	LumiereLampe->SetInnerConeAngle(DemiAngleVision * 0.6f);
+	LumiereLampe->SetAttenuationRadius(bUV ? FMath::Min(PorteeLampeUV, PorteeVision) : PorteeVision);
+	LumiereLampe->SetLightColor(bUV ? CouleurLampeUV : CouleurLampeMarche);
+	LumiereLampe->SetIntensity(bUV ? IntensiteLampeUV : IntensiteLampeMarche);
+	LumiereLampe->SetVisibility(bEnRonde);
 }
 
 void APolicier::OrienterRegard(float AngleLacet)
@@ -684,15 +719,17 @@ void APolicier::Regarder()
 	const APawn* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
 
 	// 1. Les preuves. La regle « visible par la police » est celle de la preuve
-	//    (PeutEtreVueParPolice : Active, Directe, pas evacuee, pas deja vue) ;
+	//    (PeutEtreVueParPolice : Active, Directe ou UV sous sa lampe, pas evacuee, pas deja vue) ;
 	//    « portee par le joueur » est celle de la mission (EstPorteParJoueur) : ce que
 	//    le joueur porte n'est pas vu a part, c'est le joueur qu'on voit.
+	//    T014 (D046) : a un arret, il eclaire a l'UV et voit aussi les preuves UV.
+	const bool bLampeUV = Etat == EEtatPolicier::Arret;
 	if (const UEvidenceSubsystem* Registre = Monde->GetSubsystem<UEvidenceSubsystem>())
 	{
 		for (UEvidenceComponent* Preuve : Registre->GetPreuves())
 		{
 			// D039 : ce que le joueur a emporte en s'echappant n'est plus dans la maison.
-			if (!Preuve || !Preuve->PeutEtreVueParPolice()
+			if (!Preuve || !Preuve->PeutEtreVueParPolice(bLampeUV)
 				|| UMissionSubsystem::EstPorteParJoueur(Preuve->GetOwner(), Joueur)
 				|| Mission->EstPreuveEmportee(Preuve))
 			{
@@ -701,7 +738,9 @@ void APolicier::Regarder()
 
 			// Acteur a regarder : la preuve, ou la housse qui la contient (D029).
 			const AActor* Cible = Preuve->GetActeurVisible();
-			if (!Cible)
+			// T014 : une preuve UV dans une housse n'est pas eclairee par la lampe.
+			const bool bPreuveUV = Preuve->Visibilite == EEvidenceVisibilite::UVSeulement;
+			if (!Cible || (bPreuveUV && Cible != Preuve->GetOwner()))
 			{
 				continue;
 			}
@@ -709,31 +748,21 @@ void APolicier::Regarder()
 			// Deux points : le centre de la forme principale, et juste au-dessus d'elle
 			// (une tache plate : le rayon vers le centre touche la tache elle-meme,
 			// celui du dessus passe au-dessus du sol).
-			const UPrimitiveComponent* Forme = Cast<UPrimitiveComponent>(Cible->GetRootComponent());
-			FVector Centre;
-			FVector DemiTaille;
-			if (Forme)
-			{
-				Centre = Forme->Bounds.Origin;
-				DemiTaille = Forme->Bounds.BoxExtent;
-			}
-			else
-			{
-				Cible->GetActorBounds(true, Centre, DemiTaille);
-			}
-			const TArray<FVector> PointsVises = {
-				Centre,
-				Centre + FVector(0.0f, 0.0f, DemiTaille.Z + MargeAuDessusPreuve)
-			};
+			const TArray<FVector> PointsVises = LigneDeVue::CalculerPointsVises(*Cible, MargeAuDessusPreuve);
 
-			if (VoitActeur(Cible, PointsVises) && Preuve->MarquerVueParPolice())
+			// D046 : une preuve UV n'est vue que jusqu'a la portee de la lampe UV.
+			const float Portee = bPreuveUV ? FMath::Min(PorteeLampeUV, PorteeVision) : PorteeVision;
+			const float Tolerance = bPreuveUV ? UEvidenceComponent::ToleranceSurfaceUV : 0.0f;
+
+			if (VoitActeur(Cible, PointsVises, Portee, Tolerance) && Preuve->MarquerVueParPolice(bLampeUV))
 			{
 				++NombrePreuvesVues;
 				const FString Contenant = (Cible != Preuve->GetOwner())
 					? FString::Printf(TEXT(", dans %s"), *Cible->GetActorNameOrLabel()) : FString();
-				UE_LOG(LogPolice, Display, TEXT("Policier %s voit la preuve %s (%s) : gravite %.2f, intensite %.2f%s."),
+				UE_LOG(LogPolice, Display, TEXT("Policier %s voit la preuve %s (%s) : gravite %.2f, intensite %.2f%s%s."),
 					*GetActorNameOrLabel(), *Preuve->GetOwner()->GetActorNameOrLabel(), *Preuve->NomAffiche.ToString(),
-					Preuve->Gravite, Preuve->IntensiteVueParPolice, *Contenant);
+					Preuve->Gravite, Preuve->IntensiteVueParPolice, *Contenant,
+					bPreuveUV ? TEXT(", a la lampe UV") : TEXT(""));
 			}
 		}
 	}
@@ -749,7 +778,7 @@ void APolicier::Regarder()
 	}
 
 	const TArray<FVector> PointsJoueur = { Joueur->GetPawnViewLocation(), Joueur->GetActorLocation() };
-	if (!VoitActeur(Joueur, PointsJoueur))
+	if (!VoitActeur(Joueur, PointsJoueur, PorteeVision))
 	{
 		if (HeureDebutJoueurVu >= 0.0)
 		{
@@ -775,7 +804,7 @@ void APolicier::Regarder()
 	}
 }
 
-bool APolicier::VoitActeur(const AActor* Cible, const TArray<FVector>& PointsVises) const
+bool APolicier::VoitActeur(const AActor* Cible, const TArray<FVector>& PointsVises, float Portee, float ToleranceSurface) const
 {
 	UWorld* Monde = GetWorld();
 	if (!Monde || !Cible || !PivotRegard)
@@ -783,53 +812,22 @@ bool APolicier::VoitActeur(const AActor* Cible, const TArray<FVector>& PointsVis
 		return false;
 	}
 
-	const FVector Yeux = PivotRegard->GetComponentLocation();
-	const FVector Regard = PivotRegard->GetForwardVector(); // longueur 1
-	const float CosLimite = FMath::Cos(FMath::DegreesToRadians(DemiAngleVision));
+	FConeDeVue Vision;
+	Vision.Origine = PivotRegard->GetComponentLocation();
+	Vision.Direction = PivotRegard->GetForwardVector(); // longueur 1
+	Vision.Portee = Portee;
+	Vision.DemiAngle = DemiAngleVision;
 
-	FCollisionQueryParams Parametres(FName(TEXT("VisionPolicier")), false, this);
-
-	for (const FVector& Point : PointsVises)
-	{
-		const FVector VersPoint = Point - Yeux;
-		const float Distance = VersPoint.Size();
-		if (Distance > PorteeVision || Distance < UE_KINDA_SMALL_NUMBER)
-		{
-			continue;
-		}
-
-		// Cone : produit scalaire de deux directions de longueur 1 = cosinus de leur angle.
-		// Dans le cone si cet angle <= DemiAngleVision, donc si le cosinus >= cos(DemiAngle).
-		if (FVector::DotProduct(VersPoint / Distance, Regard) < CosLimite)
-		{
-			continue;
-		}
-
-		// Rayon des yeux au point, canal Visibility : le premier objet bloquant l'arrete.
-		FHitResult Impact;
-		const bool bTouche = Monde->LineTraceSingleByChannel(Impact, Yeux, Point, ECC_Visibility, Parametres);
-		const AActor* Touche = Impact.GetActor();
-		const bool bLibre = !bTouche || Touche == Cible || (Touche && Touche->IsAttachedTo(Cible));
-
-		if (bAfficherDebugVision)
-		{
-			DrawDebugLine(Monde, Yeux, bTouche && !bLibre ? Impact.ImpactPoint : Point,
-				bLibre ? FColor::Green : FColor::Red, false, IntervalleRegard, 0, 1.5f);
-		}
-
-		if (bLibre)
-		{
-			return true; // un rayon libre suffit
-		}
-	}
-	return false;
+	const FCollisionQueryParams Parametres(FName(TEXT("VisionPolicier")), false, this);
+	return LigneDeVue::VoitActeur(*Monde, Vision, *Cible, PointsVises, Parametres, ToleranceSurface,
+		bAfficherDebugVision ? IntervalleRegard : -1.0f);
 }
 
 void APolicier::LoguerEtat() const
 {
 	const int32 NombrePoints = Chemin ? Chemin->GetNombrePoints() : 0;
 	const FVector Position = GetActorLocation();
-	UE_LOG(LogPolice, Display, TEXT("  %s | Etat = %s | Point %d/%d%s | Position = (%.0f ; %.0f ; %.0f) | Preuves vues = %d | Joueur vu = %s | Vitesse x%.1f | Debug = %s | Champ de vision = %s"),
+	UE_LOG(LogPolice, Display, TEXT("  %s | Etat = %s | Point %d/%d%s | Position = (%.0f ; %.0f ; %.0f) | Preuves vues = %d | Joueur vu = %s | Vitesse x%.1f | Debug = %s | Champ de vision = %s | Lampe = %s"),
 		*GetActorNameOrLabel(),
 		*NomEnumPolice(Etat),
 		FMath::Min(IndexPoint + 1, NombrePoints), NombrePoints,
@@ -839,7 +837,8 @@ void APolicier::LoguerEtat() const
 		HeureDebutJoueurVu >= 0.0 ? TEXT("oui") : TEXT("non"),
 		MultiplicateurTemps,
 		bAfficherDebugVision ? TEXT("oui") : TEXT("non"),
-		(ChampVision && ChampVision->IsVisible()) ? TEXT("affiche") : TEXT("cache"));
+		(ChampVision && ChampVision->IsVisible()) ? TEXT("affiche") : TEXT("cache"),
+		!(LumiereLampe && LumiereLampe->IsVisible()) ? TEXT("eteinte") : (Etat == EEtatPolicier::Arret ? TEXT("UV") : TEXT("blanche")));
 }
 
 // ---------------------------------------------------------------------------

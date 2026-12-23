@@ -36,6 +36,8 @@ enum class EEtatOutil : uint8
  * L'acteur ne decide rien seul : c'est UInventaireComponent qui l'appelle
  * (Ranger, PrendreEnMain, Poser). Seule exception : Souiller, appele par le
  * nettoyage quand l'outil essuie du sang.
+ *
+ * T014 : Ranger, PrendreEnMain et Poser sont virtuelles ; AOutilLampeUV y regle sa lumiere.
  */
 UCLASS()
 class NETTOYEUR_API AOutil : public AActor
@@ -94,13 +96,13 @@ public:
 	 * Range l'outil dans la ceinture : physique et collision coupees, attache a
 	 * Support (la camera du joueur) pour voyager avec lui, cache.
 	 */
-	void Ranger(USceneComponent* Support);
+	virtual void Ranger(USceneComponent* Support);
 
 	/** Met l'outil en main : attache a Support (camera) au DecalageEnMain, visible, sans collision. */
-	void PrendreEnMain(USceneComponent* Support);
+	virtual void PrendreEnMain(USceneComponent* Support);
 
 	/** Detache l'outil et le pose a Position : visible, collision et physique retrouvees. */
-	void Poser(const FVector& Position, const FRotator& Rotation);
+	virtual void Poser(const FVector& Position, const FRotator& Rotation);
 
 	/**
 	 * Appele par le nettoyage apres un essuyage de sang avec cet outil.

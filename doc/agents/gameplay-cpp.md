@@ -4,6 +4,156 @@
 
 ---
 
+## T014 — Lampe UV, découverte des preuves, seau qui se redresse — 2026-12-23
+
+**Objectif :** trouver des preuves invisibles avec une lampe UV, laisser la police faire pareil à ses arrêts, et pouvoir remettre debout un seau renversé.
+**Étape du GDD :** étape 8, §7.1, §5.5 ; décisions D014, D019, D025, D043, D046.
+**Branche :** `tache/T014-lampe-uv` (pas de commit : l'orchestrateur commite).
+
+### 1. Fichiers créés / modifiés
+Tous les chemins sont sous `Source/Nettoyeur/`.
+- `Outils/OutilLampeUV.h/.cpp` — **créé** — la lampe : lumière, interrupteur, recherche des preuves, commande `Nettoyeur.LampeUV`.
+- `Evidence/LigneDeVue.h/.cpp` — **créé** — le test « voit-on cet acteur ? » (cône, portée, rayon), partagé par la lampe et la police.
+- `Outils/Outil.h` — modifié — `Ranger`, `PrendreEnMain`, `Poser` deviennent virtuelles.
+- `Outils/InventaireComponent.h/.cpp` — modifié — `BasculerOutilEnMain()`.
+- `Evidence/EvidenceComponent.h/.cpp` — modifié — `EstNonRevelee`, `PeutEtreReveleeParUV`, `DefinirSousLampeUV`, et un paramètre `bAvecLampeUV` pour la police.
+- `Evidence/EvidenceTypes.h` — modifié — commentaires seulement.
+- `PreuveNettoyable.h/.cpp` — modifié — une seule fonction décide de l'état visible ; paramètre de matériau `Revelation`.
+- `Police/Policier.h/.cpp` — modifié — lampe du policier, preuves UV vues à ses arrêts.
+- `PersonnageNettoyeur.h/.cpp` — modifié — `ActionAllumerOutil` ; l'outil en main est rangé quand le joueur quitte la maison.
+- `WidgetInteraction.h/.cpp` — modifié — ligne d'aide de la lampe.
+- `InteractionProfileComponent.h`, `InteractionComponent.cpp` — modifiés — réglage `bRedresserEnMain`.
+
+### 2. Implémentation du code
+
+#### 2.1 La lampe (`AOutilLampeUV`)
+Elle hérite d'`AOutil` : ramasser, ranger, lâcher et peser marchent sans rien réécrire. Elle ajoute une Spot Light et un interrupteur.
+
+<a id="notion-spot-light"></a>
+> **Notion nouvelle — Spot Light (lumière en cône)**
+> Une `USpotLightComponent` éclaire comme une lampe torche. *Outer Cone Angle* est le **demi-angle** du cône : 20 donne 40° d'ouverture. Entre *Inner Cone Angle* et lui, la lumière s'affaiblit jusqu'à 0. *Attenuation Radius* est la distance au-delà de laquelle elle n'éclaire plus rien. Une lumière qui bouge doit être en mobilité **Movable**. (Ajoutée à `doc/notions.md`.)
+
+**Ce qui est éclairé est ce qui est trouvé.** Au `BeginPlay`, le C++ copie `PorteeFaisceau` et `DemiAngleFaisceau` dans la lumière. Avec deux réglages séparés, le joueur pourrait éclairer une empreinte sans la trouver.
+
+**Le faisceau part de la caméra, pas du mesh.** Le mesh est tenu 25 cm à droite et 25 cm plus bas : son faisceau ne viserait pas le centre de l'écran. `PrendreEnMain` place donc la lumière 20 cm devant les yeux, dans l'axe. Elle est assez proche pour ne pas passer à travers un mur.
+
+**La recherche** (`ChercherPreuves`) tourne 10 fois par seconde avec une [minuterie](#notion-timer), seulement lampe allumée : pas de `Tick`. Pour chaque preuve « UV seulement » active :
+1. test du [cône](#notion-produit-scalaire), de la portée et du rayon ;
+2. dedans : `DefinirSousLampeUV(true)` et `MarquerDecouverte()` ;
+3. sortie du faisceau : `DefinirSousLampeUV(false)`.
+
+`bSousLampeUV` est un état passager. Il prévient l'apparence de la preuve, mais pas le registre : le score n'a pas à être recalculé.
+
+**Le clic gauche** sert déjà à armer le lancer (`IA_Lancer`, dans le graphe). J'ai lié la même action une deuxième fois en C++, comme `ActionUtiliser` en T007 : aucun nouvel Input Action, aucun graphe. Pas de conflit : prendre un objet range l'outil en main, et `BasculerOutilEnMain` ne fait rien si un objet est tenu.
+
+#### 2.2 Une preuve invisible… mais présente (`APreuveNettoyable`)
+`MettreAJourVisibilite()` est la seule fonction qui décide :
+
+| État | Acteur | Composants | Collision |
+|---|---|---|---|
+| Nettoyée | caché | — | coupée |
+| UV non découverte | **non caché** | cachés | coupée |
+| Sinon | visible | visibles | active |
+
+<a id="notion-cacher-composant-acteur"></a>
+> **Notion nouvelle — Cacher un acteur ou cacher ses composants**
+> `SetActorHiddenInGame(true)` cache tout l'acteur et met son drapeau `IsHidden()` à vrai. `Composant->SetHiddenInGame(true, true)` cache ce composant et ses enfants, mais l'acteur reste « non caché ». À l'écran, c'est pareil. Pour le code, non : ici `IsHidden()` veut dire « cet objet n'est plus là » (nettoyé, rangé dans une housse). (Ajoutée à `doc/notions.md`.)
+
+La police utilise `GetActeurVisible()`, qui rend `nullptr` pour un acteur caché : cacher l'acteur aurait rendu l'empreinte invisible pour elle aussi. Sans collision, la visée du joueur traverse la preuve : aucun prompt ne la trahit.
+
+La fonction réagit à `OnEvidenceChanged`. Une preuve créée en jeu, ou qui change de type avec `DefinirTypePreuve`, suit donc la règle toute seule (utile pour T015).
+
+**Apparence.** Si le matériau a un paramètre scalaire `Revelation`, il reçoit 1 dans le faisceau (et pour toute preuve visible à l'œil nu) ou `IntensiteMarqueUV` (0,25) hors du faisceau. Sans ce paramètre, la preuve découverte s'affiche normalement : pas joli, mais jouable.
+
+#### 2.3 Le test de vue partagé (`LigneDeVue`)
+Le policier avait déjà ce test. La lampe en est le deuxième cas concret : je l'ai déplacé dans un fichier commun au lieu de le copier. Pour les preuves visibles, le calcul est le même qu'avant.
+
+<a id="notion-tolerance-surface"></a>
+> **Notion nouvelle — Tolérance de surface dans un test de ligne de vue**
+> Une empreinte est posée à plat sur un mur, parfois un demi-millimètre **dedans**. Comme elle n'a pas de collision, le rayon qui la vise touche le mur et conclut « caché ». On accepte donc un point situé juste sous la surface touchée. La profondeur se mesure perpendiculairement à la surface : c'est le [produit scalaire](#notion-produit-scalaire) entre « point − impact » et la normale. (Ajoutée à `doc/notions.md`.)
+
+Ici : 2 cm de profondeur au plus, et 15 cm le long du rayon. L'autre face d'un mur de 20 cm reste donc cachée. La tolérance vaut 0 pour les preuves visibles.
+
+#### 2.4 La police (D046)
+`Regarder()` accepte les preuves UV seulement si `Etat == Arret`, avec `PorteeLampeUV` (500 cm) au lieu de `PorteeVision` (1500 cm). Une preuve UV rangée dans une housse n'est pas vue.
+
+`MettreAJourLampe()` est appelée à chaque changement d'état : blanche en marche, violette à l'arrêt, éteinte hors de la ronde. Son cône et sa portée sont ceux du regard. La ronde simulée n'a pas changé : le paramètre `bAvecLampeUV` vaut faux par défaut.
+
+#### 2.5 Le seau se redresse (`bRedresserEnMain`)
+`Grab` garde l'orientation de l'objet comme **cible** du [Physics Handle](#notion-physics-handle). Si le réglage est coché, la cible devient une orientation droite ; la prise, elle, se fait avec l'orientation réelle. Le ressort redresse donc l'objet progressivement, sans saut.
+
+<a id="notion-fquat-findbetween"></a>
+> **Notion nouvelle — `FQuat` et `FindBetweenNormals` : tourner par le plus court chemin**
+> Un `FRotator` décrit une orientation par trois angles, mais la même orientation peut s'écrire de plusieurs façons : un tangage de 180° se lit aussi « lacet + 180, roulis 180 ». Garder seulement le lacet peut alors faire faire un demi-tour à l'objet. Un `FQuat` (quaternion) décrit l'orientation sans cette ambiguïté. `FQuat::FindBetweenNormals(A, B)` donne la plus petite rotation qui amène la direction A sur la direction B. (Ajoutée à `doc/notions.md`.)
+
+On cherche la plus petite rotation qui amène « le haut du seau » vers le haut du monde, puis on garde le lacet obtenu. **Cas particulier :** complètement retourné, il y a une infinité de plus courts chemins. On bascule alors autour de l'avant du seau, qui garde sa direction.
+
+Conséquence : pour un objet très penché, le lacet final n'est pas le `Yaw` affiché avant la prise (essai : 26,6° avant, −20,3° après). C'est voulu : c'est le trajet le plus court.
+
+### 3. Configuration
+Aucune (ni `.Build.cs`, ni `.ini`). Réglages exposés :
+
+| Où | Réglage | Défaut |
+|---|---|---|
+| Lampe → *Lampe UV* | *Portee Faisceau* / *Demi Angle Faisceau* / *Intervalle Detection* | 400 cm / 20° / 0,1 s |
+| Lampe → *Lampe UV \| Debug* | *Afficher Debug Faisceau* | décoché |
+| `BP_Policier` → *Policier \| Lampe* | *Portee Lampe UV* | 500 cm |
+| `BP_Policier` → *Policier \| Lampe* | *Intensite Lampe UV* / *Intensite Lampe Marche* | 120 / 30 cd |
+| `BP_Policier` → *Policier \| Lampe* | *Couleur Lampe UV* / *Couleur Lampe Marche* | violet / blanc chaud |
+| Preuve → *Nettoyage \| Apparence* | *Nom Parametre Revelation* / *Intensite Marque UV* | `Revelation` / 0,25 |
+| Profil d'interaction → *Interactions* | *Redresser En Main* | décoché |
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi. Celles qui restent pour `editeur-contenu` et `rendu` sont dans la fiche T014, section « Réalisation gameplay-cpp ».
+
+### 5. Compilation et tests
+**Compilation :** éditeur fermé, `Build.bat` → `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+**Essais :** jeu lancé dans un processus séparé, sans image (`-nullrhi`), à 60 images/s fixes. À la main : Play, puis les mêmes gestes avec `Nettoyeur.LampeUV` dans la console. La lampe était la classe C++ seule, sans Blueprint ni matériau UV.
+
+| Essai (`Lvl_FirstPerson`) | Obtenu |
+|---|---|
+| Viser une preuve UV non découverte | la visée touche le sol derrière, aucun prompt |
+| Clic gauche, lampe en main | allumée ; la preuve apparaît, `Decouverte=oui` ; score et suspicion inchangés |
+| Regarder ailleurs / éteindre | reste découverte et visable, `SousLampe=non` |
+| Derrière un mur / décalée de 28° / à 522 cm | non trouvée, trois fois |
+| À 335 cm | trouvée |
+| Empreinte 0,6 mm sous la surface d'un mur / sur l'autre face | trouvée / non trouvée |
+| Preuve créée en jeu puis changée en empreinte | devient aussitôt invisible et non visable |
+| Chiffon en main | lampe rangée et éteinte, « E : Nettoyer (Chiffon) », preuve nettoyée ; la lampe ne la fait pas réapparaître |
+| Porter une caisse, lampe allumée | la lampe s'éteint et se range ; le clic gauche arme le lancer |
+| G (lâcher) | lampe éteinte |
+
+| Seau (réglages posés en mémoire, `BP_Seau` non modifié) | *Redresser En Main* décoché | coché |
+|---|---|---|
+| Couché (90°), 2 sens | reste à 94° en main, posé couché | 0,7° en main, posé debout |
+| Retourné (180°), 2 sens | reste retourné | 0,7° en main, posé debout, avant conservé |
+| Penché à 115° | reste à 119° | 0,7° en main, posé debout |
+
+Le redressement prend environ 1 s.
+
+**Police, `L_Maison`, ronde complète à vitesse 1 (69 s).** J'ai semé 220 paires de petites preuves, une visible et une UV à 25 cm, et 36 preuves UV nettoyées :
+- 113 preuves UV vues, **0 en marche**, la plus loin à 477 cm (portée 500) ;
+- 0 preuve nettoyée vue ;
+- 100 preuves visibles vues au-delà de 550 cm : la vue normale n'a pas raccourci ;
+- 4 preuves UV vues sans leur voisine : vérifié, la voisine était derrière un mur, pas elle.
+
+**`L_Maison` sans rien faire : 47 points, et non 40.** Les preuves visibles donnent toujours 40. Les 7 points de plus viennent d'`Empreinte_TableCuisine`, vue à la lampe UV à l'arrêt du point 6. Voir §7.
+
+**Piège rencontré :** pendant une partie, `set_editor_property` sur un acteur reconstruit ses composants. La caméra était remplacée et la lampe éclairait au mauvais endroit. Le défaut venait de mon essai, pas du jeu. La commande console `setnopec Classe Propriete Valeur` change la valeur sans reconstruire l'acteur.
+
+**Non testé :** tout ce qui se voit (couleur, intensité, ombres, marque discrète, lampe violette du policier), le paramètre `Revelation` (aucun matériau ne l'a), le vrai Blueprint de la lampe, la touche physique de la souris, quitter la maison lampe **allumée**, une ronde dans `Lvl_FirstPerson`, une preuve UV dans une housse.
+
+### 6. Git
+Aucun commit (consigne de l'orchestrateur).
+
+### 7. Résultat et points ouverts
+1. **À décider : `L_Maison` passe de 40 à 47 points.** La règle 3 de la fiche et le critère « toujours 40 points » se contredisent, car une empreinte UV est déjà placée dans la cuisine. Elle est désormais invisible, et ce niveau n'a pas de lampe : le joueur perd 7 points sur un seuil de 13 sans pouvoir l'éviter. Je n'ai rien contourné dans le code.
+2. Tant que `ActionAllumerOutil` n'est pas réglée, le journal affiche l'avertissement « une ou plusieurs actions d'outils ne sont pas renseignees ».
+3. Une preuve **sans type**, ou dont la liste *Outils Compatibles* est vide, accepte n'importe quel outil, donc aussi la lampe (`ComposantNettoyage`, hors de la fiche). Les empreintes demandent le chiffon : elles ne sont pas concernées.
+
+---
+
 ## T013 — Ajustements du Sprint 1 — 2026-12-22
 
 **Objectif :** score de la police en points, housse ouverte qui fuit et perd son contenu quand on la malmène, dépôts fiables (N2, N3), corps tiré au-dessus de la housse (N4), plus de « Tirer » sur un corps cloué.

@@ -280,6 +280,13 @@ void APersonnageNettoyeur::QuitterMaison()
         InteractionComponent->DesactiverVisee();
     }
 
+    // T014 : l'outil en main retourne dans la ceinture : la lampe UV s'éteint et son aide
+    // disparaît. Il reste attaché au joueur, donc emporté.
+    if (Inventaire)
+    {
+        Inventaire->RangerOutilEnMain();
+    }
+
     // 2. Immobile : DisableMovement passe le Character Movement en mode « None » (ni
     //    marche ni chute). Indispensable : sans collision, la gravité le ferait tomber
     //    sous le sol jusqu'à la limite basse du monde (Kill Z), qui DÉTRUIT le personnage.
@@ -360,6 +367,13 @@ void APersonnageNettoyeur::SetupPlayerInputComponent(UInputComponent* PlayerInpu
         Entrees->BindAction(ActionMolette, ETriggerEvent::Triggered, this, &APersonnageNettoyeur::EntreeMolette);
     }
 
+    // T014 : clic gauche pour la lampe UV. Même action que le bloc Lancer du graphe
+    // (IA_Lancer) : l'inventaire ne fait rien tant qu'un objet est porté.
+    if (ActionAllumerOutil)
+    {
+        Entrees->BindAction(ActionAllumerOutil, ETriggerEvent::Started, this, &APersonnageNettoyeur::EntreeAllumerOutil);
+    }
+
     // T007 : E pour Utiliser. Même action que le bloc Essuyer du graphe (IA_Essuyer) :
     // les deux liaisons se déclenchent, et c'est la cible visée qui décide laquelle
     // a un effet (voir ActionUtiliser).
@@ -373,7 +387,7 @@ void APersonnageNettoyeur::SetupPlayerInputComponent(UInputComponent* PlayerInpu
             TEXT("PersonnageNettoyeur : ActionUtiliser n'est pas renseignee (Class Defaults > Mission | Entrees), E n'active pas le bouton S'echapper."));
     }
 
-    if (!ActionRamasserOutil || !ActionLacherOutil || ActionsEmplacements.Num() == 0 || !ActionMolette)
+    if (!ActionRamasserOutil || !ActionLacherOutil || ActionsEmplacements.Num() == 0 || !ActionMolette || !ActionAllumerOutil)
     {
         UE_LOG(LogOutils, Warning,
             TEXT("PersonnageNettoyeur : une ou plusieurs actions d'outils ne sont pas renseignees (Class Defaults > Outils | Entrees)."));
@@ -393,6 +407,14 @@ void APersonnageNettoyeur::EntreeLacherOutil()
     if (Inventaire)
     {
         Inventaire->LacherOutilEnMain();
+    }
+}
+
+void APersonnageNettoyeur::EntreeAllumerOutil()
+{
+    if (Inventaire)
+    {
+        Inventaire->BasculerOutilEnMain();
     }
 }
 

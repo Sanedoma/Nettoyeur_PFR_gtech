@@ -1,6 +1,6 @@
 # T014 — Lampe UV et découverte des preuves
 
-**Statut :** En cours (démarrée le 2026-12-23)
+**Statut :** En cours (démarrée le 2026-12-23) — C++ fait et compilé ; reste `editeur-contenu` puis `rendu`, ensuite Prêt pour QA
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (outil, placement de test), puis `rendu` (lumière et apparence UV), puis `qa`
 **Branche :** `tache/T014-lampe-uv`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -40,13 +40,13 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 
 ## Fichiers et assets autorisés
 - Code : `Source/Nettoyeur/Outils/*`, `Evidence/*`, `Police/*`, `PreuveNettoyable.*`, `InteractionComponent.*`, `InteractionProfileComponent.*`, `PersonnageNettoyeur.*`, `WidgetInteraction.*`.
-- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), placement dans `Lvl_FirstPerson`.
+- Assets : `Content/Nettoyeur/Outils/` (`BP_Outil_LampeUV`, `DA_Outil_LampeUV`), `Content/Nettoyeur/Materiaux/`, `Content/Nettoyeur/Preuves/`, `BP_Policier`, `Content/Nettoyeur/Props/BP_Seau` (profil d'interaction), placement dans `Lvl_FirstPerson`, `L_Maison` (retrait de `Empreinte_TableCuisine` seulement).
 - Doc : la fiche, les journaux, `doc/notions.md`.
 
 ## Hors périmètre
 - Créer des empreintes ou des traces de pas en jeu (T015).
 - Un résidu UV laissé par le sang nettoyé : règle à décider avec le développeur, au plus tôt en T015.
-- Placer la lampe et des preuves UV dans `L_Maison`, et l'équilibrage (T019).
+- Placer la lampe et des preuves UV dans `L_Maison`, et l'équilibrage (T019). **Exception :** `Empreinte_TableCuisine`, déjà dans la cuisine, est retirée de `L_Maison` jusqu'à T019. Sinon, la police la verrait (7 points) alors que le joueur n'a pas de lampe pour la trouver. Sa position et ses réglages sont notés pour la remettre.
 - Le modèle 3D définitif de la lampe (piste art).
 
 ## Critères d'acceptation
@@ -66,6 +66,57 @@ Certaines preuves ne se voient pas à l'œil nu. Le joueur les trouve avec une l
 - Pas de Python sur les delegates de jeu, pas de `set_editor_property` en PIE, le fichier enregistré fait foi.
 - Ronde à vitesse 1. L'éditeur en arrière-plan tourne à environ 3 images/s : préférer un processus de jeu séparé pour les mesures.
 - Trois processus de jeu en parallèle au maximum.
+
+## Réalisation gameplay-cpp (2026-12-23)
+Code écrit, compilé (0 erreur, 0 avertissement) et essayé en jeu sans image. Détail et mesures : `doc/agents/gameplay-cpp.md`, entrée T014.
+
+### À décider avant la QA
+`L_Maison` sans rien faire donne **47 points, et non 40**. L'empreinte `Empreinte_TableCuisine` (7 points) est vue par la lampe UV de la police au point 6, comme le veut la règle 3. Elle est invisible pour le joueur, et ce niveau n'a pas de lampe avant T019. Le critère « toujours 40 points » ne peut donc pas être rempli tant que cette empreinte est là. Choix possibles :
+- retirer l'empreinte de `L_Maison` jusqu'à T019 (retour à 40) ;
+- placer dès maintenant une lampe et un chiffon accessibles ;
+- accepter 47 et corriger le critère.
+
+### Étapes pour `editeur-contenu`
+**A. Data Asset.** `Content/Nettoyeur/Outils/` → clic droit → **Divers** → **Data Asset** → `ToolDataAsset` → `DA_Outil_LampeUV` : *Nom Affiche* = `Lampe UV` ; *Poids* = **0,5** (proposition) ; *Devient Souille* = décoché. Ne l'ajouter à aucune liste *Outils Compatibles*.
+
+**B. Blueprint.** Même dossier → clic droit → **Classe Blueprint** → **Toutes les classes** → `OutilLampeUV` → `BP_Outil_LampeUV`. Ne pas dupliquer le chiffon : la classe parente serait fausse.
+1. **MeshOutil** : *Static Mesh* = `Cylinder` (moteur) ; *Échelle* ≈ (0,04 ; 0,04 ; 0,2) ; un matériau existant.
+2. **Class Defaults** → *Donnees Outil* = `DA_Outil_LampeUV` ; *Rotation En Main* : Y (Pitch) = **−90**, pour coucher le cylindre vers l'avant. Ajuster *Decalage En Main* à l'œil.
+3. Vérifier *Allowed Interactions* = [Ramasser].
+4. Ne pas déplacer **LumiereUV** : le code la replace devant la caméra. **Compiler**, **Enregistrer**.
+
+**C. Touche.** `BP_FirstPersonCharacter` → **Class Defaults** → *Outils | Entrees* → *Action Allumer Outil* = **`IA_Lancer`**. Ne pas toucher au graphe. **Compiler**, **Enregistrer**.
+
+**D. Seau.** `BP_Seau` → **InteractionProfile** → *Allowed Interactions* : retirer **Pull**, ajouter **Grab** et **Launch** ; cocher ***Redresser En Main***. **Compiler**, **Enregistrer**. Ne pas toucher à la collision (*Pawn* = Ignore) ni à la masse.
+
+**E. Placement dans `Lvl_FirstPerson`.** Une `BP_Outil_LampeUV` près des autres outils. Une empreinte UV existe déjà en (−40 ; 220 ; 210). En ajouter une sur un mur, une derrière un mur, et une à moins de 500 cm d'un arrêt du policier, dans son regard. Chaque empreinte : `BP_PreuveNettoyable`, *Type Preuve* = `DA_TypePreuve_Empreinte`, plate. Mettre le canal **Pawn** sur *Ignore* : une fois découverte, elle ne doit pas bloquer le joueur.
+
+### Besoins pour `rendu`
+- **Matériau d'empreinte** avec un paramètre scalaire nommé exactement **`Revelation`**, valeur par défaut **1**, dans le slot 0. Le code envoie 1 dans le faisceau et *Intensite Marque UV* (0,25) hors du faisceau. Un paramètre `Progression` (0 à 1), comme celui du sang, anime l'effacement s'il existe.
+- **Lampe du joueur :** composant **LumiereUV** → couleur, intensité, *Inner Cone Angle*. *Outer Cone Angle* et *Attenuation Radius* sont écrasés au lancement par *Demi Angle Faisceau* et *Portee Faisceau*.
+- **Lampe du policier :** `BP_Policier` → **Class Defaults** → *Policier | Lampe*. Ne pas régler le composant **LumiereLampe** : le code l'écrase. Vérifier que la tête et la casquette ne font pas d'ombre dans le faisceau.
+
+### Procédure QA
+Console : `Nettoyeur.LampeUV` écrit l'état de la lampe et de chaque preuve UV ; `Nettoyeur.LampeUV 1` ou `0` l'allume ou l'éteint.
+
+| Vérifier | Attendu |
+|---|---|
+| Viser une empreinte non découverte | rien à l'écran, aucun prompt ; `Decouverte=non Visable=non` |
+| Lampe en main | ligne « Clic gauche : Allumer la lampe », puis « Éteindre la lampe » |
+| L'éclairer à moins de 400 cm | elle apparaît ; `Decouverte=oui SousLampe=oui` ; `Nettoyeur.Score` inchangé |
+| Derrière un mur, à plus de 400 cm, à plus de 20° du centre de l'écran | `Decouverte=non` |
+| Détourner la lampe | `SousLampe=non Visable=oui`, marque discrète |
+| Prendre le chiffon, E | la lampe s'éteint ; l'empreinte s'efface et ne revient pas sous la lampe |
+| Porter un objet, lampe allumée, puis clic gauche | la lampe se range, le lancer s'arme |
+| Ranger, G, quitter la maison | la lampe s'éteint |
+| Seau debout, couché, retourné | il se porte ; droit en 1 s environ ; reposé debout ; pas de « Tirer » |
+| Caisse ou morceau de corps penché | garde son inclinaison en main |
+| Ronde dans `L_Maison`, vitesse 1 | lampe blanche en marche, violette à l'arrêt ; journal `voit la preuve Empreinte_TableCuisine … a la lampe UV` à l'arrêt du point 6 ; total **47** (40 sans l'empreinte) |
+| Même ronde, empreinte nettoyée | elle n'est pas vue |
+
+Pour changer un réglage en jeu, utiliser `setnopec Classe Propriete Valeur` : `set_editor_property` reconstruit l'acteur et fausse l'essai.
+
+**Pas encore testé :** tout le visuel, le paramètre `Revelation`, le vrai Blueprint de la lampe, la touche physique, quitter la maison lampe allumée, une ronde dans `Lvl_FirstPerson`, une preuve UV dans une housse.
 
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*

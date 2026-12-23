@@ -106,6 +106,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventaire")
 	void SelectionPrecedente();
 
+	/**
+	 * T014 : clic gauche. Allume ou eteint l'outil en main s'il a un interrupteur
+	 * (la lampe UV), puis previent la barre et le prompt. Sans effet (faux) avec un
+	 * autre outil, mains vides, ou si un objet est porte (le clic gauche arme le lancer).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire")
+	bool BasculerOutilEnMain();
+
 	/** Range l'outil en main dans sa ceinture (mains vides). Sans effet si rien n'est en main. */
 	UFUNCTION(BlueprintCallable, Category = "Inventaire")
 	void RangerOutilEnMain();

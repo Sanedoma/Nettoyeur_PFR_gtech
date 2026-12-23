@@ -51,31 +51,36 @@ void APreuveNettoyable::BeginPlay()
 
     ProgressionAffichee = GetProgressionNettoyage();
 
-    // Une preuve reglee Neutralisee dans l'editeur commence cachee.
-    if (EstNettoyee())
+    // Commencent cachees : une preuve reglee Neutralisee dans l'editeur, et une preuve
+    // UV pas encore decouverte (T014). Les autres gardent leurs reglages d'origine.
+    if (EstNettoyee() || (ComposantPreuve && ComposantPreuve->EstNonRevelee()))
     {
-        MettreAJourEtatNettoyage();
+        MettreAJourVisibilite();
     }
 
     UMaterialInterface* MateriauSource =
         MeshPreuve ? MeshPreuve->GetMaterial(0) : nullptr;
-    if (!MateriauSource || NomParametreProgression.IsNone())
+    if (!MateriauSource)
     {
         return;
     }
 
-    // On ne cree le materiau dynamique que si le materiau declare le parametre :
-    // le cube de test (materiau sans "Progression") garde son materiau d'origine.
+    // On ne cree le materiau dynamique que si le materiau declare l'un des parametres :
+    // le cube de test (materiau sans parametre) garde son materiau d'origine.
     TArray<FMaterialParameterInfo> InfosParametres;
     TArray<FGuid> IdsParametres;
     MateriauSource->GetAllScalarParameterInfo(InfosParametres, IdsParametres);
 
-    const bool bParametreTrouve = InfosParametres.ContainsByPredicate(
-        [this](const FMaterialParameterInfo& Info)
-        {
-            return Info.Name == NomParametreProgression;
-        });
-    if (!bParametreTrouve)
+    const auto AParametre = [&InfosParametres](const FName& Nom)
+    {
+        return !Nom.IsNone() && InfosParametres.ContainsByPredicate(
+            [&Nom](const FMaterialParameterInfo& Info)
+            {
+                return Info.Name == Nom;
+            });
+    };
+    bMateriauAProgression = AParametre(NomParametreProgression);
+    if (!bMateriauAProgression && !AParametre(NomParametreRevelation))
     {
         return;
     }
@@ -107,7 +112,7 @@ void APreuveNettoyable::Tick(float DeltaSeconds)
     ProgressionAffichee = Cible;
     AppliquerApparence();
     SetActorTickEnabled(false);
-    MettreAJourEtatNettoyage();
+    MettreAJourVisibilite();
 }
 
 void APreuveNettoyable::Essuyer()
@@ -152,13 +157,23 @@ bool APreuveNettoyable::PeutEtreEssuyee() const
 {
     // Exiger Intensite > 0 : une preuve remise Active a intensite 0 (commande de
     // test) n'a plus rien a essuyer ; elle ne propose donc pas « Nettoyer ».
+    // T014 : une preuve UV non decouverte ne se nettoie pas « a l'aveugle ».
     return ComposantPreuve
+        && !ComposantPreuve->EstNonRevelee()
         && ComposantPreuve->Etat == EEvidenceState::Active
         && ComposantPreuve->Intensite > 0.0f;
 }
 
 void APreuveNettoyable::GererChangementPreuve(UEvidenceComponent* Preuve)
 {
+    // T014 : decouverte, ou changement de type : tout de suite, meme si un essuyage est
+    // en cours d'animation. (Une preuve nettoyee, elle, attend la fin de son effacement.)
+    if (!EstNettoyee() && ComposantPreuve && ComposantPreuve->EstNonRevelee() != bCacheeNonRevelee)
+    {
+        MettreAJourVisibilite();
+    }
+    AppliquerApparence();
+
     SuivreProgression();
 }
 
@@ -168,14 +183,14 @@ void APreuveNettoyable::SuivreProgression()
 
     // Rien a animer : pas de parametre dans le materiau, duree nulle, ou seul
     // l'etat a change (ex. Neutralisee par une commande). Application immediate.
-    if (!MateriauDynamique
+    if (!bMateriauAProgression
         || DureeAnimationEssuyage <= 0.0f
         || FMath::IsNearlyEqual(ProgressionAffichee, Cible))
     {
         SetActorTickEnabled(false);
         ProgressionAffichee = Cible;
         AppliquerApparence();
-        MettreAJourEtatNettoyage();
+        MettreAJourVisibilite();
         return;
     }
 
@@ -189,18 +204,47 @@ void APreuveNettoyable::SuivreProgression()
 
 void APreuveNettoyable::AppliquerApparence()
 {
-    if (MateriauDynamique)
+    if (!MateriauDynamique)
+    {
+        return;
+    }
+
+    if (bMateriauAProgression)
     {
         MateriauDynamique->SetScalarParameterValue(
             NomParametreProgression, ProgressionAffichee);
     }
+
+    // T014 : une preuve UV hors du faisceau n'est qu'une marque discrete. Un materiau
+    // sans ce parametre ignore la valeur.
+    const bool bMarqueDiscrete = ComposantPreuve
+        && ComposantPreuve->Visibilite == EEvidenceVisibilite::UVSeulement
+        && !ComposantPreuve->bSousLampeUV;
+    MateriauDynamique->SetScalarParameterValue(
+        NomParametreRevelation, bMarqueDiscrete ? IntensiteMarqueUV : 1.0f);
 }
 
-void APreuveNettoyable::MettreAJourEtatNettoyage()
+void APreuveNettoyable::MettreAJourVisibilite()
 {
     // L'apparence suit l'etat dans les deux sens : neutralisee -> cachee et
     // traversable ; redevenue non neutralisee (commande de test) -> visible.
     const bool bNettoyee = EstNettoyee();
+    const bool bNonRevelee = ComposantPreuve && ComposantPreuve->EstNonRevelee();
+
     SetActorHiddenInGame(bNettoyee);
-    SetActorEnableCollision(!bNettoyee);
+
+    // Sans collision, ni la visee du joueur ni ses pas ne trahissent une preuve UV cachee.
+    SetActorEnableCollision(!bNettoyee && !bNonRevelee);
+
+    // Preuve UV non decouverte : on cache ses COMPOSANTS, pas l'acteur. Un acteur cache
+    // veut dire « plus la » pour la police (UEvidenceComponent::GetActeurVisible), alors
+    // que cette preuve est bien la et que sa lampe UV doit la trouver.
+    if (bNonRevelee != bCacheeNonRevelee)
+    {
+        bCacheeNonRevelee = bNonRevelee;
+        if (USceneComponent* Racine = GetRootComponent())
+        {
+            Racine->SetHiddenInGame(bNonRevelee, true);
+        }
+    }
 }

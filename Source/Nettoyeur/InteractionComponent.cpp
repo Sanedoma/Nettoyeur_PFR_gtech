@@ -11,6 +11,32 @@
 #include "Kismet/GameplayStaticsTypes.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 
+namespace
+{
+    /**
+     * Orientation droite (tangage et roulis nuls) la plus proche de Actuelle.
+     * On ne peut pas juste garder Actuelle.Yaw : pour un objet couché ou retourné, une même
+     * orientation s'écrit de plusieurs façons en FRotator (un tangage de 180° se lit
+     * « lacet + 180, roulis 180 ») et l'objet ferait un demi-tour en se redressant.
+     */
+    FRotator CalculerRotationDroite(const FRotator& Actuelle)
+    {
+        const FQuat Rotation = Actuelle.Quaternion();
+        const FVector Haut = Rotation.GetUpVector();
+
+        // Complètement retourné : tous les axes horizontaux conviennent. On bascule autour
+        // de l'avant de l'objet (alors horizontal), qui garde ainsi sa direction.
+        if (Haut.Z < -0.99f)
+        {
+            return FRotator(0.f, Rotation.GetForwardVector().Rotation().Yaw, 0.f);
+        }
+
+        // Plus petite rotation qui amène le haut de l'objet vers le haut du monde.
+        const FQuat Droite = FQuat::FindBetweenNormals(Haut, FVector::UpVector) * Rotation;
+        return FRotator(0.f, Droite.Rotator().Yaw, 0.f);
+    }
+}
+
 UInteractionComponent::UInteractionComponent()
 {
     PrimaryComponentTick.bCanEverTick = true;
@@ -250,15 +276,25 @@ void UInteractionComponent::Grab()
     GetViewPoint(ViewLocation, ViewRotation);
 
     const FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
-    HeldTargetRotation = Primitive->GetComponentRotation();
+    const FRotator RotationPrise = Primitive->GetComponentRotation();
+    HeldTargetRotation = RotationPrise;
     HeldTargetLocation = DesiredLocation;
     bIsGrabbing = true;
+
+    // T014 : l'objet vise une position droite (seau renversé). La PRISE se fait avec son
+    // orientation réelle ; seule la cible change, et le ressort angulaire du Physics
+    // Handle le redresse progressivement (UpdateHold lui donne la cible à chaque image).
+    const UInteractionProfileComponent* Profil = CurrentFocus->FindComponentByClass<UInteractionProfileComponent>();
+    if (Profil && Profil->bRedresserEnMain)
+    {
+        HeldTargetRotation = CalculerRotationDroite(RotationPrise);
+    }
 
     PhysicsHandle->GrabComponentAtLocationWithRotation(
         Primitive,
         NAME_None,
         Primitive->GetComponentLocation(),
-        HeldTargetRotation);
+        RotationPrise);
 
     if (IsHoldingObject())
     {
@@ -288,7 +324,7 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
     GetViewPoint(ViewLocation, ViewRotation);
 
     // Grab suit la position complète de la caméra, mais conserve la rotation
-    // exacte de l'objet enregistrée au moment de la saisie.
+    // choisie au moment de la saisie (celle de l'objet, ou redressée : bRedresserEnMain).
     if (bIsGrabbing)
     {
         FVector DesiredLocation = ViewLocation + ViewRotation.Vector() * HoldDistance;
