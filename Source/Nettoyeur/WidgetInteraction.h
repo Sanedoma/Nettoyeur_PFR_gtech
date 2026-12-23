@@ -34,6 +34,7 @@ class UTextBlock;
  * sur un corps cloué, ligne Décrocher (« E : Décrocher (Pied-de-biche) » ou
  * « Il faut un pied-de-biche ») et barre de progression du décrochage.
  * T013 : pas de ligne Pull sur un corps encore cloué.
+ * T014 : lampe UV en main, une ligne rappelle la touche, même sans rien viser.
  */
 UCLASS()
 class NETTOYEUR_API UWidgetInteraction : public UUserWidget
@@ -56,6 +57,14 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Prompt")
 	FText TexteOutilRequis;
+
+	/** T014 : ligne affichée quand la lampe UV est en main et éteinte. Vide = pas de ligne. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Prompt")
+	FText TexteAllumerLampe;
+
+	/** T014 : ligne affichée quand la lampe UV est en main et allumée. Vide = pas de ligne. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Prompt")
+	FText TexteEteindreLampe;
 
 protected:
 	/** Texte du prompt (élément « TexteInteraction » du Concepteur, obligatoire). */

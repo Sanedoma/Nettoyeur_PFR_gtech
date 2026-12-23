@@ -141,6 +141,28 @@ void UEvidenceComponent::MarquerDecouverte()
 	}
 }
 
+bool UEvidenceComponent::PeutEtreReveleeParUV() const
+{
+	return Visibilite == EEvidenceVisibilite::UVSeulement
+		&& Etat == EEvidenceState::Active
+		&& !EstEvacuee()
+		&& GetOwner() && !GetOwner()->IsHidden();
+}
+
+void UEvidenceComponent::DefinirSousLampeUV(bool bEclairee)
+{
+	if (bEclairee == bSousLampeUV)
+	{
+		return;
+	}
+
+	bSousLampeUV = bEclairee;
+
+	// Seulement les abonnes de la preuve (son apparence) : le score ne depend pas de la
+	// lampe, inutile de faire recalculer le registre.
+	OnEvidenceChanged.Broadcast(this);
+}
+
 void UEvidenceComponent::DefinirEmplacement(EEvidenceEmplacement NouvelEmplacement)
 {
 	if (NouvelEmplacement == Emplacement)
@@ -200,20 +222,24 @@ float UEvidenceComponent::GetContributionMaximale() const
 	return Etat == EEvidenceState::Invalide ? 0.0f : Gravite;
 }
 
-bool UEvidenceComponent::PeutEtreVueParPolice() const
+bool UEvidenceComponent::PeutEtreVueParPolice(bool bAvecLampeUV) const
 {
-	// D024 / D025 : la police ne voit qu'a l'oeil nu. Une preuve nettoyee
+	// D046 : a l'oeil nu, ou sous la lampe UV d'un policier a l'arret.
+	const bool bVisibilitePermise = Visibilite == EEvidenceVisibilite::Directe
+		|| (bAvecLampeUV && Visibilite == EEvidenceVisibilite::UVSeulement);
+
+	// D024 / D025 : sans lampe, la police ne voit qu'a l'oeil nu. Une preuve nettoyee
 	// (Neutralisee), cachee (Masquee) ou incoherente (Invalide) n'est pas vue.
 	// T008 : une preuve evacuee dehors n'est plus dans la maison que la police inspecte.
 	return !bVueParPolice
 		&& Etat == EEvidenceState::Active
 		&& !EstEvacuee()
-		&& Visibilite == EEvidenceVisibilite::Directe;
+		&& bVisibilitePermise;
 }
 
-bool UEvidenceComponent::MarquerVueParPolice()
+bool UEvidenceComponent::MarquerVueParPolice(bool bAvecLampeUV)
 {
-	if (!PeutEtreVueParPolice())
+	if (!PeutEtreVueParPolice(bAvecLampeUV))
 	{
 		return false;
 	}

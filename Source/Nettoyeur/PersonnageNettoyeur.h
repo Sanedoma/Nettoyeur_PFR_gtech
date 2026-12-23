@@ -69,6 +69,14 @@ public:
 	TObjectPtr<UInputAction> ActionMolette;
 
 	/**
+	 * T014 : clic gauche pour allumer / éteindre la lampe UV en main. Régler sur IA_Lancer :
+	 * la même touche arme le lancer (bloc du graphe, inchangé) quand un objet est porté, et
+	 * agit sur la lampe sinon. Porter un objet range l'outil en main : jamais les deux à la fois.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outils|Entrees")
+	TObjectPtr<UInputAction> ActionAllumerOutil;
+
+	/**
 	 * T007 : touche E pour l'interaction Utiliser (bouton « S'echapper » ; T009 : housse,
 	 * et Decrocher sur un corps cloue). Regler sur
 	 * IA_Essuyer : la meme touche sert a Nettoyer et a Utiliser, la cible visee decide
@@ -180,6 +188,7 @@ private:
 	void EntreeLacherOutil();
 	void EntreeEmplacement(int32 Index);
 	void EntreeMolette(const FInputActionValue& Valeur);
+	void EntreeAllumerOutil();
 
 	/**
 	 * Touche E (T007, T009) : selon la cible visée et son profil, Utiliser (bouton

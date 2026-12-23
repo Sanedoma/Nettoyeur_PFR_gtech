@@ -4,6 +4,136 @@
 
 ---
 
+## T014 — Lampe UV, empreintes de test, seau à porter — 2026-12-23
+
+**Objectif :** donner au joueur une vraie lampe UV à ramasser, des empreintes à trouver dans le niveau de test, et un seau qui se porte et se redresse.
+**Étape du GDD :** étape 8, §7.1 et §5.5 ; décisions D045, D046.
+**Branche :** `tache/T014-lampe-uv` (**aucun commit** : l'orchestrateur commite).
+
+> Fait par le MCP Unreal. Le §4 donne les gestes équivalents ; je ne les ai pas rejoués à la souris.
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Outils/DA_Outil_LampeUV.uasset` — créé — fiche de l'outil (nom, poids).
+- `Content/Nettoyeur/Outils/BP_Outil_LampeUV.uasset` — créé — la lampe.
+- `Content/FirstPerson/Blueprints/BP_FirstPersonCharacter.uasset` — modifié — un réglage dans *Class Defaults* ; graphe non touché.
+- `Content/Nettoyeur/Props/BP_Seau.uasset` — modifié — se porte au lieu de se tirer.
+- `Content/Nettoyeur/Maps/L_Maison.umap` — modifié — une empreinte retirée.
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/` — quatre fichiers créés (la lampe et trois empreintes), un modifié (`2/4K/88L8…`, l'empreinte déjà présente). Voir [One File Per Actor](#notion-ofpa).
+- `doc/taches/T014-lampe-uv.md`, `doc/notions.md`, ce journal.
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Aucun réglage de projet modifié.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.1 La fiche de l'outil
+1. **Navigateur de contenu (Content Browser)** → `Contenu/Nettoyeur/Outils` → clic droit → **Divers (Miscellaneous)** → **Data Asset** → `ToolDataAsset` → nom `DA_Outil_LampeUV`.
+2. Double-clic : *Nom Affiche* = `Lampe UV` ; *Poids* = **0,5** ; *Devient Souille* **décoché**. **Enregistrer (Save)**.
+
+Elle n'est dans aucune liste *Outils Compatibles* : la lampe ne nettoie donc pas les empreintes.
+
+#### 4.2 Le Blueprint de la lampe
+1. Même dossier → clic droit → **Classe Blueprint (Blueprint Class)** → **Toutes les classes (All Classes)** → `OutilLampeUV` → nom `BP_Outil_LampeUV`. Dupliquer le chiffon donnerait la mauvaise classe parente.
+2. Composant **MeshOutil** : *Static Mesh* = `Cylinder` (contenu du moteur) ; *Échelle (Scale)* = **0,04 / 0,04 / 0,2**, soit 4 cm de diamètre et 20 cm de long ; *Matériau* élément 0 = `MI_Corps_Metal` (gris, provisoire).
+3. **Class Defaults** → *Donnees Outil* = `DA_Outil_LampeUV` ; *Rotation En Main* → Y (Pitch) = **−90**. Un cylindre est debout : −90 le couche, le haut vers l'avant.
+4. *Decalage En Main* laissé à **45 / 25 / −25** : sur la capture, la lampe est en bas à droite, pointée vers l'avant, et ne cache ni le centre ni la ceinture.
+5. **LumiereUV** non touchée. **Compiler (Compile)**, **Enregistrer**.
+
+#### 4.3 La touche
+`Contenu/FirstPerson/Blueprints/BP_FirstPersonCharacter` → **Class Defaults** → *Outils | Entrees* → *Action Allumer Outil* : vide → **`IA_Lancer`**. **Compiler**, **Enregistrer**. L'avertissement « actions d'outils ne sont pas renseignees » disparaît.
+
+#### 4.4 Le seau
+`BP_Seau` → composant **InteractionProfile** → *Allowed Interactions* : [Pull] → **[Grab, Launch]** ; *Redresser En Main* **coché**. **Compiler**, **Enregistrer**.
+L'acteur du niveau en hérite sans être réenregistré. Je l'ai laissé en (50 ; −190 ; 211) : debout au sol, c'est une place logique.
+
+#### 4.5 Placer la lampe et les empreintes
+Ouvre `Contenu/FirstPerson/Lvl_FirstPerson`.
+1. Glisse `BP_Outil_LampeUV` : *Position* **250 / −85 / 212,5**, *Rotation* Y (Pitch) **90** (couchée).
+2. Glisse trois fois `BP_PreuveNettoyable`. Pour chacune : *Échelle* **0,25 / 0,25 / 0,005** ; composant **ComposantPreuve** → *Type Preuve* = `DA_TypePreuve_Empreinte`.
+
+| Nom | Position | Rotation X (Roll) |
+|---|---|---|
+| `Empreinte_Mur` | 87,5 / 350 / 287,5 | −90 |
+| `Empreinte_DerriereMur` | 87,5 / 370 / 312,5 | 90 |
+| `Empreinte_ArretPolice` | −162,5 / −72,5 / 210 | 0 |
+
+3. Sur ces trois-là **et** sur l'ancienne `BP_PreuveNettoyable` : composant **MeshPreuve** → **Collision** → *Collision Presets* = **Custom** → ligne **Pawn** = **Ignore** ([collision personnalisée](#notion-collision-custom)).
+4. **Fichier → Tout enregistrer (Save All)**.
+
+La position tombe sur un **coin** : le pivot de `SM_Cube` n'est pas au centre. Le centre est à 12,5 cm.
+
+<a id="notion-face-objet-plat"></a>
+> **Notion nouvelle — De quel côté regarde un objet plat**
+> Un objet plat posé au sol montre sa face du dessus : son axe **+Z local** (la flèche bleue). Sur un mur, c'est encore cette face que le joueur doit voir : on tourne l'objet jusqu'à ce que la flèche bleue sorte du mur. Pour la vérifier, passe le repère du viewport en **local** (icône globe / cube). Avec la rotation inverse, l'objet est au même endroit mais montre son dessous : invisible avec un cube uni, faux dès qu'il a un motif. (Ajoutée à `doc/notions.md`.)
+
+Je m'étais d'abord trompé de sens sur les deux empreintes du mur ; corrigé avant d'enregistrer.
+
+#### 4.6 Retirer l'empreinte de `L_Maison`
+1. Ouvre `Contenu/Nettoyeur/Maps/L_Maison`. Dans l'**Organiseur (Outliner)**, dossier `Preuves`, sélectionne `Empreinte_TableCuisine`.
+2. Note ses réglages (flèches de réinitialisation dans **Détails** = [valeurs surchargées](#notion-valeur-surchargee)). Ils sont dans la fiche T014.
+3. **Suppr**, puis `Ctrl+S`.
+
+Contrôle : j'ai comparé tous les acteurs avant le retrait et après relecture du disque (nom, classe, dossier, tags, positions, meshes, matériaux, collisions, type de preuve). 103 → 102 acteurs, un seul retiré, **aucun autre changement**.
+
+À l'enregistrement, l'éditeur a affiché « Extraction impossible depuis le contrôle de révision » pour `L_Maison`. Le fichier a bien été écrit : la relecture ci-dessus le prouve.
+
+#### 4.7 La lampe orange du niveau de test (retouche de l'orchestrateur, 2026-12-23)
+`Lvl_FirstPerson` → **Organiseur (Outliner)** → `PointLight_Orange` → **Détails** → *Lumière (Light)* → *Intensité (Intensity)* : **8 000 → 60** candelas, comme les pièces de `L_Maison` → **Ctrl+S**. À 8 000, elle noyait le violet de la lampe UV. Couleur et position inchangées. Fait par script.
+
+#### 4.8 Chronomètre en haut, textes lisibles (retouche de l'orchestrateur, 2026-12-23)
+1. `Content/Nettoyeur/Mission/WBP_HudMission` → **Concepteur (Designer)** → `TexteChrono` → **Détails** → *Emplacement (Slot)* → **Ancres (Anchors)** : préréglage **haut-centre** au lieu de **centre** ; *Position* 0 / 30 ; *Alignement* 0,5 / 0. L'ancre est le point de l'écran d'où se mesure la position : avec l'ancre au centre, « 30 » voulait dire 30 sous le viseur.
+2. Même élément → *Apparence* → **Police (Font)** → **Réglages de contour (Outline Settings)** : *Taille* **2**, *Couleur* noir, opacité 0,9.
+3. `Content/Nettoyeur/WBP_Interaction` → `TexteInteraction` : même contour. Position inchangée.
+4. **Compiler**, **Enregistrer** les deux.
+
+Un contour plutôt qu'un fond : le texte est caché par le C++ quand il est vide, mais un fond séparé resterait affiché. Fait par script.
+
+### 5. Compilation et tests
+**Compilation :** aucune (pas de code). Blueprints compilés sans erreur.
+
+**Relecture depuis le disque**, dans un processus de jeu neuf : parent, références, réglages des tableaux ci-dessus présents ; seau placé [Grab, Launch], redressement oui, *Pawn* = Ignore, 1,2 kg ; lampe 0,5 kg.
+
+**En jeu, `Lvl_FirstPerson`, sans image, 60 images/s.** Les actions des touches sont envoyées par script. À la main : Play, puis F, 1, clic gauche.
+
+| Essai | Obtenu |
+|---|---|
+| Viser la lampe à 1,8 m | « F : Ramasser (Lampe UV) » |
+| F, puis 1 | rangée dans l'emplacement 1, puis en main ; « Clic gauche : Allumer la lampe » |
+| Viser `Empreinte_Mur`, lampe éteinte | la visée touche le mur, aucun prompt de l'empreinte |
+| Clic gauche | allumée ; `Empreinte_Mur` découverte et visable ; `Empreinte_DerriereMur` non ; « Éteindre la lampe » |
+| Se détourner, éteindre | elle reste découverte ; « Il faut : Chiffon » |
+| Seau couché (82°), prendre | 0,3° en main après 2 s ; reposé debout |
+| Seau retourné (180°), prendre | 0,4° en main ; reposé debout |
+| Clic gauche en portant le seau | arme le lancer |
+| Lampe au sol pendant 90 s | glisse de 2 cm puis reste immobile |
+| Avertissement sur la touche non réglée | absent ; aucun Warning ni Error dans les trois journaux d'essai |
+
+**Rondes complètes, vitesse 1, 60 images/s :**
+
+| Niveau, sans rien faire | Preuves vues | Suspicion |
+|---|---|---|
+| `L_Maison` | 11 | **40** |
+| `Lvl_FirstPerson` | 7, dont `Empreinte_ArretPolice` (point 3) et `Empreinte_Mur` (point 4) à l'UV | 44 |
+
+**Dans l'éditeur, avec image :** la lampe se ramasse, s'allume et révèle `Empreinte_Mur` ; captures regardées. À 3 images/s en arrière-plan, le seau retourné n'était qu'à 37° après 2 s et je l'ai reposé couché. Le même essai passe à 60 images/s : c'est la lenteur de l'éditeur, pas un réglage.
+
+### 6. Git
+Aucun commit.
+
+### 7. Résultat et points ouverts
+- L'aspect UV des empreintes et les lumières restent à faire par `rendu`. Sous la lumière orange de `Lvl_FirstPerson`, le faisceau se voit à peine.
+- L'empreinte déjà présente dépasse seulement en partie de la caisse `BP_ObjetPull_Test`, posée dessus. Je n'ai déplacé ni l'une ni l'autre.
+- La police voit aussi `Empreinte_Mur` : voulu ou non, cela ne gêne pas les essais.
+- **Pas testé :** la vraie touche de la souris, le chiffon sur ces empreintes, G lampe allumée, `Empreinte_DerriereMur` éclairée depuis l'arrière, l'empreinte sous la caisse.
+
+### 8. Pièges pour le fil pédagogique
+- Dupliquer un autre outil pour faire la lampe : la classe parente serait fausse.
+- Coller un objet plat au mur à l'envers : rien ne le montre tant que le matériau est uni.
+- Juger un ressort physique dans un éditeur à 3 images/s.
+
 ## A001 — Import du seau (test du pipeline) et `BP_Seau` — 2026-12-22
 
 **Objectif :** faire entrer dans le jeu le premier objet modélisé dans Blender, le rendre tirable (touche R), et vérifier par des mesures les réglages d'import de `doc/art/pipeline.md` §8.

@@ -4,6 +4,94 @@
 
 ---
 
+## QA T014 — Lampe UV et découverte des preuves — 2026-12-23
+**Verdict :** ✅ **Validé QA**, en attente du développeur. Aucun défaut bloquant ; trois défauts mineurs (D1 à D3).
+Testé sur `tache/T014-lampe-uv`, commit `11a147b`. Rien n'a été corrigé, enregistré ni commité.
+
+### Comment les tests ont été faits
+- **Règles et physique :** processus de jeu séparés, sans image, pas fixe de 60 images/s, sur les assets enregistrés. Les vraies *Input Actions* sont envoyées par script. Le joueur et certains objets sont placés par script.
+- **Images :** processus de jeu avec rendu hors écran, pas fixe de 30 images/s, captures regardées. Dans `L_Maison`, la lampe et les empreintes sont ajoutées en mémoire.
+- **Aucune vraie souris, aucun clavier.**
+
+### Compilation
+Éditeur fermé, `Build.bat … -Rebuild` : tout le module recompilé, `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+### Critères d'acceptation
+- [x] **Compilation** — ci-dessus.
+- [x] **Lampe** — F, touche 1, clic (allume), clic (éteint) : l'aide suit. Elle s'éteint quand on la range, change d'outil (touche ou molette), la lâche avec G, prend un objet (Porter ou Tirer) ou s'échappe avec le bouton. Objet porté : le clic arme le lancer, départ à 1 072 cm/s.
+- [x] **Non découverte** — 4 empreintes visées au chiffon puis à la lampe éteinte : aucun prompt, E sans effet, rien sur les captures.
+- [x] **Découverte** — trouvée à 398 cm, pas à 402, ni à 450, 500, 560 et 615 cm. Trouvée à 18°, pas à 19,5° ni au-delà. `Empreinte_DerriereMur` : non depuis l'avant, ni en lumière rasante ; oui depuis l'arrière.
+- [x] **Nettoyage** — 4 essuyages au chiffon, lampe rangée. Rééclairées : rien ne revient.
+- [x] **Police** — voir le tableau.
+- [x] **Score et suspicion** — inchangés à l'allumage et à la découverte (89,394 avant et après ; suspicion 0).
+- [x] **Seau** — debout, couché (3 sens), retourné, penché : 0,1 à 0,6° en main, droit en moins de 0,9 s, reposé à 0°. Prompt « Porter », jamais « Tirer ». Il se lance. Caisse, couteau et bras inclinés à 90° restent entre 90 et 92° en main.
+- [x] **Non-régression** — ci-dessous.
+- [x] **Journaux d'exécution** — aucun Warning ni Error du jeu.
+- [ ] **Journaux, notions, Fil pédagogique** — journaux et notions conformes, sauf D3. Le Fil se remplit à la validation.
+
+| Ronde complète, vitesse 1 | Suspicion | Preuves vues |
+|---|---|---|
+| `L_Maison`, sans rien faire | **40** | 11 |
+| `Lvl_FirstPerson`, sans rien faire | **44** | 7, dont 2 à l'UV, à l'arrêt |
+| `Lvl_FirstPerson`, `Empreinte_ArretPolice` nettoyée, caisse enlevée | 44 | la nettoyée n'est pas vue (−7) ; celle de dessous la caisse l'est (+7) |
+
+**`L_Maison` semée d'environ 110 empreintes :** 57 vues à l'UV, **0 en marche** alors que 58 étaient à portée et sans obstacle à un moment de la marche. La plus loin est à 498 cm (portée 500). À l'arrêt, 38 étaient cachées par un obstacle et aucune n'a été vue à travers. 22 nettoyées, 0 vue.
+**Housse ouverte :** un bras passé en « UV seulement » n'est pas vu ; un bras normal, dans la même housse, l'est.
+
+### Non-régression
+- **Seau et murs :** 0 traversée sur 42 (marcher dessus, porter contre le mur, regard au sol, va-et-vient, bord de 10 cm, lancer contre le mur).
+- **Sang** nettoyé à l'éponge, qui se souille. Ceinture : poids 1,00 kg, 564 cm/s. Corps cloué : décroché en 3 coups, puis tiré.
+- **Housse (T013)** : `O.py`, les 6 contenus perdent un élément. Essai de réussite rejoué : SUCCÈS, 10 points, comme avant.
+
+### Cas limites testés
+- Six clics rapides ; clic maintenu 1 s (une seule bascule) ; clic droit et gauche ensemble (le lancer s'arme, la lampe se range).
+- Preuve détruite pendant qu'elle est éclairée : pas d'erreur.
+- Fin du chrono, lampe allumée, joueur dans la maison : la lampe marche encore, le policier l'arrête normalement.
+- **Empreinte en partie sous la caisse :** non trouvée tant que la caisse est là, même si une bande de 10 cm dépasse, car seul le centre est testé. Caisse tirée : trouvée et nettoyée.
+
+### Rendu (captures regardées)
+- **Faisceau entre 3 et 4 m :** visible sur les murs dans les deux niveaux, faible mais lisible. L'empreinte est verte et nette, puis gris-vert et discrète, au mur comme au sol.
+- **Policier :** blanc en marche, violet à l'arrêt, sans confusion possible.
+- **`Lvl_FirstPerson` à 60 cd :** plus lisible qu'à 8 000 cd, où le mur et le sol étaient brûlés. Sur le sol orange, le rond violet ne se voit presque pas ; l'empreinte, si.
+
+### Défauts
+**D1 — mineur ici, à corriger avant T018 (gameplay-cpp) : une empreinte couverte au sol peut être trouvée.**
+Une empreinte dont le centre est à 4 cm **sous** la surface du sol est découverte, alors que le joueur ne voit rien et n'a pas de prompt. Le journal annonce « 2 cm au plus ». Cause : le second point visé est 3 cm au-dessus de l'empreinte, et la tolérance de 2 cm s'y ajoute, soit environ 5 cm.
+*Reproduire :* place une `BP_Preuve_Empreinte` 4 cm sous un sol et éclaire-la. Sans effet dans les niveaux actuels. Mais une empreinte sous un tapis (T018) serait trouvée par le joueur et, d'après le code partagé, vue par la police (non mesuré pour elle).
+
+**D2 — mineur (editeur-contenu) : l'aide de la lampe se lit mal.** Texte vert clair, sans fond, en plein dans le rond de lumière et sur les murs beiges.
+
+**D3 — mineur (rendu, gameplay-cpp) : journaux.** Rendu §7 parle encore de la lampe à 8 000 cd et du faisceau trop court, déjà corrigés. La tolérance « 2 cm » du §2.3 de gameplay-cpp est à revoir avec D1.
+
+### Observations, non bloquantes
+- **Taches de sang blanches : pas dû à T014.** C'est le reflet de la lampe orange sur le sang mouillé : il disparaît à 0 cd et il est plus fort à 8 000 cd. `M_TacheSang` n'a pas changé. On le voit aussi dans `L_Maison`.
+- **Chronomètre collé au viseur : pas dû à T014.** `WBP_HudMission` n'a pas changé depuis T007. Il gêne plus maintenant : il couvre le bas de l'empreinte visée.
+- **Bord du faisceau :** à 15° du centre, l'empreinte brille hors du rond violet visible.
+- **À moins d'un mètre :** le centre du rond devient presque blanc ; l'empreinte reste lisible.
+- **Une capture à 390 cm ne montre pas l'empreinte**, alors que l'état lu juste après disait « découverte ». Pas reproduit à 370 et 350 cm. Sans doute la caméra du script, pas encore stable.
+
+### Relecture code
+Lisible, pointeurs vérifiés, pas de Tick, pas de doublon : le test de vue de la police est partagé avec la lampe. Une seule fonction décide de la visibilité d'une preuve. Le périmètre de la fiche est respecté, les assets sont dans Git LFS.
+
+### Relecture documentation
+Sections complètes, gestes refaisables, notions expliquées ; tous les liens de `doc/notions.md` vers les journaux existent. Seul D3 est à reprendre.
+
+### Non testé
+Vraie souris et vrai clavier ; fluidité et coût à 60 images/s réelles ; jeu empaqueté ; D1 avec la police.
+
+### Procédure de validation pour le développeur
+Dans `Lvl_FirstPerson`, **Play** :
+1. Vise le mur clair, à gauche de la grosse caisse : rien, aucun prompt.
+2. F sur la lampe, 1, puis clic gauche : une main verte apparaît sur ce mur. Passe derrière le mur : une autre main.
+3. Recule : le faisceau reste visible, la main cesse de briller vers 4 m.
+4. Lampe allumée, prends la caisse (clic droit), puis clic gauche : la lampe s'éteint, le lancer s'arme.
+5. Ramasse le chiffon, essuie une main 4 fois, rééclaire : rien ne revient.
+6. Renverse le seau en lui lançant une caisse, prends-le : il se redresse. Colle-le à un mur en avançant.
+7. Rallume la lampe, puis « S'échapper » : lampe du policier blanche en marche, violette à l'arrêt.
+8. Dans `L_Maison`, échappe-toi tout de suite : 40 points.
+
+---
+
 ## QA A001 — Contre-vérification de D1 — 2026-12-22
 **Verdict :** ✅ **Validé QA**, en attente du développeur. **D1 est corrigé.**
 Testé sur `art/A001-test-pipeline`, commit `6ce83db`. Rien n'a été corrigé, enregistré ni commité.

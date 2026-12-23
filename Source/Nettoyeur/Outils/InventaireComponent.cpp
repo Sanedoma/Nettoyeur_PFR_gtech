@@ -20,6 +20,7 @@
 #include "Nettoyeur/InteractionComponent.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "Outil.h"
+#include "OutilLampeUV.h"
 #include "ToolDataAsset.h"
 
 DEFINE_LOG_CATEGORY(LogOutils);
@@ -290,6 +291,25 @@ void UInventaireComponent::RangerOutilEnMain()
 	{
 		ChangerOutilEnMain(INDEX_NONE);
 	}
+}
+
+bool UInventaireComponent::BasculerOutilEnMain()
+{
+	if (MainsOccupees())
+	{
+		return false;
+	}
+
+	// Un seul outil a un interrupteur aujourd'hui : un Cast suffit.
+	AOutilLampeUV* Lampe = Cast<AOutilLampeUV>(GetOutilEnMain());
+	if (!Lampe)
+	{
+		return false;
+	}
+
+	Lampe->Basculer();
+	OnInventaireChange.Broadcast(); // le prompt passe de « Allumer » a « Eteindre »
+	return true;
 }
 
 bool UInventaireComponent::RetirerOutil(AOutil* Outil)

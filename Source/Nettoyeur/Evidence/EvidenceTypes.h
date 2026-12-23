@@ -37,15 +37,15 @@ enum class EEvidenceState : uint8
 };
 
 /**
- * Ce qu'il faut pour voir une preuve (GDD §5.5). Lue plus tard par l'inspection
- * (T014) et la lampe UV (T013) ; aucune regle de score ne l'utilise en T005.
+ * Ce qu'il faut pour voir une preuve (GDD §5.5). Lue par la police (T007, T010) et
+ * par la lampe UV (T014) ; le score de detection ne l'utilise pas.
  */
 UENUM(BlueprintType)
 enum class EEvidenceVisibilite : uint8
 {
 	/** Visible a l'oeil nu. */
 	Directe     UMETA(DisplayName = "Directe"),
-	/** Visible seulement sous lumiere UV (empreintes, sang nettoye). */
+	/** Invisible tant que la lampe UV ne l'a pas decouverte (empreintes). */
 	UVSeulement UMETA(DisplayName = "UV seulement"),
 	/** Invisible a l'inspection standard (analyses poussees plus tard). */
 	Invisible   UMETA(DisplayName = "Invisible")

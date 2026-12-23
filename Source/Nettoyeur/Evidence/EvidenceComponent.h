@@ -116,6 +116,19 @@ public:
 	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Preuve|Suivi")
 	float IntensiteVueParPolice = 0.0f;
 
+	/**
+	 * T014 : vrai = la preuve est en ce moment dans le faisceau de la lampe UV du joueur.
+	 * Passager, ecrit seulement par DefinirSousLampeUV ; sert a l'apparence, a aucun score.
+	 */
+	UPROPERTY(VisibleInstanceOnly, Transient, BlueprintReadOnly, Category = "Preuve|Suivi")
+	bool bSousLampeUV = false;
+
+	/**
+	 * Profondeur (cm) sous une surface a laquelle une preuve UV reste trouvable par une
+	 * lampe (joueur ou police) : une empreinte posee a plat est souvent un peu enfoncee.
+	 */
+	static constexpr float ToleranceSurfaceUV = 2.0f;
+
 	/** Diffuse apres chaque changement d'intensite ou d'etat. */
 	UPROPERTY(BlueprintAssignable, Category = "Preuve")
 	FOnEvidenceChanged OnEvidenceChanged;
@@ -155,6 +168,25 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Preuve|Suivi")
 	void MarquerDecouverte();
 
+	/**
+	 * T014 : vrai = preuve « UV seulement » que le joueur n'a pas encore decouverte.
+	 * Elle doit alors etre invisible et impossible a viser.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|UV")
+	bool EstNonRevelee() const { return Visibilite == EEvidenceVisibilite::UVSeulement && !bDecouverte; }
+
+	/**
+	 * T014 : vrai si la lampe UV peut faire apparaitre cette preuve : « UV seulement »,
+	 * Active, pas evacuee, et son acteur n'est pas cache (range dans une housse).
+	 * Vrai aussi pour une preuve deja decouverte : elle brille de nouveau sous la lampe.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|UV")
+	bool PeutEtreReveleeParUV() const;
+
+	/** T014 : la preuve entre dans le faisceau de la lampe ou en sort. Diffuse OnEvidenceChanged si cela change. */
+	UFUNCTION(BlueprintCallable, Category = "Preuve|UV")
+	void DefinirSousLampeUV(bool bEclairee);
+
 	/** Change l'emplacement (contenant, van...) ; diffuse OnEvidenceChanged s'il change. */
 	UFUNCTION(BlueprintCallable, Category = "Preuve|Suivi")
 	void DefinirEmplacement(EEvidenceEmplacement NouvelEmplacement);
@@ -191,9 +223,11 @@ public:
 	 * visibilite Directe (les preuves « UV seulement » et Invisibles lui echappent)
 	 * et pas deja vue. T008 : et pas evacuee dehors.
 	 * Lue par la ronde simulee (T007) et par la vraie ronde (T010).
+	 * T014 (D046) : bAvecLampeUV = le policier est a un arret et eclaire a l'UV ; les
+	 * preuves « UV seulement » sont alors acceptees aussi, decouvertes par le joueur ou non.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
-	bool PeutEtreVueParPolice() const;
+	bool PeutEtreVueParPolice(bool bAvecLampeUV = false) const;
 
 	/**
 	 * La police voit la preuve : bVueParPolice = vrai et l'intensite du moment est
@@ -201,7 +235,7 @@ public:
 	 * est faux. Diffuse OnEvidenceChanged.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Preuve|Police")
-	bool MarquerVueParPolice();
+	bool MarquerVueParPolice(bool bAvecLampeUV = false);
 
 	/**
 	 * T010 : l'acteur qu'il faut REGARDER pour voir cette preuve. En general son
