@@ -48,7 +48,7 @@ public:
 
 	/**
 	 * T015 (D047) : le joueur porte des gants des le debut, il ne laisse donc aucune
-	 * empreinte. Utile tant que le niveau n'a ni gants ni lampe UV (L_Maison, jusqu'a T019).
+	 * empreinte. Utile pour un niveau sans gants ni lampe UV.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mission|Regles",
 		meta = (DisplayName = "Le joueur commence avec des gants"))

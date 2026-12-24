@@ -186,5 +186,25 @@ Graphe, gestes et mesures : `doc/agents/rendu.md`, entrée T015.
 - **O1, ajouté au périmètre** (`InteractionComponent.cpp`, fonction `Grab`) : un clic droit très bref ne projette plus l'objet. Le défaut est sans doute plus ancien que T015, mais il gâche tout objet qu'on touche.
 - **D2, reporté en T018** avec le D1 de T014 : une empreinte peut être vue à travers un petit objet.
 
+## Ajout au périmètre : les nouveautés de T014 et T015 dans `L_Maison` (2026-12-24)
+Demande du développeur avant de valider : « mets les nouvelles features dans le niveau maison ». C'était prévu en T019. Placé par script dans l'éditeur ; à la main, glisser chaque Blueprint depuis le **Navigateur de contenu** dans la vue, puis saisir la position dans **Détails** → *Transformation* :
+
+| Objet (nom dans l'Organiseur) | Blueprint | Position | Réglages |
+|---|---|---|---|
+| `Outil_LampeUV` | `Outils/BP_Outil_LampeUV` | 300 / 1160 / 2,3 | *Rotation* Y = 90 (couchée au sol) |
+| `Gants` | `Outils/BP_Gants` | 300 / 870 / 1,8 | — |
+| `Seau_SdB` | `Props/BP_Seau` | 1345 / 1150 / 0,3 | — |
+| `Empreinte_TableCuisine` | `Preuves/BP_Preuve_Empreinte` | 1682 / 463 / 75 | *Échelle* 0,25 / 0,25 / 0,02 |
+
+`DA_Mission_Maison` → *Mission | Règles* → **Le joueur commence avec des gants** : **décoché**. Le joueur trouve maintenant ses gants dans l'entrée.
+
+**Mesuré en jeu le 2026-12-24 (orchestrateur) :**
+- sans rien faire, ronde complète : **47 points** au lieu de 40 (l'empreinte de la table compte 7, vue depuis l'arrêt 6) ; la police finit sa ronde sans être gênée par le seau ;
+- seau porté sans gants : 1 empreinte ; après F sur les gants : 0 ;
+- lampe et chiffon ramassés ; empreinte de la table invisible sans lampe, trouvée avec, effacée en 4 essuyages ;
+- trois captures regardées : entrée, salle de bain, table. Aucun avertissement du jeu dans le journal.
+
+Le critère « `L_Maison` : joueur ganté dès le départ, 40 points » ci-dessus est donc remplacé par : **sans gants au départ, 47 points**.
+
 ## Fil pédagogique
 *(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
