@@ -3,7 +3,8 @@
 #include "Blueprint/UserWidget.h"
 #include "Carry/TrajectoireLancerComponent.h"
 #include "Corps/Corps.h"
-#include "Corps/Housse.h"
+#include "ComposantNettoyage.h"
+#include "Contenants/ComposantContenant.h"
 #include "EnhancedInputComponent.h"
 #include "Evidence/ComposantTracesJoueur.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -18,7 +19,10 @@
 #include "Mission/WidgetResultat.h"
 #include "WidgetReticule.h"
 #include "Outils/InventaireComponent.h"
+#include "Outils/Outil.h"
+#include "Outils/ToolDataAsset.h"
 #include "Outils/WidgetCeinture.h"
+#include "PreuveNettoyable.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 
 APersonnageNettoyeur::APersonnageNettoyeur()
@@ -400,6 +404,16 @@ void APersonnageNettoyeur::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 
 void APersonnageNettoyeur::EntreeRamasserOutil()
 {
+    // T016 : contenant ouvert et non vide visé : F ressort son dernier objet. Même règle que
+    // pour un outil : rien en main (D021).
+    UComposantContenant* Contenant = InteractionComponent && !InteractionComponent->IsHoldingObject()
+        ? UComposantContenant::TrouverVise(InteractionComponent) : nullptr;
+    if (Contenant && Contenant->PeutReprendre())
+    {
+        Contenant->ReprendreDernier();
+        return;
+    }
+
     if (Inventaire)
     {
         Inventaire->RamasserOutilVise();
@@ -458,22 +472,33 @@ void APersonnageNettoyeur::EntreeUtiliser()
         return;
     }
 
+    // Une empreinte collée au contenant ne doit pas empêcher de l'ouvrir, sauf si l'outil en
+    // main peut la nettoyer : E nettoie alors, et ne fait que cela (même règle dans le prompt).
+    if (const APreuveNettoyable* Empreinte = Cast<APreuveNettoyable>(Cible))
+    {
+        const AOutil* Outil = Inventaire ? Inventaire->GetOutilEnMain() : nullptr;
+        UComposantContenant* Dessous = UComposantContenant::TrouverVise(InteractionComponent);
+        if (Dessous && !UComposantNettoyage::EstOutilCompatible(Empreinte, Outil ? Outil->DonneesOutil.Get() : nullptr))
+        {
+            Dessous->Utiliser();
+        }
+        return;
+    }
+
     if (!InteractionComponent->CanFocusPerform(EInteractionType::Utiliser))
     {
         return;
     }
 
-    // Deux objets utilisables (bouton T007, housse T009) : un Cast par classe reste
-    // plus simple qu'une interface commune tant qu'il n'y en a pas d'autres.
+    // Deux sortes d'objets utilisables : le bouton (T007) et les contenants (housse, sac,
+    // armoire : T016). Le contenant prévient lui-même le prompt (« Ouvrir » -> « Fermer »).
     if (ABoutonEchapper* Bouton = Cast<ABoutonEchapper>(Cible))
     {
         Bouton->Utiliser(this);
     }
-    else if (AHousse* Housse = Cast<AHousse>(Cible))
+    else if (UComposantContenant* Contenant = Cible ? Cible->FindComponentByClass<UComposantContenant>() : nullptr)
     {
-        Housse->Utiliser(this);
-        // « Ouvrir » devient « Fermer » sous les yeux du joueur.
-        InteractionComponent->SignalerChangementCible();
+        Contenant->Utiliser();
     }
 }
 

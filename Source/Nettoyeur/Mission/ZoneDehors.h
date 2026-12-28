@@ -4,9 +4,9 @@
 #include "GameFramework/Actor.h"
 #include "ZoneDehors.generated.h"
 
-class AHousse;
 class APawn;
 class UBoxComponent;
+class UComposantContenant;
 class UComposantDepot;
 class UEvidenceComponent;
 
@@ -28,8 +28,10 @@ class UEvidenceComponent;
  *
  * Outils (AOutil) : un outil jete dehors disparait et sort de la ceinture, qu'il
  * soit souille (preuve evacuee) ou propre (pas une preuve, rien n'est compte).
- * Housse (AHousse, T009) : fermee, elle evacue tout son contenu puis disparait ;
- * ouverte, elle est refusee (« Ferme la housse d'abord »).
+ * Contenant portable (housse T009, sac poubelle T016) : ferme, il evacue tout son contenu
+ * puis disparait ; ouvert ou vide, il est refuse avec un message.
+ * T016 (D048) : une preuve refusee n'est pas a l'abri. Au debut de la ronde, la police voit
+ * d'office ce qui se trouve dans la zone (UMissionSubsystem::SignalerRestesDehors).
  * Empreintes collees a un objet (T015) : elles partent avec lui. Un objet sans preuve
  * propre (caisse) qui porte une empreinte active est donc evacue, comme une preuve.
  * Le joueur et les objets sans aucune preuve ne sont jamais touches.
@@ -85,6 +87,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Zone dehors")
 	bool EvacuerSiPossible(AActor* Acteur);
 
+	/** T016 : vrai si l'acteur touche la boite, ou si son centre est dedans (tache sans collision). */
+	UFUNCTION(BlueprintPure, Category = "Zone dehors")
+	bool ContientActeur(const AActor* Acteur) const;
+
 	/** T015 : vrai si Point (monde) est dans la boite, rotation et echelle comprises. */
 	UFUNCTION(BlueprintPure, Category = "Zone dehors")
 	bool Contient(const FVector& Point) const;
@@ -101,12 +107,15 @@ private:
 	/** T015 : preuves nettoyables encore actives collees a Acteur (empreintes de main). */
 	static TArray<UEvidenceComponent*> GetPreuvesCollees(const AActor* Acteur);
 
-	/** T009 : housse fermee -> son contenu est evacue et elle disparait ; ouverte -> refus. */
-	bool EvacuerHousse(AHousse* Housse);
+	/** T009, T016 : contenant ferme -> son contenu est evacue et il disparait ; ouvert ou vide -> refus. */
+	bool EvacuerContenant(UComposantContenant* Contenant);
+
+	/** T016 : un objet refuse tombe sur place, dans la zone, au lieu de la traverser. */
+	static void RetenirDansZone(AActor* Acteur);
 
 	/**
-	 * Vrai si l'acteur peut concerner la zone : pas un pion, et un outil, une housse
-	 * (T009) ou une preuve TRANSPORTABLE (profil Grab ou Pull, T009 : une tache au sol
+	 * Vrai si l'acteur peut concerner la zone : pas un pion, et un outil, un contenant
+	 * portable (T009, T016) ou une preuve TRANSPORTABLE (profil Grab ou Pull : une tache au sol
 	 * creee dans la zone n'est pas evacuee, remarque 3 de la QA T008).
 	 */
 	bool EstCandidat(const AActor* Acteur) const;

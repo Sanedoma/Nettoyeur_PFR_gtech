@@ -10,7 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "MissionSubsystem.h"
-#include "Nettoyeur/Corps/Housse.h"
+#include "Nettoyeur/Contenants/ComposantContenant.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/Evidence/EvidenceSubsystem.h"
 #include "Nettoyeur/Evidence/EvidenceTypeDataAsset.h"
@@ -57,7 +57,7 @@ AZoneDehors::AZoneDehors()
 	Depot = CreateDefaultSubobject<UComposantDepot>(TEXT("Depot"));
 	Depot->DefinirVolume(Boite);
 
-	TexteRefusHousse = LOCTEXT("RefusHousse", "Il faut le mettre dans la housse");
+	TexteRefusHousse = LOCTEXT("RefusHousse", "Il faut un contenant fermé, sinon la police le trouvera");
 	TexteHousseOuverte = LOCTEXT("HousseOuverte", "Ferme la housse d'abord");
 	TexteHousseVide = LOCTEXT("HousseVide", "La housse est vide");
 }
@@ -149,10 +149,10 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 		return false;
 	}
 
-	// T009 : la housse a ses propres regles (fermee : tout son contenu sort).
-	if (AHousse* Housse = Cast<AHousse>(Acteur))
+	// T009, T016 : un contenant a ses propres regles (ferme : tout son contenu sort).
+	if (UComposantContenant* Contenant = Acteur->FindComponentByClass<UComposantContenant>())
 	{
-		return EvacuerHousse(Housse);
+		return EvacuerContenant(Contenant);
 	}
 
 	// Condition 3 : la preuve est Active (la sienne, ou une empreinte collee dessus : T015).
@@ -160,10 +160,11 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 	const bool bPreuveActive = Preuve && Preuve->Etat == EEvidenceState::Active;
 	if (bPreuveActive)
 	{
-		// Condition 4 : son type l'autorise (corps et parties : seulement dans la housse, T009).
+		// Condition 4 : son type l'autorise (corps et parties : seulement dans un contenant ferme, T009).
 		if (!Preuve->PeutEtreEvacueeSeule())
 		{
 			Refuser(Acteur, Preuve);
+			RetenirDansZone(Acteur);
 			return false;
 		}
 	}
@@ -218,47 +219,65 @@ bool AZoneDehors::EvacuerSiPossible(AActor* Acteur)
 	return true;
 }
 
-bool AZoneDehors::EvacuerHousse(AHousse* Housse)
+bool AZoneDehors::EvacuerContenant(UComposantContenant* Contenant)
 {
-	if (!Housse)
-	{
-		return false;
-	}
+	AActor* Acteur = Contenant->GetOwner();
 
-	// Ouverte : refusee, le joueur doit la fermer (sinon le contenu tomberait).
-	// Vide (D030) : refusee aussi, la housse est unique, la perdre bloquerait la partie.
-	const bool bOuverte = Housse->EstOuverte();
-	if (bOuverte || Housse->EstVide())
+	// Ouvert : refuse, le joueur doit le fermer (sinon le contenu tomberait).
+	// Vide : refuse aussi (D030 : la housse est unique, la perdre bloquerait la partie),
+	// sauf s'il porte une empreinte : il est alors lui-meme un objet marque (T016).
+	const TArray<UEvidenceComponent*> PreuvesCollees = GetPreuvesCollees(Acteur);
+	const bool bOuvert = Contenant->EstOuvert();
+	if (bOuvert || (Contenant->EstVide() && PreuvesCollees.IsEmpty()))
 	{
-		UE_LOG(LogPreuves, Display, TEXT("Evacuation refusee : la housse %s est %s."),
-			*Housse->GetActorNameOrLabel(), bOuverte ? TEXT("ouverte") : TEXT("vide"));
+		UE_LOG(LogPreuves, Display, TEXT("Evacuation refusee : le contenant %s est %s."),
+			*Acteur->GetActorNameOrLabel(), bOuvert ? TEXT("ouvert") : TEXT("vide"));
 		const APawn* Joueur = GetJoueur();
 		if (UInventaireComponent* Inventaire = Joueur ? Joueur->FindComponentByClass<UInventaireComponent>() : nullptr)
 		{
-			Inventaire->AfficherMessage(bOuverte ? TexteHousseOuverte : TexteHousseVide);
+			// Le texte du contenant (sac) ; vide = celui de la zone (housse).
+			const FText& Propre = bOuvert ? Contenant->TexteOuvertDehors : Contenant->TexteVideDehors;
+			Inventaire->AfficherMessage(!Propre.IsEmpty() ? Propre : (bOuvert ? TexteHousseOuverte : TexteHousseVide));
 		}
+		RetenirDansZone(Acteur);
 		return false;
 	}
 
-	// Fermee et pleine : chaque preuve du contenu passe HorsZone (score recalcule a chaque
-	// fois), puis la housse disparait (cachee, pas detruite : son contenu y reste attache).
-	const int32 NombreEvacuees = Housse->EvacuerContenu();
-	UComposantDepot::CacherActeur(Housse);
+	// Ferme et plein : chaque preuve du contenu passe HorsZone (score recalcule a chaque
+	// fois), puis il disparait (cache, pas detruit : son contenu y reste attache).
+	const int32 NombreEvacuees = Contenant->EvacuerContenu();
+	UComposantDepot::CacherActeur(Acteur);
+	for (UEvidenceComponent* Collee : PreuvesCollees)
+	{
+		Collee->DefinirEmplacement(EEvidenceEmplacement::HorsZone);
+	}
 
-	UE_LOG(LogPreuves, Display, TEXT("Housse evacuee dehors : %s, %d preuve(s) evacuee(s)."),
-		*Housse->GetActorNameOrLabel(), NombreEvacuees);
+	UE_LOG(LogPreuves, Display, TEXT("Contenant evacue dehors : %s, %d preuve(s) evacuee(s) dedans, %d empreinte(s) dessus."),
+		*Acteur->GetActorNameOrLabel(), NombreEvacuees, PreuvesCollees.Num());
 	return true;
+}
+
+void AZoneDehors::RetenirDansZone(AActor* Acteur)
+{
+	// Lance a pleine puissance, un bras traversait la zone et s'arretait 12 m plus loin : la
+	// police ne l'aurait pas trouve, malgre le message. Il garde seulement sa chute.
+	UPrimitiveComponent* Racine = Cast<UPrimitiveComponent>(Acteur->GetRootComponent());
+	if (Racine && Racine->IsSimulatingPhysics())
+	{
+		const FVector Vitesse = Racine->GetPhysicsLinearVelocity();
+		Racine->SetPhysicsLinearVelocity(FVector(0.0, 0.0, FMath::Min(Vitesse.Z, 0.0)));
+	}
 }
 
 bool AZoneDehors::EstCandidat(const AActor* Acteur) const
 {
 	// Le joueur (et tout pion) ne declenche rien ; un outil (question 1 de T008 : un
-	// outil propre jete dehors disparait) et la housse (T009) sont toujours examines.
+	// outil propre jete dehors disparait) est toujours examine.
 	if (!IsValid(Acteur) || Acteur->IsA<APawn>())
 	{
 		return false;
 	}
-	if (Acteur->IsA<AOutil>() || Acteur->IsA<AHousse>())
+	if (Acteur->IsA<AOutil>())
 	{
 		return true;
 	}
@@ -269,8 +288,11 @@ bool AZoneDehors::EstCandidat(const AActor* Acteur) const
 	const UInteractionProfileComponent* Profil = Acteur->FindComponentByClass<UInteractionProfileComponent>();
 	const bool bTransportable = Profil
 		&& (Profil->CanPerform(EInteractionType::Grab) || Profil->CanPerform(EInteractionType::Pull));
+	// T009, T016 : la housse et le sac aussi ; l'armoire, sans Grab, n'est jamais concernee.
 	return bTransportable
-		&& (Acteur->FindComponentByClass<UEvidenceComponent>() || !GetPreuvesCollees(Acteur).IsEmpty());
+		&& (Acteur->FindComponentByClass<UEvidenceComponent>()
+			|| Acteur->FindComponentByClass<UComposantContenant>()
+			|| !GetPreuvesCollees(Acteur).IsEmpty());
 }
 
 TArray<UEvidenceComponent*> AZoneDehors::GetPreuvesCollees(const AActor* Acteur)
@@ -300,6 +322,12 @@ bool AZoneDehors::Contient(const FVector& Point) const
 		.IsInsideOrOn(Boite->GetComponentTransform().InverseTransformPosition(Point));
 }
 
+bool AZoneDehors::ContientActeur(const AActor* Acteur) const
+{
+	const USceneComponent* Racine = Acteur ? Acteur->GetRootComponent() : nullptr;
+	return Racine && Boite && (Boite->IsOverlappingActor(Acteur) || Contient(Racine->Bounds.Origin));
+}
+
 bool AZoneDehors::EvacuationPermise() const
 {
 	// Regle commune (T009) : Aucune ou Nettoyage. Meme resultat qu'en T008.
@@ -317,7 +345,7 @@ void AZoneDehors::Refuser(const AActor* Acteur, const UEvidenceComponent* Preuve
 {
 	// Display et non Warning : un refus est une regle du jeu, pas une erreur.
 	UE_LOG(LogPreuves, Display,
-		TEXT("Evacuation refusee : %s (%s, type %s) ne peut pas sortir seul (bEvacuableSeul = faux) : il faut la housse."),
+		TEXT("Evacuation refusee : %s (%s, type %s) ne peut pas sortir seul (bEvacuableSeul = faux) : il faut un contenant ferme."),
 		Acteur ? *Acteur->GetActorNameOrLabel() : TEXT("?"),
 		Preuve ? *Preuve->NomAffiche.ToString() : TEXT("?"),
 		Preuve && Preuve->TypePreuve ? *Preuve->TypePreuve->GetName() : TEXT("aucun"));

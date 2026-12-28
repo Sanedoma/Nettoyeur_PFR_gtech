@@ -1,7 +1,7 @@
 # État réel du projet — NETTOYEUR
 
 > Tenu par l'orchestrateur. Seul ce fichier fait foi sur ce qui est **réellement** implémenté.
-> Dernière mise à jour : 2026-12-28 — T015 validée (traces du joueur).
+> Dernière mise à jour : 2026-12-28 — T016 validée (contenants).
 
 ## Position dans le plan du GDD
 
@@ -75,7 +75,15 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-**T016** — Contenants (branche `tache/T016-contenants`). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+**T016b** — Liste des preuves trouvées sur l'écran de résultat, demandée par le développeur ; puis **T017** — Se cacher. Piste art : **A002** (charte visuelle), à faire avec le développeur.
+
+**T016 (2026-12-28)**, ce qui existe en plus :
+- **`UComposantContenant`** (`Source/Nettoyeur/Contenants/`) : même composant pour la housse, le sac poubelle et l'armoire. Commande `Nettoyeur.Contenant`.
+- **Sac poubelle** (`BP_SacPoubelle`) : 15 kg, 4 objets, 88 cm au plus. Fermé, il cache son contenu ; jeté dehors fermé, il l'évacue.
+- **Armoire** (`BP_Armoire`) : fixe, deux portes, 40 kg, 8 objets.
+- **Touches** : E ouvre ou ferme, F reprend le dernier objet, G range l'outil en main dans le contenant visé.
+- **Restes dehors** : une preuve visible dans une zone Dehors est vue d'office au début de la ronde.
+- **`L_Maison`** : `Sac_1`, `Sac_2`, `Armoire_Chambre`. Sans rien faire : toujours 47 points.
 
 **T015 (2026-12-28)**, ce qui existe en plus :
 - **Traces de pas** (`UComposantTracesJoueur`, `BP_Preuve_TracePas`) : 6 pas de plus en plus pâles après avoir marché dans le sang.
@@ -102,11 +110,9 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 Limites connues :
 - une empreinte UV à moins de 5 cm sous un sol peut être trouvée (à corriger au début de T018) ;
 - défauts mineurs D2, D5 et D6 de T015 (empreinte vue à travers un petit objet, main et saut du couteau) : T018 ;
-- images par seconde basses par moments dans `L_Maison`, vues dans le journal d'une partie : non étudié ;
-- la vitesse de marche n'est pas recalculée quand un élément sort de la housse (T016) ;
+- images par seconde basses par moments dans `L_Maison` ; mémoire vidéo saturée sur des captures avec Blender ouvert : à mesurer en T019 ;
 - marcher vite sur la lampe peut la faire passer sous le sol (T019) ;
 - à 15 images/s ou moins, la housse portée peut s'enfoncer dans un mur, et l'a traversé 2 fois sur 10 à 9 images/s ;
-- un membre lancé volontairement par une fenêtre : effet sur la police non testé, règle à décider en T016.
 
 ## Sprint en cours
 **Sprint 2 — Plus de façons de dissimuler** (`doc/sprints/sprint-02-dissimuler.md`, D042) : T013 → T020 + piste art A001–A003. Sprint 1 terminé (release `sprint-01`).
@@ -135,7 +141,7 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T013 | Ajustements du Sprint 1 | ✅ Validée et mergée |
 | T014 | Lampe UV et découverte | ✅ Validée et mergée |
 | T015 | Traces du joueur | ✅ Validée et mergée |
-| T016 | Contenants | En cours |
+| T016 | Contenants | ✅ Validée et mergée |
 | T017–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001 | Pipeline Blender → Unreal (seau) | ✅ Validée et mergée |

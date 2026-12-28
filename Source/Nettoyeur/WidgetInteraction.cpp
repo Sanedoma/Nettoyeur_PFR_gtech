@@ -3,13 +3,14 @@
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "ComposantNettoyage.h"
+#include "Contenants/ComposantContenant.h"
 #include "Corps/Corps.h"
-#include "Corps/Housse.h"
 #include "Evidence/EvidenceComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "InteractionComponent.h"
 #include "Mission/BoutonEchapper.h"
+#include "Mission/MissionSubsystem.h"
 #include "Outils/Gants.h"
 #include "Outils/InventaireComponent.h"
 #include "Outils/Outil.h"
@@ -69,6 +70,11 @@ void UWidgetInteraction::NativeConstruct()
 			this, &UWidgetInteraction::GererChangementInventaire);
 	}
 
+	if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+	{
+		Mission->OnPhaseChange.AddUniqueDynamic(this, &UWidgetInteraction::GererChangementPhase);
+	}
+
 	// Les événements ne partent qu'aux changements : on écoute tout de suite la preuve
 	// déjà visée (s'il y en a une) et on affiche l'état courant.
 	EcouterPreuveDe(ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr);
@@ -86,6 +92,11 @@ void UWidgetInteraction::NativeDestruct()
 	}
 	ComposantInteraction = nullptr;
 
+	if (UMissionSubsystem* Mission = GetWorld() ? GetWorld()->GetSubsystem<UMissionSubsystem>() : nullptr)
+	{
+		Mission->OnPhaseChange.RemoveDynamic(this, &UWidgetInteraction::GererChangementPhase);
+	}
+
 	if (Inventaire)
 	{
 		Inventaire->OnInventaireChange.RemoveDynamic(
@@ -98,6 +109,11 @@ void UWidgetInteraction::NativeDestruct()
 	EcouterPreuveDe(nullptr);
 
 	Super::NativeDestruct();
+}
+
+void UWidgetInteraction::GererChangementPhase(EPhaseMission NouvellePhase)
+{
+	RafraichirPrompt();
 }
 
 void UWidgetInteraction::GererChangementCible(AActor* NouvelleCible)
@@ -178,20 +194,24 @@ void UWidgetInteraction::RafraichirPrompt()
 	const FText FormatAvecOutil = LOCTEXT("AvecOutil", "{0} ({1})");
 
 	// T007 : la cible « utilisable » donne elle-même sa ligne (« E : S'échapper »).
-	// T009 : la housse aussi (« E : Ouvrir la housse » / « E : Fermer la housse »).
+	// T009, T016 : un contenant aussi (« E : Ouvrir la housse », « E : Fermer le sac poubelle »).
 	AActor* CibleVisee = ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr;
 	const ABoutonEchapper* BoutonVise = Cast<ABoutonEchapper>(CibleVisee);
-	const AHousse* HousseVisee = Cast<AHousse>(CibleVisee);
+	const UComposantContenant* ContenantVise = UComposantContenant::TrouverVise(ComposantInteraction);
 	const AGants* GantsVises = Cast<AGants>(CibleVisee);
 	FText TexteUtiliserCible = FText::GetEmpty();
 	if (BoutonVise && !BoutonVise->TextePrompt.IsEmpty())
 	{
 		TexteUtiliserCible = BoutonVise->TextePrompt;
 	}
-	else if (HousseVisee)
+	else if (ContenantVise && !(PreuveVisee && UComposantNettoyage::EstOutilCompatible(PreuveVisee, DonneesEnMain)))
 	{
-		TexteUtiliserCible = HousseVisee->GetTextePrompt();
+		// Vise a travers une empreinte : meme regle que E (APersonnageNettoyeur::EntreeUtiliser).
+		TexteUtiliserCible = ContenantVise->GetTextePrompt();
 	}
+	// Un contenant sans texte (pendant la ronde, ou E sert a nettoyer) n'a pas de ligne E.
+	const bool bUtiliserPossible = ContenantVise ? !TexteUtiliserCible.IsEmpty()
+		: ComposantInteraction && ComposantInteraction->CanFocusPerform(EInteractionType::Utiliser);
 	bool bLigneUtiliserFaite = false;
 
 	// T009 : corps cloué visé, profil Décrocher. Même règle que l'appui sur E
@@ -217,6 +237,8 @@ void UWidgetInteraction::RafraichirPrompt()
 				? PreuveVisee != nullptr
 				: Entree.Key == EInteractionType::Decrocher
 					? CorpsADecrocher != nullptr
+				: Entree.Key == EInteractionType::Utiliser
+					? bUtiliserPossible
 					: ComposantInteraction->CanFocusPerform(Entree.Key);
 			if (Entree.Value.IsEmpty() || !bAutorisee
 				|| (Entree.Key == EInteractionType::Pull && bPullImpossible))
@@ -296,10 +318,17 @@ void UWidgetInteraction::RafraichirPrompt()
 
 		// Table de WBP_Interaction sans ligne Utiliser (table surchargée dans le Blueprint
 		// avant T007) : la ligne de la cible s'affiche quand même, à la fin.
-		if (!bLigneUtiliserFaite && !TexteUtiliserCible.IsEmpty()
-			&& ComposantInteraction->CanFocusPerform(EInteractionType::Utiliser))
+		if (!bLigneUtiliserFaite && !TexteUtiliserCible.IsEmpty() && bUtiliserPossible)
 		{
 			Lignes.Add(TexteUtiliserCible);
+		}
+
+		// T016 : « F : Reprendre (Couteau) », même règle que la touche F
+		// (APersonnageNettoyeur::EntreeRamasserOutil). Vide si rien à reprendre.
+		const FText TexteReprendre = ContenantVise ? ContenantVise->GetTexteReprendre() : FText::GetEmpty();
+		if (!TexteReprendre.IsEmpty())
+		{
+			Lignes.Add(TexteReprendre);
 		}
 
 		// Même secours pour Décrocher (table de WBP_Interaction sans ligne Décrocher).

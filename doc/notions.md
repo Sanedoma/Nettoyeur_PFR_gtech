@@ -112,6 +112,7 @@
 - **Savoir si le joueur porte un objet (`IsAttachedTo`, `UPhysicsHandleComponent::GrabbedComponent`)** — attaché (ceinture, main) ou tenu par le ressort (Grab / Pull) → [explication](agents/gameplay-cpp.md#notion-porte-par-joueur)
 - **Composant réutilisable qui prévient son propriétaire (délégué)** — comportement commun à deux acteurs dans un `UActorComponent` qui diffuse un événement ; chaque propriétaire applique ses règles ; seulement au 2e cas concret → [explication](agents/gameplay-cpp.md#notion-composant-reutilisable)
 - **L'échelle d'un parent est transmise à ses enfants** — racine à l'échelle 1 (taille par *Box Extent*), formes visibles en enfants avec leur propre échelle → [explication](agents/gameplay-cpp.md#notion-echelle-heritee)
+- **Un composant vide comme gond (`USceneComponent`)** — déplacer le point autour duquel tourne une porte → [explication](agents/gameplay-cpp.md#notion-gond)
 
 ## Physique
 - **Simulate Physics et Collision Presets** — objet piloté par la physique ; BlockAllDynamic vs PhysicsActor → [explication](agents/editeur-contenu.md#notion-collision-physique)
@@ -127,6 +128,8 @@
 - **Échelle négative = miroir** — un seul dessin pour le pied droit et le pied gauche → [explication](agents/gameplay-cpp.md#notion-echelle-negative)
 - **Repère d'un objet (`InverseTransformPosition`, `TransformPosition`, version `NoScale`)** — position d'un point vue depuis un objet tourné ; tester s'il est dans une boîte → [explication](agents/gameplay-cpp.md#notion-repere-objet)
 - **`OnDestroyed`** — être prévenu de la destruction d'un acteur ; ses enfants attachés, eux, ne sont pas détruits → [explication](agents/gameplay-cpp.md#notion-ondestroyed)
+- **Place prise par une boîte tournée dans une direction (`UnrotateVector`, `GetAbs`, produit scalaire)** — demi-largeur d'un objet penché, pour le poser à côté d'un autre → [explication](agents/gameplay-cpp.md#notion-demi-largeur)
+- **`OverlapAnyTestByObjectType`** — chercher un pion ou un objet physique par son type, même s'il ignore la collision → [explication](agents/gameplay-cpp.md#notion-overlap-type-objet)
 
 ## Éditeur (Content Browser, Blueprints, Details…)
 - **Blueprint enfant (classe parente)** — un Blueprint hérite de sa classe parente C++ ; reparentage → [explication](agents/editeur-contenu.md#notion-blueprint-enfant)

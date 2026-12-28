@@ -50,7 +50,7 @@ public:
 		meta = (ClampMin = "0.1", UIMax = "30.0", Units = "kg"))
 	float MasseKg = 4.0f;
 
-	/** Vrai si la partie est rangee dans une housse (sa preuve est a l'emplacement Contenant). */
+	/** Vrai si la partie est rangee dans un contenant, housse ou autre (sa preuve est a l'emplacement Contenant). */
 	UFUNCTION(BlueprintPure, Category = "Partie du corps")
 	bool EstDansHousse() const;
 

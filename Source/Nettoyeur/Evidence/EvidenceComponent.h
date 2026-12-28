@@ -221,7 +221,7 @@ public:
 	/**
 	 * T007 : regle unique « la police peut-elle voir cette preuve ? » : Active,
 	 * visibilite Directe (les preuves « UV seulement » et Invisibles lui echappent)
-	 * et pas deja vue. T008 : et pas evacuee dehors.
+	 * et pas deja vue. T008 : et pas evacuee dehors. T016 : ni dissimulee dans un contenant ferme.
 	 * Lue par la ronde simulee (T007) et par la vraie ronde (T010).
 	 * T014 (D046) : bAvecLampeUV = le policier est a un arret et eclaire a l'UV ; les
 	 * preuves « UV seulement » sont alors acceptees aussi, decouvertes par le joueur ou non.
@@ -246,6 +246,14 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
 	AActor* GetActeurVisible() const;
+
+	/**
+	 * T016 (D048) : vrai = rangee dans un contenant ferme qui cache son contenu (sac,
+	 * armoire). Faux dans la housse (D029), dans un contenant ouvert, et pour une empreinte
+	 * laissee SUR le contenant (elle y est attachee, mais son emplacement reste Scene).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Preuve|Police")
+	bool EstDissimulee() const;
 
 	/** Gravite x IntensiteVueParPolice si la police l'a vue, sinon 0 (points de suspicion, D043). */
 	UFUNCTION(BlueprintPure, Category = "Preuve|Police")

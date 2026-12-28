@@ -12,15 +12,12 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
-#include "Nettoyeur/Evidence/EvidenceComponent.h"
-#include "Nettoyeur/Evidence/EvidenceSubsystem.h"
+#include "Nettoyeur/Contenants/ComposantContenant.h"
 #include "Nettoyeur/InteractionComponent.h"
 #include "Nettoyeur/InteractionProfileComponent.h"
 #include "Nettoyeur/InteractionTypes.h"
 #include "Nettoyeur/Mission/ComposantDepot.h"
 #include "Nettoyeur/Mission/MissionSubsystem.h"
-#include "Nettoyeur/Mission/ZoneDehors.h"
-#include "PartieCorps.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -30,48 +27,6 @@ namespace
 {
 	/** Duree (s) sur laquelle on mesure la vitesse du regard : lisse les a-coups de la souris. */
 	constexpr float DureeMesureBalancement = 0.1f;
-
-	/** Espace (cm) laisse entre la housse et un element qui en sort. */
-	constexpr float MargeSortie = 5.0f;
-
-	/** Recul (cm) du second essai de TrouverPlace : de quoi passer derriere le joueur (capsule de 68 cm). */
-	constexpr float ReculSortie = 75.0f;
-
-	/**
-	 * Marge (cm) ajoutee a l'element quand on cherche s'il touche une zone Dehors. La zone
-	 * commence derriere le mur (a 30 cm de la piece dans L_Maison) : la marge
-	 * couvre l'epaisseur du mur, donc le rebord de la fenetre et le seuil de la porte.
-	 */
-	constexpr float MargeDehors = 25.0f;
-
-	/** Distance (cm) dont le joueur, qui avance encore apres le choc, peut pousser l'element avec la housse. */
-	constexpr float MargePoussee = 100.0f;
-
-	/**
-	 * Q4 (QA T013) : une place dehors, ou dans l'ouverture d'une fenetre ou d'une porte ?
-	 * Les murs n'y repondent pas : une ouverture est libre. On demande donc aux zones Dehors :
-	 *   - la place elargie de MargeDehors en touche une ;
-	 *   - ou la ligne joueur -> place, prolongee de MargePoussee, en traverse une : place
-	 *     au-dela de la zone, ou juste devant une porte ouverte (la housse l'y pousserait).
-	 */
-	bool EstPlaceDehors(const UWorld* Monde, const APawn* Joueur, const FVector& Centre, const FQuat& Rotation,
-		const FVector& DemiTaille)
-	{
-		const FCollisionShape Elargie = FCollisionShape::MakeBox(DemiTaille + FVector(MargeDehors));
-		const FVector Depart = Joueur ? Joueur->GetActorLocation() : Centre;
-		const FVector Fin = Centre + (Centre - Depart).GetSafeNormal2D() * MargePoussee;
-		for (TActorIterator<AZoneDehors> It(Monde); It; ++It)
-		{
-			UBoxComponent* Boite = It->Boite;
-			FHitResult Traversee;
-			if (Boite && (Boite->OverlapComponent(Centre, Rotation, Elargie)
-				|| Boite->LineTraceComponent(Traversee, Depart, Fin, FCollisionQueryParams::DefaultQueryParam)))
-			{
-				return true;
-			}
-		}
-		return false;
-	}
 }
 
 AHousse::AHousse()
@@ -138,6 +93,15 @@ AHousse::AHousse()
 	Depot = CreateDefaultSubobject<UComposantDepot>(TEXT("Depot"));
 	Depot->DefinirVolume(ZoneDepot);
 
+	// T016 : regles de rangement communes. Ses reglages viennent des proprietes de la housse
+	// (ConfigurerContenant) ; ceux-ci sont propres a elle (D029, D048).
+	Contenant = CreateDefaultSubobject<UComposantContenant>(TEXT("Contenant"));
+	Contenant->DefinirSupport(CorpsPhysique, Depot);
+	Contenant->bAccepteCorps = true;
+	Contenant->bAccepteObjets = false;    // corps et parties seulement
+	Contenant->bDissimuleSiFerme = false; // toujours vue par la police
+	Contenant->bRepriseAvecF = false;
+
 	// T013 : le meme composant que le corps, eteint au depart (MettreAJourPort l'allume).
 	Fuite = CreateDefaultSubobject<UComposantSaignement>(TEXT("Fuite"));
 	Fuite->bActifAuDepart = false;
@@ -160,10 +124,14 @@ void AHousse::BeginPlay()
 	{
 		Depot->DefinirVolume(ZoneDepot);
 	}
+	if (Contenant)
+	{
+		ConfigurerContenant();
+		Contenant->OnContenantChange.AddUniqueDynamic(this, &AHousse::GererChangementContenant);
+	}
 
 	Super::BeginPlay();
 
-	bOuverte = bOuverteAuDepart;
 	MettreAJourApparence();
 
 	if (CorpsPhysique)
@@ -193,19 +161,14 @@ void AHousse::BeginPlay()
 		ZoneDepot->OnComponentEndOverlap.AddUniqueDynamic(this, &AHousse::GererSortieZone);
 	}
 
-	if (Depot)
-	{
-		Depot->OnObjetDepose.AddUniqueDynamic(this, &AHousse::GererDepot);
-	}
-
 	GetWorldTimerManager().SetTimerForNextTick(this, &AHousse::Demarrer);
 }
 
 void AHousse::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (Depot)
+	if (Contenant)
 	{
-		Depot->OnObjetDepose.RemoveDynamic(this, &AHousse::GererDepot);
+		Contenant->OnContenantChange.RemoveDynamic(this, &AHousse::GererChangementContenant);
 	}
 	if (UInteractionComponent* Interaction = InteractionJoueur.Get())
 	{
@@ -216,74 +179,42 @@ void AHousse::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void AHousse::Utiliser(AActor* Utilisateur)
+void AHousse::ConfigurerContenant()
 {
-	if (!UMissionSubsystem::ActionsJoueurPermises(this))
-	{
-		return;
-	}
-
-	if (bOuverte)
-	{
-		Fermer();
-	}
-	else
-	{
-		Ouvrir();
-	}
+	/*
+	 * T016 : les reglages de la housse RESTENT sur la housse et sont recopies ici. Les
+	 * deplacer sur le composant aurait fait perdre, sans avertissement, toute valeur deja
+	 * reglee dans BP_Housse ou dans un niveau (Unreal retrouve une valeur enregistree par le
+	 * nom de sa propriete et de son objet).
+	 */
+	Contenant->DefinirSupport(CorpsPhysique, Depot);
+	Contenant->bOuvertAuDepart = bOuverteAuDepart;
+	Contenant->MasseReference = MasseContenuReference;
+	Contenant->FacteurVitesseCharge = FacteurVitesseChargee;
+	Contenant->DelaiAvantRerangement = DelaiAvantRerangement;
+	Contenant->TexteOuvrir = TexteOuvrir;
+	Contenant->TexteFermer = TexteFermer;
 }
 
-void AHousse::Ouvrir()
+void AHousse::GererChangementContenant()
 {
-	if (bOuverte)
-	{
-		return;
-	}
-
-	bOuverte = true;
 	MettreAJourApparence();
-	UE_LOG(LogCorps, Display, TEXT("Housse %s ouverte (%d objet(s) dedans)."), *GetActorNameOrLabel(), Contenu.Num());
-
-	// Ce qui est DEJA dans le volume (partie posee sur la housse fermee) n'enverra pas
-	// de nouvel evenement d'entree : on l'examine maintenant.
-	if (Depot)
-	{
-		Depot->ExaminerObjetsPresents();
-	}
-
-	MettreAJourPort();
-	DemanderMiseAJourPassage();
+	MettreAJourPort();           // ouverte, fermee, vide ou non : fuite et secousses
+	DemanderMiseAJourPassage();  // le corps range n'est plus dans la zone
 }
 
-void AHousse::Fermer()
-{
-	if (!bOuverte)
-	{
-		return;
-	}
-
-	bOuverte = false;
-	MettreAJourApparence();
-	UE_LOG(LogCorps, Display, TEXT("Housse %s fermee (%d objet(s) dedans)."), *GetActorNameOrLabel(), Contenu.Num());
-
-	// Correctif R1 (QA T009) : une housse deja DANS une zone Dehors (refusee car ouverte)
-	// n'enverra pas de nouvel evenement d'entree. On redemande a chaque zone qu'elle
-	// chevauche d'appliquer ses regles, comme a l'entree : pleine -> evacuee, vide ->
-	// refusee, tenue par le joueur -> rien (la zone l'examinera quand il la relachera).
-	TArray<AActor*> Zones;
-	GetOverlappingActors(Zones, AZoneDehors::StaticClass());
-	for (AActor* Acteur : Zones)
-	{
-		AZoneDehors* Zone = Cast<AZoneDehors>(Acteur);
-		if (Zone && Zone->EvacuerSiPossible(this))
-		{
-			break; // evacuee : cachee, plus rien a examiner
-		}
-	}
-
-	MettreAJourPort();
-	DemanderMiseAJourPassage();
-}
+// Raccourcis vers le composant : gardes pour les commandes de test et les Blueprints.
+void AHousse::Utiliser(AActor* Utilisateur) { Contenant->Utiliser(); }
+void AHousse::Ouvrir() { Contenant->Ouvrir(); }
+void AHousse::Fermer() { Contenant->Fermer(); }
+bool AHousse::EstOuverte() const { return Contenant->EstOuvert(); }
+bool AHousse::EstVide() const { return Contenant->EstVide(); }
+TArray<AActor*> AHousse::GetContenu() const { return Contenant->GetContenu(); }
+FText AHousse::GetTextePrompt() const { return Contenant->GetTextePrompt(); }
+float AHousse::GetMasseContenu() const { return Contenant->GetMasseContenu(); }
+float AHousse::GetFacteurVitesse() const { return Contenant->GetFacteurVitesse(); }
+bool AHousse::RangerSiPossible(AActor* Objet) { return Contenant->RangerSiPossible(Objet); }
+int32 AHousse::EvacuerContenu() { return Contenant->EvacuerContenu(); }
 
 // ---------------------------------------------------------------------------
 // T013 : housse portee ouverte (fuite, secousses)
@@ -311,7 +242,7 @@ void AHousse::MettreAJourPort()
 {
 	const APlayerController* Controleur = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const APawn* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
-	const bool bNouveau = bOuverte && !EstVide() && UMissionSubsystem::EstPorteParJoueur(this, Joueur);
+	const bool bNouveau = EstOuverte() && !EstVide() && UMissionSubsystem::EstPorteParJoueur(this, Joueur);
 	if (bNouveau == bPortMaladroit)
 	{
 		return;
@@ -450,109 +381,14 @@ void AHousse::SortirElement()
 	const TArray<AActor*> Elements = GetContenu();
 	for (int32 Index = Elements.Num() - 1; Index >= 0; --Index)
 	{
-		AActor* Element = Elements[Index];
-		FVector Position;
-		FQuat Rotation;
-		if (!TrouverPlace(Element, Position, Rotation))
+		// Le composant previent GererChangementContenant : vide, elle ne fuit plus.
+		if (Contenant->SortirObjet(Elements[Index], false))
 		{
-			continue;
+			return;
 		}
-
-		// Note AVANT de rendre la collision : l'element apparait dans ZoneDepot, le depot
-		// le proposerait tout de suite (voir GererDepot).
-		SortisRecemment.Add(Element, Maintenant + DelaiAvantRerangement);
-		Contenu.Remove(Element);
-
-		// L'inverse de RangerSiPossible, dans l'ordre inverse.
-		Element->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-		Element->SetActorLocationAndRotation(Position, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
-		UComposantDepot::MontrerActeur(Element);
-
-		if (UEvidenceComponent* Preuve = Element->FindComponentByClass<UEvidenceComponent>())
-		{
-			Preuve->DefinirEmplacement(EEvidenceEmplacement::Scene);
-		}
-		if (UComposantSaignement* Saignement = Element->FindComponentByClass<UComposantSaignement>())
-		{
-			Saignement->Reprendre();
-		}
-
-		UE_LOG(LogCorps, Display, TEXT("Housse %s : %s est sorti (%d objet(s) dedans)."),
-			*GetActorNameOrLabel(), *Element->GetActorNameOrLabel(), Contenu.Num());
-		MettreAJourPort(); // vide : plus de fuite
-		return;
 	}
 
 	UE_LOG(LogCorps, Display, TEXT("Housse %s : pas de place autour, rien ne sort."), *GetActorNameOrLabel());
-}
-
-bool AHousse::TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& OutRotation) const
-{
-	const UPrimitiveComponent* Racine = Element ? Cast<UPrimitiveComponent>(Element->GetRootComponent()) : nullptr;
-	if (!Racine || !CorpsPhysique)
-	{
-		return false;
-	}
-
-	// Un corps (162 cm) sort parallele a la housse ; une partie garde son orientation.
-	const FQuat CapHousse = FRotator(0.0f, GetActorRotation().Yaw, 0.0f).Quaternion();
-	OutRotation = Element->IsA<ACorps>() ? CapHousse : Element->GetActorQuat();
-
-	const FBoxSphereBounds BornesLocales = Racine->GetLocalBounds();
-	const FVector Echelle = Racine->GetComponentScale();
-	const FVector DemiTaille = BornesLocales.BoxExtent * Echelle.GetAbs();
-	const FVector DemiHousse = CorpsPhysique->GetScaledBoxExtent();
-	const FVector Depart = GetActorLocation();
-
-	// La housse, son contenu (sans collision) et l'element lui-meme ne genent pas.
-	FCollisionQueryParams Parametres(SCENE_QUERY_STAT(HousseSortie), false);
-	Parametres.AddIgnoredActor(this);
-	Parametres.AddIgnoredActor(Element);
-
-	/*
-	 * Q1 (QA T013) : plus on marche vite, plus la housse est en retard sur la main ; contre
-	 * un mur, son centre finit DANS la capsule du joueur. Un rayon parti de la touchait
-	 * toujours le joueur, et les quatre cotes etaient refuses. On l'ignore donc pour le
-	 * TRAJET seulement : la PLACE, elle, doit rester hors de lui (sinon il serait ejecte).
-	 */
-	FCollisionQueryParams ParametresTrajet = Parametres;
-	const APlayerController* Controleur = GetWorld()->GetFirstPlayerController();
-	const APawn* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
-	ParametresTrajet.AddIgnoredActor(Joueur);
-
-	// Les deux grands cotes d'abord, puis les deux bouts ; si tout est pris (un corps dans
-	// un angle), les memes directions un peu plus loin.
-	const FVector Cotes[] = { FVector::RightVector, FVector::LeftVector, FVector::ForwardVector, FVector::BackwardVector };
-	for (const float Recul : { 0.0f, ReculSortie })
-	{
-		for (const FVector& Cote : Cotes)
-		{
-			const FVector Direction = CapHousse.RotateVector(Cote);
-
-			// Place prise par l'element dans cette direction : somme de ses demi-tailles
-			// projetees (il peut etre tourne de travers).
-			const FVector DirectionElement = OutRotation.UnrotateVector(Direction).GetAbs();
-			const double Distance = FVector::DotProduct(Cote.GetAbs(), DemiHousse)
-				+ FVector::DotProduct(DirectionElement, DemiTaille) + MargeSortie + Recul;
-			const FVector Centre = Depart + Direction * Distance;
-
-			// Rien entre la housse et la place (sinon l'element passerait a travers un mur), et
-			// la place elle-meme est libre. Canal PhysicsBody : ce qui bloquerait l'element.
-			// Et jamais dehors : une secousse n'est pas une facon d'evacuer un corps (Q4).
-			if (GetWorld()->LineTraceTestByChannel(Depart, Centre, ECC_PhysicsBody, ParametresTrajet)
-				|| GetWorld()->OverlapBlockingTestByChannel(Centre, OutRotation, ECC_PhysicsBody,
-					FCollisionShape::MakeBox(DemiTaille), Parametres)
-				|| EstPlaceDehors(GetWorld(), Joueur, Centre, OutRotation, DemiTaille))
-			{
-				continue;
-			}
-
-			// Le centre des bornes n'est pas forcement le point de pivot du mesh.
-			OutPosition = Centre - OutRotation.RotateVector(BornesLocales.Origin * Echelle);
-			return true;
-		}
-	}
-	return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -603,7 +439,7 @@ void AHousse::MettreAJourPassageCorps()
 	{
 		// Un corps cloue n'est jamais range : il continue de bloquer la housse.
 		const ACorps* Corps = Cast<ACorps>(Acteur);
-		if (Corps && !Corps->EstCloue() && !Contenu.Contains(Corps))
+		if (Corps && !Corps->EstCloue() && !Corps->IsAttachedTo(this))
 		{
 			bCorpsPresent = true;
 			break;
@@ -622,175 +458,17 @@ void AHousse::MettreAJourPassageCorps()
 	{
 		CorpsPhysique->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
 	}
-	else if (bOuverte)
+	else if (EstOuverte())
 	{
 		CorpsPhysique->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
 	}
-}
-
-bool AHousse::EstVide() const
-{
-	return GetContenu().IsEmpty();
-}
-
-TArray<AActor*> AHousse::GetContenu() const
-{
-	TArray<AActor*> Resultat;
-	for (const TObjectPtr<AActor>& Objet : Contenu)
-	{
-		if (IsValid(Objet))
-		{
-			Resultat.Add(Objet);
-		}
-	}
-	return Resultat;
-}
-
-float AHousse::GetMasseContenu() const
-{
-	// On lit le reglage MasseKg de chaque objet range, et non sa masse physique : range,
-	// il ne simule plus et n'a plus de collision, sa masse physique n'est plus fiable.
-	float Masse = 0.0f;
-	for (const AActor* Objet : GetContenu())
-	{
-		if (const ACorps* Corps = Cast<ACorps>(Objet))
-		{
-			Masse += Corps->MasseKg;
-		}
-		else if (const APartieCorps* Partie = Cast<APartieCorps>(Objet))
-		{
-			Masse += Partie->MasseKg;
-		}
-	}
-	return Masse;
-}
-
-float AHousse::GetFacteurVitesse() const
-{
-	/*
-	 * D037 : Facteur = 1 - (1 - FacteurVitesseChargee) x Min(MasseContenu / Reference, 1)
-	 *
-	 * Exemple (reglages par defaut : reference 100 kg, facteur charge 0,4) :
-	 *   vide           -> 1                           (aucun effet)
-	 *   une tete 5 kg  -> 1 - 0,6 x 0,05 = 0,97
-	 *   corps 70 kg    -> 1 - 0,6 x 0,70 = 0,58       (proche de l'ancien 0,6 fixe)
-	 *   100 kg ou plus -> 1 - 0,6 x 1    = 0,4        (jamais moins)
-	 * Ouverte ou fermee : ce qui est dedans pese pareil.
-	 */
-	const float Charge = FMath::Min(GetMasseContenu() / FMath::Max(MasseContenuReference, 1.0f), 1.0f);
-	const float FacteurMin = FMath::Clamp(FacteurVitesseChargee, 0.1f, 1.0f);
-	return 1.0f - (1.0f - FacteurMin) * Charge;
-}
-
-void AHousse::GererDepot(AActor* Objet)
-{
-	// Pas de log pour un objet quelconque (caisse, outil) : seulement pour un corps ou une partie.
-	if (Objet && (Objet->IsA<ACorps>() || Objet->IsA<APartieCorps>()))
-	{
-		// T013 : il vient de sortir a cause d'une secousse, on ne le ravale pas aussitot.
-		if (const double* HeureAutorisee = SortisRecemment.Find(Objet))
-		{
-			if (GetWorld()->GetTimeSeconds() < *HeureAutorisee)
-			{
-				return;
-			}
-			SortisRecemment.Remove(Objet);
-		}
-		RangerSiPossible(Objet);
-	}
-}
-
-bool AHousse::RangerSiPossible(AActor* Objet)
-{
-	if (!IsValid(Objet) || !UMissionSubsystem::ActionsJoueurPermises(this))
-	{
-		return false;
-	}
-
-	ACorps* Corps = Cast<ACorps>(Objet);
-	APartieCorps* Partie = Cast<APartieCorps>(Objet);
-	if (!Corps && !Partie)
-	{
-		return false;
-	}
-
-	if (Contenu.Contains(Objet))
-	{
-		return false;
-	}
-
-	if (!bOuverte)
-	{
-		UE_LOG(LogCorps, Display, TEXT("Housse %s fermee : %s n'est pas range."), *GetActorNameOrLabel(), *Objet->GetActorNameOrLabel());
-		return false;
-	}
-
-	if (Corps && Corps->EstCloue())
-	{
-		UE_LOG(LogCorps, Display, TEXT("Housse : %s est cloue au sol, il n'est pas range."), *Objet->GetActorNameOrLabel());
-		return false;
-	}
-
-	const UWorld* Monde = GetWorld();
-	const APlayerController* Controleur = Monde ? Monde->GetFirstPlayerController() : nullptr;
-	if (UMissionSubsystem::EstPorteParJoueur(Objet, Controleur ? Controleur->GetPawn() : nullptr))
-	{
-		UE_LOG(LogCorps, Display, TEXT("Housse : %s est porte par le joueur, il n'est pas range."), *Objet->GetActorNameOrLabel());
-		return false;
-	}
-
-	// 1. Sortir l'objet du jeu (physique, collision, cache), comme un objet evacue (T008)...
-	UComposantDepot::CacherActeur(Objet);
-
-	// 2. ... l'attacher a la housse : il voyage avec elle (porte avec elle, emporte,
-	//    evacue). KeepWorldTransform : il reste la ou il est, invisible. Pas de
-	//    « soudure » physique (bWeldSimulatedBodies = faux dans cette regle).
-	Objet->AttachToComponent(CorpsPhysique, FAttachmentTransformRules::KeepWorldTransform);
-
-	// 3. Il ne saigne plus.
-	if (UComposantSaignement* Saignement = Objet->FindComponentByClass<UComposantSaignement>())
-	{
-		Saignement->Arreter();
-	}
-
-	// 4. Sa preuve change d'emplacement (le registre est prevenu ; le score ne change
-	//    pas : un objet dans la housse, dans la maison, est toujours vu par la police).
-	if (UEvidenceComponent* Preuve = Objet->FindComponentByClass<UEvidenceComponent>())
-	{
-		Preuve->DefinirEmplacement(EEvidenceEmplacement::Contenant);
-	}
-
-	Contenu.Add(Objet);
-	UE_LOG(LogCorps, Display, TEXT("Housse %s : %s range (%d objet(s) dedans)."),
-		*GetActorNameOrLabel(), *Objet->GetActorNameOrLabel(), Contenu.Num());
-
-	MettreAJourPort();           // housse deja portee, qui recouvre une partie
-	DemanderMiseAJourPassage();  // le corps range n'est plus dans la zone
-	return true;
-}
-
-int32 AHousse::EvacuerContenu()
-{
-	int32 Nombre = 0;
-	for (AActor* Objet : GetContenu())
-	{
-		UEvidenceComponent* Preuve = Objet->FindComponentByClass<UEvidenceComponent>();
-		if (Preuve && Preuve->Etat == EEvidenceState::Active && !Preuve->EstEvacuee())
-		{
-			Preuve->DefinirEmplacement(EEvidenceEmplacement::HorsZone);
-			++Nombre;
-			UE_LOG(LogPreuves, Display, TEXT("Preuve evacuee dehors (dans la housse) : %s (%s), gravite %.2f."),
-				*Objet->GetActorNameOrLabel(), *Preuve->NomAffiche.ToString(), Preuve->Gravite);
-		}
-	}
-	return Nombre;
 }
 
 void AHousse::MettreAJourApparence()
 {
 	if (MeshFermeture)
 	{
-		MeshFermeture->SetVisibility(!bOuverte);
+		MeshFermeture->SetVisibility(!EstOuverte());
 	}
 }
 
@@ -805,8 +483,8 @@ void AHousse::LoguerEtat() const
 
 	UE_LOG(LogCorps, Display, TEXT("Housse %s | %s | %d objet(s) : %s | Masse contenu = %.1f kg | Facteur de vitesse = %.2f | Portee ouverte et pleine = %s | Taches de fuite = %d / %d | Laisse passer les corps = %s | Cachee (evacuee) = %s"),
 		*GetActorNameOrLabel(),
-		bOuverte ? TEXT("ouverte") : TEXT("fermee"),
-		Contenu.Num(),
+		EstOuverte() ? TEXT("ouverte") : TEXT("fermee"),
+		GetContenu().Num(),
 		Liste.IsEmpty() ? TEXT("(vide)") : *Liste,
 		GetMasseContenu(),
 		GetFacteurVitesse(),

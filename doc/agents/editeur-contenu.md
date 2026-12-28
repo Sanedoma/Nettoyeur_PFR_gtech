@@ -4,6 +4,114 @@
 
 ---
 
+## T016 — Contenants : Blueprints du sac et de l'armoire, placement — 2026-12-28
+
+**Objectif :** avoir un vrai sac poubelle et une vraie armoire à essayer dans le niveau de test.
+**Étape du GDD :** §5, §10.2 ; décision D048.
+**Branche :** `tache/T016-contenants` (**aucun commit** : l'orchestrateur commite).
+
+> Fait par script, éditeur fermé. Le §4 donne les gestes équivalents ; je ne les ai pas rejoués à la souris.
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Contenants/BP_SacPoubelle.uasset` — créé — le sac.
+- `Content/Nettoyeur/Contenants/BP_Armoire.uasset` — créé — l'armoire.
+- `Content/__ExternalActors__/FirstPerson/Lvl_FirstPerson/` — `5/A7/RFUV5…` (l'armoire) et `8/MR/GPCGQ…` (le sac), créés. Voir [One File Per Actor](#notion-ofpa).
+- `doc/taches/T016-contenants.md`, ce journal.
+
+Aucun asset existant modifié, aucun matériau créé.
+
+### 2. Implémentation du code
+Aucune.
+
+### 3. Configuration
+Aucune.
+
+### 4. Étapes dans l'éditeur
+
+#### 4.1 Le sac
+1. **Navigateur de contenu (Content Browser)** → `Contenu/Nettoyeur` → clic droit → **Nouveau dossier (New Folder)** → `Contenants`.
+2. Dedans : clic droit → **Classe Blueprint (Blueprint Class)** → **Toutes les classes (All Classes)** → `SacPoubelle` → **Sélectionner** → nom `BP_SacPoubelle`. C'est un [Blueprint enfant](#notion-blueprint-enfant) : formes, tailles et collisions viennent du C++.
+3. Double-clic → panneau **Composants (Components)** → **MeshSac** → **Détails (Details)** → *Matériaux (Materials)* → élément 0 = `MI_Policier_BleuFonce`.
+4. **MeshNoeud** → élément 0 = `MI_Housse_Noir`.
+5. **Contenant** → vérifie, sans rien changer : *Masse Max* **15**, *Nombre Max* **4**, *Taille Max* **88**, *Masse Reference* **30**, *Sortie* **Autour**.
+6. **Compiler (Compile)**, **Enregistrer (Save)**.
+
+**Pourquoi bleu nuit et pas noir ?** La housse est déjà noire, et le sac est posé à côté d'elle. En bleu nuit, il reste sombre, se détache du sol orange et ne se confond pas avec la housse. Le nœud est noir pour ressortir sur le sac.
+
+#### 4.2 L'armoire
+1. Même dossier, même geste avec `Armoire` → `BP_Armoire`.
+2. Sélectionne **MeshFond**, **MeshCoteGauche**, **MeshCoteDroit**, **MeshDessus**, **MeshDessous** (`Ctrl` + clic) → *Matériaux* → élément 0 = `MI_Maison_Bois`.
+3. **MeshPorteGauche** et **MeshPorteDroite** → élément 0 = `MI_Maison_Blanc`.
+4. **Contenant** → vérifie : *Masse Max* **40**, *Nombre Max* **8**, *Taille Max* **120**, *Sortie* **Devant**.
+5. **Compiler**, **Enregistrer**. Ne touche pas à la collision : le code règle celle des portes.
+
+#### 4.3 Placement
+Ouvre `Contenu/FirstPerson/Lvl_FirstPerson` et glisse les deux Blueprints dans la vue. Dans **Détails** → *Transformation*, rotation 0 et échelle inchangée :
+
+| Acteur | Position | Sol dessous |
+|---|---|---|
+| `BP_Armoire` | **-400 / -250 / 200** | z = 200, l'origine est au sol |
+| `BP_SacPoubelle` | **-170 / 60 / 235** | z = 210, l'origine est au milieu du sac (25 cm plus haut) |
+
+Le sol n'a pas la même hauteur aux deux endroits : le disque orange dépasse de 10 cm.
+
+Enregistre avec **Fichier (File)** → **Enregistrer les fichiers choisis (Choose Files to Save)**, en ne cochant que ces deux acteurs. *Tout enregistrer* prendrait aussi `SM_Cylinder` et `SM_QuarterCylinder`, que l'éditeur signale parfois comme modifiés sans raison connue.
+
+### 5. Compilation et tests
+**Compilation :** aucune (pas de code). Les deux Blueprints compilent sans erreur.
+
+Jeu lancé dans un processus séparé, à 60 images/s fixes. Les touches sont envoyées par script.
+
+| Vérifié dans `Lvl_FirstPerson` | Obtenu |
+|---|---|
+| Valeurs de **Contenant**, dans les Blueprints puis sur les acteurs en jeu | celles de la fiche |
+| Repos pendant 10 s, centre et quatre coins | écart au sol 0,00 cm, déplacement 0,00 cm, rotation 0 |
+| Ronde complète sans rien faire, vitesse 1 | **44** points, 7 preuves vues, 30,8 s : mêmes horaires qu'avant T016 |
+| Policier bloqué ? | non : jamais immobile pendant qu'il marche |
+| Distance du policier à l'armoire / au sac | 190 cm / **0,7 cm** : il traverse le sac (voir §7) |
+
+| Sac | Obtenu |
+|---|---|
+| Fermé, couteau lâché dessus | rien n'entre |
+| E ; couteau porté puis lâché ; bras ; chiffon avec G | les trois sont rangés et cachés |
+| Caisse de 25 kg | « Trop lourd pour le sac » |
+| E, porter, poser, E | contenu gardé ; vitesse 544 cm/s au lieu de 600 |
+| F trois fois | chiffon, bras, couteau : le dernier rangé sort en premier, rien n'est ravalé après 2 s |
+| Ranger encore, fermer | accepté |
+
+| Armoire | Obtenu |
+|---|---|
+| E | portes à 100° puis à 0°, solides seulement fermées |
+| Couteau porté puis lâché dedans, trois positions du joueur | rangé trois fois sur trois |
+| Bras, caisse, serpillière avec G | rangés (31,5 kg sur 40) |
+| Fermée, le joueur avance dessus | arrêté ; l'armoire ne bouge pas |
+| F jusqu'à la vider, puis ranger encore, fermer | sortis devant les portes ; accepté à nouveau |
+| Serpillière sortie, puis F dessus | elle se ramasse |
+
+**Écran, captures 1920 × 1080 regardées :** les trois lignes du prompt tiennent, centrées, entières et lisibles grâce à leur contour, même quand la troisième tombe sur le sol orange. Les textes de l'armoire aussi. Les portes claires se distinguent bien de l'intérieur en bois.
+
+**Journal :** aucun Warning ni Error du jeu. Un avertissement du moteur, `Unreal Trace Server`, est apparu dans certains essais lancés en parallèle.
+
+**Erreurs de mes essais, pas du jeu :** un couteau tenu pendant que je déplaçais le joueur d'un coup est tombé à côté de l'armoire, et une serpillière était visée à travers une porte ouverte. Refaits en marchant et de face : corrects. Ma première mesure disait aussi le policier immobile 268 images : elle lisait sa vitesse, qui vaut zéro pour ce personnage. Refaite avec ses positions : 150 cm/s, aucun arrêt.
+
+### 6. Git
+Aucun commit.
+
+### 7. Résultat et points ouverts
+- Les étapes A à D de la fiche sont faites, aux positions prévues.
+- **Le policier traverse le sac.** Il est posé sur le dernier segment de la ronde (y = 30). Il ne l'arrête pas, car le sac est intangible pour tous les personnages. C'est seulement étrange à voir (vérifié sur une capture). Je n'ai pas déplacé le sac, puisque la ronde n'est pas gênée.
+- **Un sac ouvert se reconnaissait seulement au nœud absent.** Corrigé ensuite par l'orchestrateur : `BP_SacPoubelle` a **MeshOuverture**, une plaque sombre sur le dessus (`MI_Housse_Noir`, Élément 0), visible seulement sac ouvert.
+- Fermée, l'armoire est un bloc clair : seule la fente entre les portes la fait lire comme un meuble (ni poignée, ni bois visible de face).
+- Sous la lumière rasante, le dessus du sac paraît gris clair. Les teintes sont provisoires.
+- Le contenu d'un contenant ouvert ne se voit pas : seul le prompt nomme le dernier objet.
+- **Pas testé :** les touches physiques, une autre résolution, une ronde avec les contenants ouverts ou pleins, l'évacuation par la zone Dehors avec ces Blueprints (mesurée par `gameplay-cpp` avec les classes C++).
+
+### 8. Pièges pour le fil pédagogique
+- L'origine du sac est au milieu, celle de l'armoire au sol : la même hauteur ne convient pas aux deux.
+- *Tout enregistrer* prend aussi des fichiers qu'on n'a pas voulu changer.
+
+---
+
 ## T015 — Traces du joueur : câblage des pas, des gants et des fiches de mission — 2026-12-23
 
 **Objectif :** faire marcher les traces du joueur avec de vrais assets, et poser une paire de gants dans le niveau de test.

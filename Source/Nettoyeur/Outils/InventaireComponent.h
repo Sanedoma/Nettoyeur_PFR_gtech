@@ -173,6 +173,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventaire|Poids")
 	float GetPoidsTotal() const;
 
+	/**
+	 * Applique la formule de ralentissement (ceinture, contenant porte) au Character Movement
+	 * du proprietaire. T016 : appelee aussi par un contenant porte dont le contenu change.
+	 */
+	void MettreAJourVitesse();
+
 	/** Ecrit la ceinture, l'outil en main, le poids et la vitesse dans l'Output Log (commande Nettoyeur.Inventaire). */
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Inventaire|Debug")
 	void LoguerEtat() const;
@@ -220,8 +226,11 @@ private:
 	/** Vide les emplacements dont l'outil a ete detruit. */
 	void OublierOutilsDetruits();
 
-	/** Applique la formule de ralentissement au Character Movement du proprietaire. */
-	void MettreAJourVitesse();
+	/**
+	 * T016 : le joueur vise un contenant OUVERT qui accepte les objets, G y range l'outil.
+	 * Refuse (trop grand, plein...) : l'outil reste en main. Faux = pas de contenant vise.
+	 */
+	bool LacherDansContenantVise(AOutil& Outil);
 
 	/** Vitesse et diffusion de OnInventaireChange, apres chaque changement. */
 	void NotifierChangement();

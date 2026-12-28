@@ -260,6 +260,13 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Interaction|Visee")
     void DesactiverVisee();
 
+    /**
+     * T015 : acteur que Grab ou Pull saisirait. C'est la cible visée, sauf si elle est une
+     * preuve collée à un objet (empreinte découverte) : on saisit alors l'objet dessous.
+     * T016 : lue aussi par les contenants (E, F et G).
+     */
+    AActor* GetCibleSaisie() const;
+
 protected:
     virtual void BeginPlay() override;
     virtual void TickComponent(float DeltaTime, ELevelTick TickType,
@@ -307,12 +314,6 @@ private:
      * la rotation de l'acteur propriétaire et retourne false.
      */
     bool GetViewPoint(FVector& OutLocation, FRotator& OutRotation) const;
-
-    /**
-     * T015 : acteur que Grab ou Pull saisirait. C'est la cible visée, sauf si elle est une
-     * preuve collée à un objet (empreinte découverte) : on saisit alors l'objet dessous.
-     */
-    AActor* GetCibleSaisie() const;
 
     /**
      * Composant à saisir sur GetCibleSaisie : le composant touché (ou celui qui porte la
