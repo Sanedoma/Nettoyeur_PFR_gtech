@@ -1,6 +1,6 @@
 # T016 — Contenants : housse, sacs poubelle, armoire
 
-**Statut :** Validé QA — en attente du développeur (2026-12-28 ; six défauts mineurs, D1 à D6, dans `doc/agents/qa.md`)
+**Statut :** Validé QA (2026-12-28), petits défauts corrigés ensuite — en attente du développeur
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (Blueprints, types, placement de test), puis `qa`
 **Branche :** `tache/T016-contenants`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -91,7 +91,7 @@ La vitesse est recalculée dès qu'un élément entre dans un contenant porté o
 - [x] La vitesse change dès qu'un objet entre dans un contenant porté ou en sort.
 - [x] Aucune régression : housse (T009, T013), zone Dehors, ceinture, gants, lampe UV, ronde. Sans rien faire : **47** points dans `L_Maison`, **44** dans `Lvl_FirstPerson`.
 - [x] Log sans Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes de test (rappel)
 - Pas de Python sur les delegates de jeu ; en jeu, `setnopec Classe Propriete Valeur`, jamais `set_editor_property`.
@@ -187,5 +187,28 @@ Console : `Nettoyeur.Contenant` écrit l'état de tous les contenants.
 - **D4 et D6 laissés :** très rare pour l'un, simple nom pour l'autre. Notés pour T019.
 - **Vérifié en jeu :** ouvrir, reprendre et nettoyer à travers l'empreinte ; lignes de la ronde ; rondes à 47 (`L_Maison`) et 44 (`Lvl_FirstPerson`).
 
+## Ajout au périmètre : les contenants dans `L_Maison` (2026-12-28)
+Prévu en T019, fait maintenant pour que le développeur valide T016 dans la vraie mission, comme pour T015. À la main : glisser chaque Blueprint depuis le **Navigateur de contenu** dans la vue, puis saisir la position dans **Détails** → *Transformation*.
+
+| Objet (nom dans l'Organiseur) | Blueprint | Position | Rotation Z |
+|---|---|---|---|
+| `Sac_1` | `Contenants/BP_SacPoubelle` | 50 / 1150 / 25,5 | 0 |
+| `Sac_2` | `Contenants/BP_SacPoubelle` | 50 / 1215 / 25,5 | 0 |
+| `Armoire_Chambre` | `Contenants/BP_Armoire` | 560 / 1355 / 0 | −90 |
+
+Les sacs sont dans l'entrée, près de la porte. L'armoire est contre le mur de la chambre, à l'écart du trajet du policier. L'ancien bloc gris `Chambre_Armoire` reste en place : c'est une cachette de la mission, à revoir en T019.
+
+**Mesuré :** sans rien faire, toujours **47 points**, ronde finie sans blocage. Sac et armoire : ouvrir, ranger, reprendre, porter le sac plein (552 cm/s avec un bras). Quatre captures regardées.
+**Vu sur les captures :** « Video memory has been exhausted », environ 290 Mo de trop, avec Blender ouvert et d'autres essais en cours. Cause possible des ralentissements notés après T015, à confirmer en T019.
+
 ## Fil pédagogique
-*(À compléter à la fin de la tâche.)*
+- **Ce que le joueur voit :** il ouvre un sac poubelle, y met un couteau et un bras, le ferme et le lance par la fenêtre : tout a disparu. Il peut aussi cacher un objet dans une armoire fermée.
+- **L'idée en mots simples :** c'est comme ranger sa chambre avant l'inspection des parents. Tout mettre dans l'armoire marche, si on ferme la porte. Et si on jette un jouet cassé par la fenêtre, ils le trouveront en rentrant : il faut d'abord le mettre dans un sac.
+- **Ce qu'on apprend :** écrire une règle une seule fois dans un composant, puis s'en servir pour trois objets différents ; cacher un objet au lieu de le détruire ; attacher un objet à un autre ; chercher une place libre avant de faire réapparaître quelque chose. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) créer un composant avec une liste d'objets et un état ouvert ou fermé ; 2) quand un objet tombe dedans et que c'est ouvert, le cacher et l'attacher ; 3) refuser ce qui est trop grand, trop lourd ou de trop, avec un message ; 4) ressortir le dernier objet rangé dans une place libre ; 5) dire à la police d'ignorer ce qui est dans un contenant fermé ; 6) construire le sac et l'armoire autour du composant. Détail : entrées T016 de `doc/agents/gameplay-cpp.md` et `editeur-contenu.md`.
+- **Pièges rencontrés :**
+  - Le sac ouvert ressemblait à un cube plein. Le code marchait, mais le joueur ne pouvait pas le savoir : une plaque sombre a suffi.
+  - Une jambe ne rentrait pas : elle mesure 85 cm et la limite était à 80. Mesure les vrais objets avant de choisir une limite.
+  - Un bras lancé fort traversait la zone dehors et n'était jamais trouvé. Il fallait l'arrêter dans la zone.
+  - Une empreinte de main sur le sac empêchait de l'ouvrir : le jeu visait la main, pas le sac dessous.
+- **Pour aller plus loin :** change *Masse Max* et *Nombre Max* du composant **Contenant** dans `BP_SacPoubelle`. Combien de sacs faut-il alors pour vider la maison ? Ou invente une valise, avec le même composant.
