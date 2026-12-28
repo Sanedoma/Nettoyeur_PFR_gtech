@@ -7,6 +7,7 @@
 
 // Déclarations anticipées (dette n° 15) : le .h ne manipule que des pointeurs,
 // les #include complets sont dans PersonnageNettoyeur.cpp.
+class UComposantTracesJoueur;
 class UInputAction;
 class UInputComponent;
 class UInteractionComponent;
@@ -38,6 +39,10 @@ public:
 	/** Ceinture d'outils (T006) : emplacements, outil en main, poids. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Outils")
 	TObjectPtr<UInventaireComponent> Inventaire;
+
+	/** T015 : pas dans le sang et empreintes que le joueur laisse derrière lui. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Traces")
+	TObjectPtr<UComposantTracesJoueur> TracesJoueur;
 
 	/**
 	 * Barre de la ceinture (WBP_Ceinture, enfant de UWidgetCeinture), créée et mise à

@@ -157,7 +157,10 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Interaction|Visee")
     void SignalerChangementCible();
 
-    /** Vrai si l'acteur visé a un profil d'interactions qui autorise Interaction. */
+    /**
+     * Vrai si l'acteur visé a un profil d'interactions qui autorise Interaction.
+     * T015 : pour Grab et Pull, une preuve collée à un objet (empreinte) compte comme l'objet.
+     */
     UFUNCTION(BlueprintPure, Category = "Interaction|Visee")
     bool CanFocusPerform(EInteractionType Interaction) const;
 
@@ -306,8 +309,15 @@ private:
     bool GetViewPoint(FVector& OutLocation, FRotator& OutRotation) const;
 
     /**
-     * Composant à saisir sur la cible : le composant touché s'il simule la physique,
-     * sinon le composant racine (ancien comportement). nullptr si aucun ne convient.
+     * T015 : acteur que Grab ou Pull saisirait. C'est la cible visée, sauf si elle est une
+     * preuve collée à un objet (empreinte découverte) : on saisit alors l'objet dessous.
+     */
+    AActor* GetCibleSaisie() const;
+
+    /**
+     * Composant à saisir sur GetCibleSaisie : le composant touché (ou celui qui porte la
+     * preuve touchée) s'il simule la physique, sinon le composant racine (ancien
+     * comportement). nullptr si aucun ne convient.
      */
     UPrimitiveComponent* GetFocusPrimitive() const;
 

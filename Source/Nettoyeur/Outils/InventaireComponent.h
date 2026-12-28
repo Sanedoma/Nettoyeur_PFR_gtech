@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Nettoyeur/Mission/MissionTypes.h"
 #include "InventaireComponent.generated.h"
 
 class AOutil;
@@ -82,7 +83,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventaire")
 	bool Ramasser(AOutil* Outil);
 
-	/** Touche F : ramasse l'outil vise si son profil autorise Ramasser (visee de UInteractionComponent). */
+	/**
+	 * Touche F : ramasse l'outil vise si son profil autorise Ramasser (visee de
+	 * UInteractionComponent). T015 : sur des gants poses (AGants), les met.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Inventaire")
 	bool RamasserOutilVise();
 
@@ -134,6 +138,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventaire")
 	void AfficherMessage(const FText& Message);
 
+	/**
+	 * T015 (D047) : met des gants, jusqu'a la fin de la mission. Ils ne prennent pas de
+	 * place dans la ceinture et ne pesent rien. Sans effet s'ils sont deja mis.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Inventaire|Gants")
+	void MettreGants();
+
+	/** T015 : vrai si le joueur porte des gants (il ne laisse pas d'empreintes). */
+	UFUNCTION(BlueprintPure, Category = "Inventaire|Gants")
+	bool PorteGants() const { return bPorteGants; }
+
 	/** Outil tenu en main, ou nullptr (mains vides). */
 	UFUNCTION(BlueprintPure, Category = "Inventaire")
 	AOutil* GetOutilEnMain() const;
@@ -174,6 +189,9 @@ private:
 	/** Emplacement de l'outil en main ; -1 = mains vides. */
 	int32 IndexEnMain = INDEX_NONE;
 
+	/** T015 : gants mis (D047 : jamais enleves). */
+	bool bPorteGants = false;
+
 	/** Visee et tenue d'objets du meme acteur, trouvee au BeginPlay. */
 	UPROPERTY(Transient)
 	TObjectPtr<UInteractionComponent> ComposantInteraction;
@@ -185,6 +203,10 @@ private:
 	/** Abonne a UInteractionComponent::OnHoldChanged : une saisie reussie range l'outil en main (D021). */
 	UFUNCTION()
 	void GererChangementTenue(bool bTientObjet);
+
+	/** T015, abonnee a OnPhaseChange : met les gants si la mission commence avec (bCommencerAvecGants). */
+	UFUNCTION()
+	void GererPhaseMission(EPhaseMission NouvellePhase);
 
 	/** Vrai si les mains sont prises par un objet (Grab ou Pull). */
 	bool MainsOccupees() const;

@@ -34,6 +34,21 @@ enum class ERaisonFinMission : uint8
 	Arrete        UMETA(DisplayName = "Arrêté")
 };
 
+/** Une sorte de traces du joueur dans le bilan (T015) : pas, empreintes ou sang repandu. */
+USTRUCT(BlueprintType)
+struct FBilanTraces
+{
+	GENERATED_BODY()
+
+	/** Encore actives dans la maison a la fin (vues ou non) : ni nettoyees, ni evacuees, ni emportees. */
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	int32 Restantes = 0;
+
+	/** Parmi elles, celles que la police a vues. */
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	int32 Vues = 0;
+};
+
 /**
  * Bilan d'une mission (T007), calcule une seule fois a la fin par
  * UMissionSubsystem et affiche par l'ecran de resultat (UWidgetResultat).
@@ -89,6 +104,16 @@ struct FResultatMission
 	/** Traces creees par le joueur pendant la mission (ex. outil souille). */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
 	int32 NombreTracesJoueur = 0;
+
+	/** T015 : detail des traces du joueur. Un outil souille n'est dans aucune des trois. */
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	FBilanTraces TracesPas;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	FBilanTraces TracesEmpreintes;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")
+	FBilanTraces TracesSang;
 
 	/** Temps passe dans la phase Nettoyage (s). */
 	UPROPERTY(BlueprintReadOnly, Category = "Mission|Resultat")

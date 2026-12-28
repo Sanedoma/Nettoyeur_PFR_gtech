@@ -30,7 +30,9 @@ class UEvidenceComponent;
  * soit souille (preuve evacuee) ou propre (pas une preuve, rien n'est compte).
  * Housse (AHousse, T009) : fermee, elle evacue tout son contenu puis disparait ;
  * ouverte, elle est refusee (« Ferme la housse d'abord »).
- * Le joueur et les objets sans preuve ne sont jamais touches.
+ * Empreintes collees a un objet (T015) : elles partent avec lui. Un objet sans preuve
+ * propre (caisse) qui porte une empreinte active est donc evacue, comme une preuve.
+ * Le joueur et les objets sans aucune preuve ne sont jamais touches.
  * Rien ne se passe pendant la ronde ni sur l'ecran de resultat.
  */
 UCLASS()
@@ -83,6 +85,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Zone dehors")
 	bool EvacuerSiPossible(AActor* Acteur);
 
+	/** T015 : vrai si Point (monde) est dans la boite, rotation et echelle comprises. */
+	UFUNCTION(BlueprintPure, Category = "Zone dehors")
+	bool Contient(const FVector& Point) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -91,6 +97,9 @@ private:
 	/** Abonnee a Depot->OnObjetDepose : un objet a ete jete, pose ou relache dans la boite. */
 	UFUNCTION()
 	void GererDepot(AActor* Objet);
+
+	/** T015 : preuves nettoyables encore actives collees a Acteur (empreintes de main). */
+	static TArray<UEvidenceComponent*> GetPreuvesCollees(const AActor* Acteur);
 
 	/** T009 : housse fermee -> son contenu est evacue et elle disparait ; ouverte -> refus. */
 	bool EvacuerHousse(AHousse* Housse);

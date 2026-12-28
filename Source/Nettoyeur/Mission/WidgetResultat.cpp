@@ -42,6 +42,13 @@ UWidgetResultat::UWidgetResultat(const FObjectInitializer& ObjectInitializer)
 		"Preuves traitées (nettoyées + évacuées) : {Traitees}\n"
 		"Traces laissées par toi : {Traces}\n"
 		"Temps utilisé : {Temps}");
+
+	// T015 : va dans {Traces}, donc aussi dans un WBP dont FormatDetails serait surcharge.
+	FormatTraces = LOCTEXT("FormatTraces",
+		"{Total}. Encore dans la maison : {Pas} pas ({PasVus} {PasVusAccord}|plural(one=vu,other=vus)), "
+		"{Empreintes} {EmpreintesAccord}|plural(one=empreinte,other=empreintes) ({EmpreintesVues} {EmpreintesVuesAccord}|plural(one=vue,other=vues)), "
+		"{Sang} {SangAccord}|plural(one=tache,other=taches) de sang ({SangVu} {SangVuAccord}|plural(one=vue,other=vues))");
+	TexteAucuneTrace = LOCTEXT("AucuneTrace", "aucune");
 }
 
 void UWidgetResultat::NativeConstruct()
@@ -104,7 +111,24 @@ void UWidgetResultat::AfficherResultat(const FResultatMission& Resultat)
 	Arguments.Add(TEXT("Emportees"), FText::AsNumber(Resultat.NombrePreuvesEmportees));
 	Arguments.Add(TEXT("Evacuees"), FText::AsNumber(Resultat.NombrePreuvesEvacuees));
 	Arguments.Add(TEXT("Traitees"), FText::AsNumber(Resultat.NombrePreuvesTraitees));
-	Arguments.Add(TEXT("Traces"), FText::AsNumber(Resultat.NombreTracesJoueur));
+
+	// T015 : pas, empreintes et sang repandu, avec ce que la police en a vu.
+	Arguments.Add(TEXT("Total"), Resultat.NombreTracesJoueur);
+	// En francais, 0 est au singulier (« 0 vu »), mais |plural suit la langue du texte source,
+	// l'anglais, ou 0 est au pluriel : {NomAccord} vaut donc 1 quand le nombre vaut 0.
+	auto AjouterNombre = [&Arguments](const FString& Nom, int32 Nombre)
+	{
+		Arguments.Add(Nom, Nombre);
+		Arguments.Add(Nom + TEXT("Accord"), FMath::Max(Nombre, 1));
+	};
+	AjouterNombre(TEXT("Pas"), Resultat.TracesPas.Restantes);
+	AjouterNombre(TEXT("PasVus"), Resultat.TracesPas.Vues);
+	AjouterNombre(TEXT("Empreintes"), Resultat.TracesEmpreintes.Restantes);
+	AjouterNombre(TEXT("EmpreintesVues"), Resultat.TracesEmpreintes.Vues);
+	AjouterNombre(TEXT("Sang"), Resultat.TracesSang.Restantes);
+	AjouterNombre(TEXT("SangVu"), Resultat.TracesSang.Vues);
+	Arguments.Add(TEXT("Traces"), Resultat.NombreTracesJoueur > 0
+		? FText::Format(FormatTraces, Arguments) : TexteAucuneTrace);
 	Arguments.Add(TEXT("Temps"), UMissionSubsystem::FormaterTemps(Resultat.TempsUtilise));
 
 	// T010 : verdict. Meme regle que UMissionSubsystem::CalculerResultat (D043) :

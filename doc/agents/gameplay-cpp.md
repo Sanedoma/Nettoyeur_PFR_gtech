@@ -4,6 +4,220 @@
 
 ---
 
+## T015 — Traces du joueur : pas dans le sang, gants, empreintes — 2026-12-23
+
+**Objectif :** le joueur peut se trahir (marcher dans le sang, toucher à mains nues), l'éviter ou réparer.
+**Étape du GDD :** §3, §5.3 ; décisions D014, D027, D043, D045, D046, D047.
+**Branche :** `tache/T015-traces-joueur` (pas de commit : l'orchestrateur commite).
+
+### 1. Fichiers créés / modifiés
+Tous les chemins sont sous `Source/Nettoyeur/`.
+- `Evidence/ComposantTracesJoueur.h/.cpp` — **créé** — les pas, les empreintes et la commande `Nettoyeur.Traces`.
+- `Outils/Gants.h/.cpp` — **créé** — la paire de gants posée dans le niveau.
+- `Evidence/EvidenceSubsystem.h/.cpp` — modifié — `CreerPreuve` accepte une intensité de départ (1 par défaut).
+- `PreuveNettoyable.h/.cpp` — modifié — une preuve évacuée se cache.
+- `InteractionComponent.h/.cpp` — modifié — porter ou tirer un objet à travers son empreinte.
+- `Mission/ZoneDehors.h/.cpp` — modifié — les empreintes sortent avec leur objet ; `Contient(Point)`.
+- `Mission/MissionTypes.h`, `MissionSubsystem.cpp`, `WidgetResultat.h/.cpp` — modifiés — détail des traces dans le bilan.
+- `Mission/MissionDataAsset.h` — modifié — case « Le joueur commence avec des gants ».
+- `Outils/InventaireComponent.h/.cpp`, `WidgetCeinture.h/.cpp`, `WidgetInteraction.cpp` — modifiés — mettre les gants, l'afficher, le proposer.
+- `PersonnageNettoyeur.h/.cpp` — modifié — ajoute le composant `TracesJoueur`.
+
+### 2. Implémentation du code
+
+#### 2.1 Les pas (`UComposantTracesJoueur`)
+Une [minuterie](#notion-timer) mesure le chemin parcouru 20 fois par seconde. À chaque mesure, si le joueur est au sol :
+1. **Sang sous les pieds ?** Les semelles sont chargées : `PasRestants = NombrePas`.
+2. **Sinon**, on avance le compteur de distance et on pose un pas tous les 70 cm.
+
+**Chercher le sang avec une boîte, pas un point.** À 600 cm/s, le joueur avance de 30 cm entre deux mesures. Un seul point pourrait sauter par-dessus une petite tache. La boîte couvre tout le trajet des deux pieds.
+
+<a id="notion-overlap-multi"></a>
+> **Notion nouvelle — `OverlapMultiByChannel` : lister ce qui touche une forme**
+> Le [test de chevauchement](#notion-overlap-test) déjà vu répond seulement oui ou non. `OverlapMultiByChannel` remplit un tableau avec **tous** les objets touchés par la forme (ici une boîte plate tournée dans le sens de la marche). On parcourt ensuite le tableau pour garder ce qui nous intéresse. En Blueprint : *Box Overlap Actors*. (Ajoutée à `doc/notions.md`.)
+
+Ne comptent que les taches (`APreuveNettoyable`) de la famille Sang, encore actives. Un outil souillé est aussi de la famille Sang : il est exclu. Une trace de pas est de la famille Empreinte : elle ne recontamine pas.
+
+**Où poser le pas ?** Sur le segment parcouru, à la distance exacte, et non là où se trouve le joueur au moment de la mesure. Les pas sont donc bien espacés, quelle que soit la vitesse.
+
+<a id="notion-produit-vectoriel"></a>
+> **Notion nouvelle — Produit vectoriel (*cross product*)**
+> Avec deux directions, `FVector::CrossProduct(A, B)` donne une troisième direction, perpendiculaire aux deux. Dans Unreal, « haut × avant = droite ». On obtient ainsi le côté du pied à partir du seul sens de la marche, même si le joueur marche de travers. (Ajoutée à `doc/notions.md`.)
+
+<a id="notion-echelle-negative"></a>
+> **Notion nouvelle — Échelle négative = miroir**
+> Une échelle de −1 sur un axe retourne l'objet comme dans un miroir. Un seul dessin de pied droit suffit : avec Y = −1, il devient un pied gauche. (Ajoutée à `doc/notions.md`.)
+
+**Le sol.** Un rayon part 20 cm au-dessus du pied, vers le bas. Il traverse les autres traces. S'il touche un objet du jeu (physique ou profil d'interaction), il n'y a pas de trace : elle serait dessous. Même chose dans une `ZoneDehors`. Le pas est quand même compté : le sang s'use.
+
+**L'intensité** vaut `PasRestants / NombrePas` : 1 ; 0,83 ; 0,67 ; 0,5 ; 0,33 ; 0,17. Elle est donnée à `CreerPreuve` avant le `BeginPlay` de la trace. La baisser après coup aurait lancé l'animation d'essuyage sur chaque pas.
+
+**À savoir :** la distance du premier pas est comptée depuis la dernière mesure faite dans le sang. À pleine vitesse, il tombe donc à 70–100 cm du bord de la tache.
+
+#### 2.2 Les gants
+F passe déjà par `RamasserOutilVise`. J'y ajoute un cas : si la cible est `AGants`, on met les gants au lieu de remplir la ceinture. Aucune touche ni action nouvelle. L'acteur est [caché, pas détruit](#notion-cacher-detruire), comme un objet évacué.
+
+L'état est dans `UInventaireComponent` (`PorteGants()`), car la barre et le prompt écoutent déjà son événement. L'affichage est ajouté au bloc de texte du poids : « Poids : 2,3 kg  |  Gants mis ».
+
+**Gants dès le départ.** L'ordre des `BeginPlay` n'est pas garanti : la mission peut démarrer avant ou après le joueur. L'inventaire regarde donc la phase tout de suite, **et** s'abonne à `OnPhaseChange`.
+
+#### 2.3 Les empreintes
+`UInteractionComponent` diffuse `OnHoldChanged(true)` quand un objet est vraiment saisi. Le composant écoute cet événement : `Grab` et `Pull` n'ont pas à connaître les empreintes.
+
+**Le point visé.** Un rayon part de la caméra vers **l'objet tenu seulement** (`LineTraceComponent`). La visée est une sphère de 10 cm : on peut saisir un objet que le centre de l'écran frôle. Dans ce cas, on prend le point de l'objet le plus proche du regard (`GetClosestPointOnCollision`).
+
+<a id="notion-repere-objet"></a>
+> **Notion nouvelle — Passer un point du monde au repère d'un objet (`InverseTransformPosition`)**
+> Une caisse tournée de 30° a ses propres axes. `Transform.InverseTransformPosition(Point)` donne la position du point **vue depuis la caisse**. Là, « est-ce dans la caisse ? » devient trois comparaisons simples. `TransformPosition` fait le chemin inverse. La version `NoScale` ignore l'échelle : on reste en centimètres. (Ajoutée à `doc/notions.md`.)
+
+On s'en sert pour garder l'empreinte entière sur la face, et pour `ZoneDehors::Contient`. Sur un petit objet, l'empreinte est réduite : 6 cm sur le couteau.
+
+**Elle ne gêne rien :**
+
+| Risque | Réponse |
+|---|---|
+| Pousser l'objet ou le joueur | collision *Query Only*, tout en Ignore sauf Visibility |
+| Changer la masse de l'objet | `bAutoWeld = false` (voir [soudure](#notion-soudure-physique)) |
+| Bloquer la visée avant sa découverte | pas de collision tant qu'elle n'est pas trouvée (T014) |
+| Empêcher de prendre l'objet, une fois découverte | `GetCibleSaisie()` : pour porter et tirer, viser l'empreinte revient à viser son objet |
+| Faire monter l'objet tiré sur sa propre empreinte | le rayon qui cherche le sol ignore les preuves collées |
+
+**Le sort de l'objet :**
+
+| Cas | Ce qui arrive à l'empreinte | Total du score |
+|---|---|---|
+| Jeté dans une zone Dehors | évacuée et cachée avec lui | gravité gardée (D014) |
+| Emporté en s'échappant | « emportée », car attachée à l'objet tenu (code existant) | gravité gardée |
+| Détruit | détruite avec lui (événement `OnDestroyed`) | gravité gardée |
+| Rangé dans la housse | **impossible aujourd'hui** : la housse n'accepte que le corps et ses parties, qui ne reçoivent pas d'empreinte | — |
+
+Cacher un acteur **ne cache pas** les acteurs qui lui sont attachés. Sans ce travail, l'empreinte d'une caisse évacuée serait restée en l'air, visible par la police.
+
+<a id="notion-ondestroyed"></a>
+> **Notion nouvelle — `OnDestroyed` : réagir à la destruction d'un acteur**
+> Chaque acteur diffuse `OnDestroyed` quand il est détruit en jeu. Détruire un parent ne détruit pas ses enfants attachés : Unreal les détache et ils restent sur place. On s'abonne donc à l'événement de l'objet pour détruire aussi son empreinte. (Ajoutée à `doc/notions.md`.)
+
+**Choix à valider :** une caisse sans preuve n'était jamais évacuée (T008). Si elle porte une empreinte active, elle l'est maintenant, sinon l'empreinte resterait dehors et compterait. Sans empreinte, rien ne change.
+
+#### 2.4 L'écran de résultat
+Pour chaque sorte (pas, empreintes, sang répandu), `FBilanTraces` compte les traces encore dans la maison et, parmi elles, celles que la police a vues. Pas et empreintes sont de la même famille ; je les distingue par leur visibilité : à l'œil nu, ou UV seulement.
+
+La phrase remplace la valeur de `{Traces}`, avec le [pluriel](#notion-ftext-plural) automatique. Rien à changer dans `WBP_Resultat`. Le premier nombre compte **toutes** les traces créées, nettoyées et outil souillé compris.
+
+### 3. Configuration
+Aucune (ni `.Build.cs`, ni `.ini`). Réglages exposés :
+
+| Où | Réglage | Défaut |
+|---|---|---|
+| Joueur → **TracesJoueur** → *Traces \| Pas* | *Type Preuve Trace Pas* | vide (à régler) |
+| idem | *Distance Entre Pas* / *Nombre Pas* / *Ecart Pied* | 70 cm / 6 / 9 cm |
+| idem | *Max Traces Pas* / *Intervalle Mesure* | 40 / 0,05 s |
+| Joueur → **TracesJoueur** → *Traces \| Empreintes* | *Type Preuve Empreinte* | vide (à régler) |
+| Fiche de mission → *Mission \| Regles* | *Le joueur commence avec des gants* | décoché |
+| `WBP_Ceinture` → *Ceinture* | *Texte Gants* | « Gants mis » |
+| `WBP_Resultat` → *Resultat \| Textes* | *Format Traces* / *Texte Aucune Trace* | phrase / « aucune » |
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi. Celles qui restent sont dans la fiche T015, section « Réalisation gameplay-cpp ».
+
+### 5. Compilation et tests
+**Compilation :** éditeur fermé, `Build.bat` → `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+**Essais :** jeu lancé dans un processus séparé, sans image, à 60 images/s fixes, avec les vraies actions du joueur. Les deux types de preuve ont été réglés **en mémoire**, et `BP_Preuve_Empreinte` a servi de forme provisoire aux pas. Aucun asset enregistré.
+
+| Pas (`Lvl_FirstPerson`, 600 cm/s) | Obtenu |
+|---|---|
+| Traverser une tache | 6 pas, un tous les 70 cm, gauche et droit alternés à ±9 cm, cap 90° pour une marche à 90° ; intensités 1 → 0,17 |
+| Marcher de travers | les pas suivent la marche, pas le regard |
+| Remarcher sur ses traces ; contourner à 1 m ; sauter par-dessus ; tache nettoyée avant | 0 nouvelle trace, quatre fois |
+| Sortir du sang en sautant | 0 trace en l'air |
+| Housse sur le chemin / zone Dehors | pas de trace à cet endroit |
+| Plafond réglé à 13 / réglage 3 pas à 100 cm | 13 créées / intensités 1 et 0,33 (la 2e tombait sous la housse) |
+| Éponge sur une trace | nettoyée en 4 essuyages |
+
+| Empreintes et gants | Obtenu |
+|---|---|
+| Porter une caisse, puis lancer, puis reprendre | 1 empreinte, immobile dans le repère de la caisse, masse inchangée (25 kg) |
+| Tirer une caisse | 1 empreinte ; visée sur elle, la caisse se tire encore sans monter |
+| Viser l'empreinte avant découverte | la visée touche la caisse |
+| L'éclairer à la lampe UV | découverte |
+| Découverte | « Il faut : Chiffon » **et** « Clic droit (maintenir) : Porter » ; saisie et lancer possibles |
+| Chiffon, puis reprise sans gants | nettoyée en 4 essuyages ; une nouvelle apparaît, une seule active |
+| Couteau / seau | empreinte de 6 cm / posée sur l'ouverture du seau (avant correction : elle est maintenant sur le flanc, voir « Retouches ») |
+| Housse, tête, bras, corps | aucune empreinte |
+| F sur les gants | mis et cachés ; ceinture, poids et vitesse inchangés ; « \| Gants mis » |
+| Gants mis : porter, tirer | aucune empreinte |
+| Caisse et couteau jetés dehors | objets et empreintes évacués ; total inchangé (87) |
+| Caisse détruite | empreintes détruites ; total inchangé (80) |
+
+| Ronde complète à vitesse 1 | Suspicion |
+|---|---|
+| `L_Maison`, case des gants cochée en mémoire | **40** ; gants mis dès le départ |
+| `Lvl_FirstPerson`, sans rien faire | **44** |
+| `Lvl_FirstPerson`, 8 pas, 1 tache ajoutée, 3 empreintes (caisse laissée, seau évacué, couteau emporté) | **63**, recalculé à la main ; seule l'empreinte de la caisse est vue |
+
+L'écran de ce dernier essai donnait : 12 traces, 8 pas (8 vus), 1 empreinte (1 vue), 1 tache (1 vue).
+
+**Non-régression :** quatre scripts de la QA de T014 rejoués (nettoyage et ceinture, lampe UV, seau, housse dans `L_Maison`). Résultats identiques ligne à ligne.
+
+**Journal :** un seul avertissement du jeu, voulu : il signale les deux types de preuve vides. Il disparaît une fois l'étape B de la fiche faite.
+
+### Retouche « main au bon endroit » (orchestrateur, 2026-12-23)
+Deux défauts signalés par `rendu`, corrigés dans `ComposantTracesJoueur.cpp` :
+1. **Doigts couchés.** Le dessin de la main pointe vers +Y, alors que `PoserAPlat` oriente +X. On lui donne donc la direction perpendiculaire aux doigts, dans le plan de la surface : `FVector::CrossProduct(Doigts, Normale)`. Le produit vectoriel de deux directions donne une troisième direction, perpendiculaire aux deux.
+2. **Main flottant au-dessus du seau.** La collision simple du seau est fermée en haut. `EstSurSurfaceVisible` retrace un court rayon (3 cm de part et d'autre) contre les **triangles du mesh** (*Trace Complex*). S'il ne touche rien, `ChercherFlancVisible` pose la main sur le côté de l'objet, à mi-hauteur, d'abord du côté du joueur.
+
+**Mesuré** (jeu séparé, sans image) : caisse portée, caisse tirée et seau, doigts vers le haut ; couteau posé, doigts vers l'avant du joueur ; seau visé d'en haut, main sur le flanc face au joueur (normale 0 / −0,99 / −0,15). Compilé sans erreur ni avertissement. Pas encore vu en image, sauf la caisse.
+
+Limite acceptée : l'empreinte reste une plaque plate, donc ses bords s'écartent un peu d'une paroi ronde.
+
+### Retouches après la première QA (orchestrateur, 2026-12-23)
+**1. La main dépassait du seau (D1).** On ne vérifiait que le centre de l'empreinte. Maintenant :
+- `EstMainEntiere` teste cinq points contre le mesh : le centre, le bout des doigts, le poignet et les deux côtés ;
+- si un point tombe dans le vide, `ChercherPlaceEntiere` glisse par quarts vers le milieu de l'objet, et essaie aussi les doigts couchés à gauche ou à droite ;
+- toujours rien : `TrouverFlanc` essaie les quatre côtés de l'objet.
+
+*Mesuré :* 48 prises du seau, debout et couché, tout autour : 48 mains entières, écart maximal au mesh 3,3 cm (paroi ronde, plaque plate). Caisses, couteau, chaise et lampe : inchangés ou mieux placés.
+
+**2. Un clic droit très bref projetait l'objet (O1).** Le *Physics Handle* tire l'objet vers une **cible**, comme un ressort. `Grab` plaçait cette cible tout de suite à 150 cm devant la caméra : l'objet partait à plus de 15 m/s, et le relâcher à ce moment le laissait filer. La cible part maintenant de la position de l'objet, comme pour `Pull`, et `UpdateHold` l'avance peu à peu.
+
+*Mesuré par la QA*, pire cas à 60 images/s, avant → après : le seau montait de 17 m, il monte de 60 cm ; la caisse, de 8,5 m → 39 cm ; le couteau, de 5,6 m → 28 cm. L'objet arrive en main en 0,15 à 0,43 s, au lieu de 0,02 à 0,25 s. (Mon propre essai « couteau » visait en fait la caisse : je l'ai retiré.)
+
+**3. Accord avec zéro (D3).** `|plural` suit la langue du texte source, l'anglais, où 0 prend un pluriel. On lui passe donc un nombre à part, `{PasVusAccord}`, qui vaut 1 quand le compte vaut 0.
+
+### Retouche « une main sur chaque côté » (orchestrateur, 2026-12-28)
+**Défaut signalé par le développeur :** « les empreintes ne se posent pas sur les objets portés ». Le journal de sa partie montre qu'elles étaient posées (lampe, chaise), mais introuvables : une seule main, d'un seul côté, et l'objet lâché **roule**. Rejoué sur `Lampe_Renversee` : 2 prises sur 5 sans aucune découverte, la main étant dessous ou derrière.
+
+**Correction :**
+- `LaisserEmpreinte` (étape 4) essaie les six directions de l'objet (avant, droite, dessus et leurs opposés) et note chaque face où une main tient en entier, avec les fonctions déjà là (`TrouverFace`, `ChercherPlaceEntiere`).
+- `APreuveNettoyable::AjouterMarque` ajoute une copie du mesh à la **même** preuve. Une gravité (7), un nettoyage pour toutes : elles partagent le même matériau dynamique, donc pâlissent ensemble.
+- `LigneDeVue::CalculerPointsVises` vise aussi un point 3 cm devant chaque marque. La lampe du joueur et celle de la police en profitent toutes les deux.
+- Message à la prise : « Sans gants : tu laisses tes empreintes ».
+
+**Mesuré après correction dans `L_Maison`** (lampe, chaise, seau, couteau ; 6 essais chacun) :
+- 23 prises, 23 découvertes à la lampe UV. Le 24e essai visait un mur : rien n'a été saisi.
+- Mains par objet : lampe 6 ou 7, chaise 6, seau 4 ou 5, couteau 2 (ses tranches sont trop fines).
+- Un seul nettoyage au chiffon les efface toutes.
+- Ronde sans rien faire : toujours 47 points. Seau de `Lvl_FirstPerson` : 48 prises sur 48.
+- Quatre captures regardées. Sur le couteau, la main est petite et peu visible. Compilation réussie, aucun avertissement du jeu dans le journal.
+
+**Pourquoi pas plusieurs preuves ?** Six empreintes de 7 points feraient 42 points pour une seule lampe déplacée, avec un seuil de 13.
+
+<a id="notion-composant-en-jeu"></a>
+> **Notion : créer un composant pendant le jeu.** `CreateDefaultSubobject` ne marche que dans un constructeur. Ensuite, on utilise `NewObject<UStaticMeshComponent>(this)`, puis `SetupAttachment`, puis **`RegisterComponent()`** : sans cette dernière ligne, le composant existe mais ne s'affiche pas et n'a pas de collision.
+
+### 6. Git
+- Branche : `tache/T015-traces-joueur`. Commits : aucun (consigne de l'orchestrateur).
+
+### 7. Résultat et points ouverts
+- La logique des quatre règles fonctionne avec des formes provisoires.
+- **Pas testé :** tout le visuel (pâleur, dessin gauche/droit, place du texte des gants, longueur de la ligne du bilan), la touche F physique, un pas sur un escalier ou une pente, l'objet tiré qui passe au-dessus d'une empreinte collée, les pas en Shipping.
+- **Contradiction à trancher :** `Lvl_FirstPerson` utilise aussi `DA_Mission_Maison`. Cocher la case y gantera le joueur, et les empreintes ne s'y testeront plus. Proposition dans la fiche.
+- **Limite visuelle :** l'empreinte est une plaque plate ; sur une paroi ronde, ses côtés s'écartent d'environ 3 cm. L'ancien défaut du seau est corrigé, voir « Retouches ».
+- **Hors de mon périmètre :** le rayon du saignement ne connaît pas les empreintes collées. Un corps qui saigne au-dessus d'une caisse pourrait poser une tache sur une empreinte découverte. Rare, non essayé.
+
+---
+
 ## T014 — Lampe UV, découverte des preuves, seau qui se redresse — 2026-12-23
 
 **Objectif :** trouver des preuves invisibles avec une lampe UV, laisser la police faire pareil à ses arrêts, et pouvoir remettre debout un seau renversé.

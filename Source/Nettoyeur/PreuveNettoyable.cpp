@@ -7,6 +7,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
+const FName APreuveNettoyable::EtiquetteMarque(TEXT("MarquePreuve"));
+
 APreuveNettoyable::APreuveNettoyable()
 {
     // Le Tick existe mais demarre eteint : il n'est allume que pendant
@@ -224,6 +226,34 @@ void APreuveNettoyable::AppliquerApparence()
         NomParametreRevelation, bMarqueDiscrete ? IntensiteMarqueUV : 1.0f);
 }
 
+void APreuveNettoyable::AjouterMarque(const FTransform& PositionMonde)
+{
+    if (!MeshPreuve)
+    {
+        return;
+    }
+
+    // NewObject + RegisterComponent : creer un composant pendant le jeu. (CreateDefaultSubobject
+    // ne marche que dans un constructeur.)
+    UStaticMeshComponent* Marque = NewObject<UStaticMeshComponent>(this);
+    Marque->ComponentTags.Add(EtiquetteMarque);
+    Marque->SetStaticMesh(MeshPreuve->GetStaticMesh());
+    // Meme materiau (dynamique s'il existe) : toutes les marques palissent ensemble.
+    Marque->SetMaterial(0, MeshPreuve->GetMaterial(0));
+    Marque->SetCastShadow(MeshPreuve->CastShadow);
+    Marque->BodyInstance.bAutoWeld = false; // ne pas fondre sa forme dans la physique de l'objet
+    Marque->SetGenerateOverlapEvents(false);
+    Marque->SetCollisionEnabled(MeshPreuve->GetCollisionEnabled());
+    Marque->SetCollisionObjectType(MeshPreuve->GetCollisionObjectType());
+    Marque->SetCollisionResponseToChannels(MeshPreuve->GetCollisionResponseToChannels());
+    // Preuve UV pas encore decouverte : la marque est cachee aussi. Ensuite,
+    // MettreAJourVisibilite s'applique a la racine ET a ses enfants.
+    Marque->SetHiddenInGame(MeshPreuve->bHiddenInGame);
+    Marque->SetupAttachment(MeshPreuve);
+    Marque->RegisterComponent();
+    Marque->SetWorldTransform(PositionMonde);
+}
+
 void APreuveNettoyable::MettreAJourVisibilite()
 {
     // L'apparence suit l'etat dans les deux sens : neutralisee -> cachee et
@@ -231,10 +261,13 @@ void APreuveNettoyable::MettreAJourVisibilite()
     const bool bNettoyee = EstNettoyee();
     const bool bNonRevelee = ComposantPreuve && ComposantPreuve->EstNonRevelee();
 
-    SetActorHiddenInGame(bNettoyee);
+    // T015 : une empreinte collee a un objet jete dehors est partie avec lui.
+    const bool bEvacuee = ComposantPreuve && ComposantPreuve->EstEvacuee();
+
+    SetActorHiddenInGame(bNettoyee || bEvacuee);
 
     // Sans collision, ni la visee du joueur ni ses pas ne trahissent une preuve UV cachee.
-    SetActorEnableCollision(!bNettoyee && !bNonRevelee);
+    SetActorEnableCollision(!bNettoyee && !bEvacuee && !bNonRevelee);
 
     // Preuve UV non decouverte : on cache ses COMPOSANTS, pas l'acteur. Un acteur cache
     // veut dire « plus la » pour la police (UEvidenceComponent::GetActeurVisible), alors

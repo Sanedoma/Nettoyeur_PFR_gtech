@@ -2,6 +2,179 @@
 
 > Entrées selon `doc/CONVENTION.md`, la plus récente en haut.
 
+## T015 — Traces de pas : la semelle de sang — 2026-12-23
+
+**Objectif :** donner aux traces de pas une forme de semelle, de plus en plus pâle à chaque pas ; vérifier l'empreinte de main laissée sur les objets.
+**Étape du GDD :** §3, §5.3 ; décision D047.
+**Branche :** `tache/T015-traces-joueur` (**aucun commit**, consigne de l'orchestrateur).
+
+> Fait par script, sans ouvrir la fenêtre de l'éditeur. Le §4 donne les gestes équivalents ; je ne les ai pas rejoués à la souris.
+
+### 1. Fichiers créés / modifiés
+- `Content/Nettoyeur/Materiaux/M_TracePas` — **créé** — dessine la semelle par calcul, sans texture.
+- `Content/Nettoyeur/Materiaux/MI_TracePas` — **créé** — instance sans surcharge, posée sur le mesh.
+- `Content/Nettoyeur/Preuves/BP_Preuve_TracePas` — **modifié** — matériau et ombre de **MeshPreuve**.
+- `Content/Nettoyeur/Materiaux/M_Empreinte` — **modifié** — une petite empreinte montre la main entière (§4.4).
+- Non touchés : le C++, les niveaux, `BP_Gants` (§7).
+
+### 2. Implémentation du code
+Aucun C++. Le contrat est respecté : élément 0, paramètre `Progression`, défaut 0.
+
+**Pourquoi un nouveau matériau parent ?** `M_TacheSang` est *Masked* : un pixel y est présent ou absent, donc la trace serait trouée au lieu de pâlir. `M_Empreinte` est *Unlit* : du sang doit réagir à la lumière. Ces réglages ne se changent pas dans une instance.
+
+> <a id="notion-mesh-decal"></a>**Notion nouvelle — Decal posé sur un mesh (*Mesh Decal*)**
+> Un decal est un dessin appliqué **sur la surface qui est derrière lui**, comme un autocollant. D'habitude, on utilise un acteur *Decal*. Mais si un matériau de domaine *Deferred Decal* est posé sur un mesh ordinaire, ce mesh devient l'autocollant : il modifie la couleur et la rugosité du sol **avant** l'éclairage. La trace reçoit donc les mêmes lumières et ombres que le sol, et l'épaisseur du cube ne se voit pas. Le mesh garde sa collision : la visée ne change pas. (Ajoutée à `doc/notions.md`.)
+
+**La forme.** Cinq ronds reliés par des traits effilés : orteils, avant du pied, deux pour la cambrure, talon. C'est un [champ de distance signé](#notion-sdf), comme la main. On retire ensuite une bande vide devant le talon et des rainures en chevrons, moins couvertes de sang.
+
+**Le pied gauche.** L'échelle Y négative retourne tout le cube, dessin compris. Il n'y a rien à faire dans le matériau.
+
+**La pâleur.** Opacité = `(1 − Progression) ^ 0,35`. Un sol clair se voit vite à travers le sang : avec une baisse régulière, le sixième pas serait presque invisible.
+
+| Pas | 1 | 2 | 3 | 4 | 5 | 6 | nettoyé |
+|---|---|---|---|---|---|---|---|
+| `Progression` | 0 | 0,17 | 0,33 | 0,5 | 0,67 | 0,83 | 1 |
+| Opacité | 1 | 0,94 | 0,87 | 0,78 | 0,68 | 0,54 | 0 |
+
+### 3. Configuration
+Aucun réglage de projet. Les decals utilisent le *DBuffer*, laissé à sa valeur par défaut.
+
+### 4. Étapes dans l'éditeur
+#### 4.1 Créer `M_TracePas`
+1. `Contenu/Nettoyeur/Materiaux` → clic droit → **Matériau (Material)** → `M_TracePas` → double-clic.
+2. Clic dans le vide du graphe → **Détails** : *Material Domain* = **Deferred Decal** ; *Blend Mode* = **Translucent**.
+3. Pose ces nœuds :
+
+| Nœud | Réglages |
+|---|---|
+| **LocalPosition** | — |
+| **Constant2Vector** « taille » | X = 28, Y = 11 (cm) |
+| **Scalar Parameter** `PeriodeRainures` | 2 (cm) ; curseur 0 à 5 ; groupe `Aspect` |
+| **Custom** « Semelle » | *Output Type* = CMOT Float 2 ; *Inputs* : `Position`, `Taille`, `Periode` ; *Code* ci-dessous |
+| **ComponentMask** « forme » | R coché seulement |
+| **ComponentMask** « quantité » | G coché seulement |
+| **Scalar Parameter** `Progression` | **0** ; curseur 0 à 1 ; groupe `Nettoyage` |
+| **OneMinus** (`1-x`) | — |
+| **Scalar Parameter** `ExposantPaleur` | 0,35 ; curseur 0 à 2 ; groupe `Nettoyage` |
+| **Power** | — |
+| **Scalar Parameter** `OpaciteFranche` | 1 ; groupe `Aspect` |
+| **Multiply** « dessin », « force » et « opacité » | — |
+| **Vector Parameter** `CouleurFranche` | (0,08 ; 0,0016 ; 0,0016) : couleur moyenne de `T_TacheSang_BC` ; groupe `Aspect` |
+| **Vector Parameter** `CouleurPale` | (0,14 ; 0,004 ; 0,003) ; groupe `Aspect` |
+| **Lerp** « couleur » | — |
+| **Scalar Parameter** `RugositeFranche` / `RugositePale` | 0,32 (comme la tache) / 0,7 ; groupe `Aspect` |
+| **Lerp** « rugosité » | — |
+
+Code de « Semelle » :
+```hlsl
+// Position : -50 a +50 dans le cube du moteur, quelle que soit son echelle. P = la meme, en cm de semelle.
+// Orteils vers +X, bord exterieur vers +Y (pied droit). Une echelle Y negative retourne le tout : pied gauche.
+float2 P = Position.xy / 100.0 * Taille;
+// Chaque ligne : centre (x,y) et rayon d'un rond ; deux ronds voisins sont relies par un trait effile
+const float3 C[5] = {
+  float3( 8.7,-0.9, 4.0), float3( 4.6, 0.0, 4.75),   // orteils, avant du pied
+  float3(-3.0, 0.9, 2.9), float3(-6.5, 0.4, 2.9),    // cambrure
+  float3(-9.6, 0.0, 3.5) };                          // talon
+
+float D = 100.0;                          // D < 0 : dans la semelle
+for (int i = 0; i < 4; i++)
+{
+  float2 A = C[i].xy, B = C[i+1].xy - A;
+  float T = saturate(dot(P - A, B) / dot(B, B));
+  D = min(D, length(P - A - B * T) - lerp(C[i].z, C[i+1].z, T));
+}
+D = max(D, 0.9 - abs(P.x + 5.4 - 0.06 * P.y * P.y));   // vide entre l'avant et le talon
+
+// Bruit doux : bord irregulier
+float N = 0.5 + 0.25 * (sin(P.x * 1.1 + 1.4 * sin(P.y * 1.5)) + sin(P.y * 1.9 + 1.7 * sin(P.x * 0.7)));
+D += (N - 0.5) * 0.3;
+
+// Taille d'un pixel en cm : adoucit les bords et fait fondre les rainures de loin
+float Pix = max(length(DDX(P)), length(DDY(P)));
+float Bord = max(Pix, 0.12);
+float Forme = 1.0 - smoothstep(-Bord, Bord * 0.5, D);
+
+// Rainures en chevrons, a l'interieur d'un lisere plein de 0,8 cm
+float U = (P.x + 0.45 * abs(P.y)) / Periode;
+float R = max(abs(frac(U) - 0.5) * Periode - 0.28, D + 0.8);
+float Rainure = 1.0 - smoothstep(-Bord * 0.5, Bord, R);
+Rainure = lerp(Rainure, 0.15 * step(D, -0.8), saturate(Pix / (Periode * 0.35)));
+
+// X = forme (0 ou 1, bord doux) ; Y = quantite de sang (un peu moins dans les rainures)
+return float2(Forme * step(49.0, Position.z), 1.0 - 0.25 * Rainure);
+```
+4. Connexions :
+   - LocalPosition → Semelle `Position` ; taille → `Taille` ; PeriodeRainures → `Periode`.
+   - Semelle → ComponentMask forme **et** ComponentMask quantité.
+   - Masque forme → Multiply dessin **A** ; masque quantité → **B**.
+   - Progression → OneMinus → Power **Base** ; ExposantPaleur → Power **Exp**.
+   - OpaciteFranche → Multiply force **A** ; Power → **B**.
+   - Multiply dessin → Multiply opacité **A** ; Multiply force → **B** ; Multiply opacité → **Opacité (Opacity)**.
+   - CouleurFranche → Lerp couleur **A** ; CouleurPale → **B** ; Progression → **Alpha** ; Lerp → **Couleur de base (Base Color)**.
+   - RugositeFranche → Lerp rugosité **A** ; RugositePale → **B** ; Progression → **Alpha** ; Lerp → **Rugosité (Roughness)**.
+5. **Appliquer**, **Enregistrer**. 20 nœuds, 387 instructions de pixel annoncées (256 pour `M_Empreinte`).
+
+La taille 28 × 11 est écrite dans le graphe : si l'échelle du mesh change, le dessin s'étire avec lui.
+
+#### 4.2 Créer `MI_TracePas`
+Clic droit sur `M_TracePas` → **Créer une instance de matériau** → `MI_TracePas`, rien à cocher. **Enregistrer**.
+
+#### 4.3 Régler `BP_Preuve_TracePas`
+**MeshPreuve** : *Matériaux → Élément 0* : `M_Tache` → **`MI_TracePas`** ; *Cast Shadow* : coché → **décoché**. **Compiler**, **Enregistrer**.
+
+#### 4.4 Corriger `M_Empreinte` pour les petits objets
+La main était dessinée en centimètres réels. Sur la plaque de 6 cm du couteau, on ne voyait qu'un morceau de paume coupé net. Ouvre `M_Empreinte` → nœud « CoordonneesPlaque » → remplace *Code* par :
+```hlsl
+// Cm centres (X, Y) ; Z reste 0 a 1 (1 = dessus)
+float3 UVW = (Position - Mini) / max(Taille, 0.001);
+float2 Cm = Taille.xy * abs(Echelle.xy);
+// La main est dessinee pour une plaque de 25 cm : sur une plaque plus petite, on la reduit au lieu de la couper
+float Reduction = max(1.0, 25.0 / max(min(Cm.x, Cm.y), 0.1));
+return float3((UVW.xy - 0.5) * Cm * Reduction, UVW.z);
+```
+**Appliquer**, **Enregistrer**. Une empreinte de 25 cm ne change pas.
+
+### 4 bis. Export / import (tâches art)
+Aucun.
+
+### 5. Compilation et tests
+Aucune compilation C++. Jeu lancé dans un processus séparé, captures 1920 × 1080 regardées une par une. Joueur piloté par script ; pour les photos, sa caméra est placée à la main.
+
+| Pas | Observé |
+|---|---|
+| Six pas, `Lvl_FirstPerson`, vers l'ouest | tous visibles, même dans le reflet presque blanc, où les pas sont délavés |
+| Six pas, `L_Maison`, de la tache du salon vers l'ouest | tous lisibles ; le sixième reste net à 2 m |
+| Pied gauche et pied droit | gros orteil vers l'intérieur des deux côtés, même éclairage |
+| Vue rasante | aucun bord de cube |
+| Éponge sur le deuxième pas | pâlit à chaque passage sans se trouer, disparaît au quatrième |
+| Marche de 10 cm et rampe | la trace suit le sol, même à cheval sur le bord de la marche |
+
+**Pâleur mesurée** (six pas déplacés côte à côte sous la même lumière, `L_Maison`) : la semelle est plus sombre que le sol de **87, 82, 76, 69, 59 puis 45 %**.
+
+| Empreinte sur objet | Sens des doigts | Collée à la surface | Lueur et marque |
+|---|---|---|---|
+| Caisse portée, flanc | **couchés, vers la droite** | oui | bonnes |
+| Caisse tirée, flanc | **couchés, vers la droite** | oui | lueur bonne, marque pâle mais visible sur le jaune |
+| Couteau, dessus | **de travers** | oui | coupée avant §4.4, entière après ; petite |
+| Seau visé d'en haut | **de travers** | **non : posée sur le vide de l'ouverture** | visibles, mais en l'air |
+| Seau visé de côté | **couchés** | oui de face ; plaque plate sur une paroi ronde | bonnes |
+
+**Pièges réels :**
+- `Object Local Bounds` est refusé dans le domaine *Deferred Decal*. Le matériau ne compile pas et Unreal montre le matériau gris par défaut. D'où la taille écrite dans le graphe.
+- Une opacité de 0,85 paraît orange, pas rouge, sur un sol très éclairé : il faut 1 pour un pas franc.
+- `Shot` n'écrase pas une capture du même nom, il en crée une numérotée `00001`. J'ai d'abord jugé une vieille image.
+- Comparer deux pas sous deux lumières différentes ne prouve rien : il faut les mettre côte à côte.
+
+### 6. Git
+Aucun commit (consigne). Tout est enregistré.
+
+### 7. Résultat et points ouverts
+- *Les deux défauts suivants, et le tableau du §5, décrivent l'état avant correction : l'orchestrateur les a corrigés le 2026-12-23 (voir `gameplay-cpp.md`, « Retouches »).*
+- **Défaut 1, C++ (`gameplay-cpp`) : doigts couchés.** `LaisserEmpreinte` met l'axe **+X** de la plaque dans le sens des doigts, mais `M_Empreinte` les dessine vers **+Y**. Correction proposée, non essayée : passer `FVector::CrossProduct(Doigts, Point.ImpactNormal)` à `PoserAPlat` au lieu de `Doigts`. Je n'ai pas tourné le dessin : les quatre empreintes déjà placées dans `Lvl_FirstPerson` tourneraient aussi.
+- **Défaut 2, C++ : empreinte en l'air sur le seau.** Le rayon touche la collision, qui semble fermer l'ouverture comme un couvercle. Piste non essayée : tester le vrai mesh (*Trace Complex*), ou ne poser l'empreinte que sur un flanc pour un objet creux.
+- **`BP_Gants` reste en `MI_Policier_Bleu`.** Essayés en jeu : `MI_Maison_Literie` (bleu clair) et `MI_Maison_Blanc`. Sous la lumière orange, les deux ressemblent aux outils blancs voisins.
+- **Pas testé :** serpillière sur un pas, chiffon sur une empreinte réduite, plus de six pas ou deux pas superposés, trace sous la lampe UV, coût en jeu (`stat gpu`), rendu fluide en temps réel, jeu empaqueté.
+
 ## T014 — Lampe UV : empreintes et lumières — 2026-12-23
 
 **Objectif :** sous la lampe UV, une empreinte de main verte brille ; hors du faisceau, il reste une marque discrète. La lampe du policier est blanche en marche et violette à l'arrêt.

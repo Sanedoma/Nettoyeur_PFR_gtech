@@ -5,6 +5,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Nettoyeur/PreuveNettoyable.h"
 
 namespace
 {
@@ -29,7 +30,18 @@ TArray<FVector> LigneDeVue::CalculerPointsVises(const AActor& Cible, float Marge
 		Cible.GetActorBounds(true, Centre, DemiTaille);
 	}
 
-	return { Centre, Centre + FVector(0.0f, 0.0f, DemiTaille.Z + MargeAuDessus) };
+	TArray<FVector> Points = { Centre, Centre + FVector(0.0f, 0.0f, DemiTaille.Z + MargeAuDessus) };
+
+	// T015 : les autres marques de la meme preuve (mains sur chaque cote d'un objet). Un point
+	// juste DEVANT chacune (axe Z = normale de la surface) : vue de dos, elle ne compte pas.
+	Cible.ForEachComponent<UPrimitiveComponent>(false, [&Points, MargeAuDessus](const UPrimitiveComponent* Marque)
+	{
+		if (Marque->ComponentHasTag(APreuveNettoyable::EtiquetteMarque))
+		{
+			Points.Add(Marque->Bounds.Origin + Marque->GetUpVector() * MargeAuDessus);
+		}
+	});
+	return Points;
 }
 
 bool LigneDeVue::VoitActeur(const UWorld& Monde, const FConeDeVue& Cone, const AActor& Cible,

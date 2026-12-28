@@ -1,7 +1,7 @@
 # État réel du projet — NETTOYEUR
 
 > Tenu par l'orchestrateur. Seul ce fichier fait foi sur ce qui est **réellement** implémenté.
-> Dernière mise à jour : 2026-12-23 — T014 validée (lampe UV).
+> Dernière mise à jour : 2026-12-28 — T015 validée (traces du joueur).
 
 ## Position dans le plan du GDD
 
@@ -75,15 +75,22 @@ Notées à la validation de T010, **pas encore planifiées** (à reprendre aprè
 **Tout est mergé dans `master` le 2026-12-14** (commit `85894df`, poussé) : `organisation/retirer-blend1`, puis T002, J001, T003, T004, T002b, T005, T006, T007, T008, T009, T010, T011, T012, chacune par un commit de merge (`--no-ff`). Les branches de tâche restent pour l'historique. La clôture du sprint (doc) se fait sur `organisation/cloture-sprint-01`.
 
 ## Tâche en cours
-Aucune. Prochaine tâche code : **T015** (traces du joueur). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+**T016** — Contenants (branche `tache/T016-contenants`). Piste art : **A002** (charte visuelle), à faire avec le développeur.
+
+**T015 (2026-12-28)**, ce qui existe en plus :
+- **Traces de pas** (`UComposantTracesJoueur`, `BP_Preuve_TracePas`) : 6 pas de plus en plus pâles après avoir marché dans le sang.
+- **Empreintes du joueur** : porter ou tirer un objet sans gants y laisse une preuve UV de 7 points, dessinée sur chaque face assez grande.
+- **Gants** (`BP_Gants`, touche F) : plus d'empreinte une fois mis.
+- **Écran de résultat** : une ligne détaille les traces du joueur.
+- **`L_Maison`** contient la lampe UV, les gants, le seau et `Empreinte_TableCuisine`. Sans rien faire : **47 points**. `Lvl_FirstPerson` utilise sa propre fiche, `DA_Mission_Test`.
+- Un clic droit très bref ne projette plus l'objet.
 
 **T014 (2026-12-23)**, ce qui existe en plus :
-- **Lampe UV** (`AOutilLampeUV`, `BP_Outil_LampeUV`, dans `Lvl_FirstPerson` seulement) : clic gauche, trouve les preuves « UV seulement » à 400 cm et 20° au plus. Commande `Nettoyeur.LampeUV`.
+- **Lampe UV** (`AOutilLampeUV`, `BP_Outil_LampeUV`) : clic gauche, trouve les preuves « UV seulement » à 400 cm et 20° au plus. Commande `Nettoyeur.LampeUV`.
 - **Empreintes** (`BP_Preuve_Empreinte`, `M_Empreinte`) : invisibles et non visables avant d'être découvertes.
 - **Police** : voit les preuves UV à ses arrêts, à 500 cm au plus. Lampe blanche en marche, violette à l'arrêt.
 - **Seau** : se porte, se lance et se redresse en main (*Redresser En Main*, réglage par objet).
 - **Interface** : nouveau réticule, chronomètre en haut, contour noir sur les textes.
-- `Empreinte_TableCuisine` est retirée de `L_Maison` jusqu'à T019.
 
 **A001 (2026-12-23)** : `SM_Seau` et `BP_Seau` existent (le seau est placé dans `Lvl_FirstPerson`), et `doc/art/pipeline.md` est en version 1 pour les meshes statiques sans texture.
 
@@ -94,6 +101,8 @@ Aucune. Prochaine tâche code : **T015** (traces du joueur). Piste art : **A002*
 
 Limites connues :
 - une empreinte UV à moins de 5 cm sous un sol peut être trouvée (à corriger au début de T018) ;
+- défauts mineurs D2, D5 et D6 de T015 (empreinte vue à travers un petit objet, main et saut du couteau) : T018 ;
+- images par seconde basses par moments dans `L_Maison`, vues dans le journal d'une partie : non étudié ;
 - la vitesse de marche n'est pas recalculée quand un élément sort de la housse (T016) ;
 - marcher vite sur la lampe peut la faire passer sous le sol (T019) ;
 - à 15 images/s ou moins, la housse portée peut s'enfoncer dans un mur, et l'a traversé 2 fois sur 10 à 9 images/s ;
@@ -125,7 +134,9 @@ Voir `doc/feuille-de-route.md` (D015) : code complet de la boucle (T004 à T020)
 | T012 | Exécutable du sprint | ✅ Validé (2026-12-14), mergé (2026-12-14) |
 | T013 | Ajustements du Sprint 1 | ✅ Validée et mergée |
 | T014 | Lampe UV et découverte | ✅ Validée et mergée |
-| T015–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
+| T015 | Traces du joueur | ✅ Validée et mergée |
+| T016 | Contenants | En cours |
+| T017–T020 | Sprint 2 (voir `doc/sprints/sprint-02-dissimuler.md`) | À faire |
 | B07–B20 | Backlog produit (`doc/feuille-de-route.md`) | Plus tard |
 | A001 | Pipeline Blender → Unreal (seau) | ✅ Validée et mergée |
 | A002–A003 | Piste art | À faire |

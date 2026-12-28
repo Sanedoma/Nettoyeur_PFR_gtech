@@ -23,6 +23,7 @@ UWidgetCeinture::UWidgetCeinture(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	FormatPoids = LOCTEXT("FormatPoids", "Poids : {Poids} kg");
+	TexteGants = LOCTEXT("Gants", "Gants mis");
 }
 
 void UWidgetCeinture::NativeConstruct()
@@ -261,7 +262,13 @@ void UWidgetCeinture::Rafraichir()
 		Format.MinimumFractionalDigits = 1;
 		Format.MaximumFractionalDigits = 1;
 		const float Poids = Inventaire ? Inventaire->GetPoidsTotal() : 0.0f;
-		TextePoids->SetText(FText::FormatNamed(FormatPoids, TEXT("Poids"), FText::AsNumber(Poids, &Format)));
+		const FText Ligne = FText::FormatNamed(FormatPoids, TEXT("Poids"), FText::AsNumber(Poids, &Format));
+
+		// T015 : « Poids : 2,3 kg  |  Gants mis », dans le meme bloc de texte.
+		const bool bGants = Inventaire && Inventaire->PorteGants();
+		TextePoids->SetText(bGants
+			? FText::Format(LOCTEXT("PoidsEtGants", "{0}  |  {1}"), Ligne, TexteGants)
+			: Ligne);
 	}
 }
 
