@@ -44,6 +44,18 @@ ASacPoubelle::ASacPoubelle()
 	MeshNoeud->SetGenerateOverlapEvents(false);
 	MeshNoeud->SetCanEverAffectNavigation(false);
 
+	// Ouverture : plaque de 36 x 36 x 1 cm, qui depasse le dessus de 0,5 cm.
+	MeshOuverture = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeshOuverture"));
+	MeshOuverture->SetupAttachment(MeshSac);
+	MeshOuverture->SetUsingAbsoluteScale(true);
+	MeshOuverture->SetStaticMesh(Cube.Object);
+	MeshOuverture->SetRelativeLocation(FVector(0.0f, 0.0f, 50.0f)); // en % du sac : le dessus
+	MeshOuverture->SetRelativeScale3D(FVector(0.36f, 0.36f, 0.01f));
+	MeshOuverture->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	MeshOuverture->SetGenerateOverlapEvents(false);
+	MeshOuverture->SetCanEverAffectNavigation(false);
+	MeshOuverture->SetVisibility(false);
+
 	/*
 	 * Volume de depot : 52 x 52 x 70 cm, du bas du sac a 20 cm au-dessus. Il depasse les
 	 * cotes de 3,5 cm : un objet qui touche le sac est dedans, mais un objet repris avec F
@@ -100,6 +112,7 @@ void ASacPoubelle::BeginPlay()
 void ASacPoubelle::MettreAJourApparence()
 {
 	MeshNoeud->SetVisibility(!Contenant->EstOuvert());
+	MeshOuverture->SetVisibility(Contenant->EstOuvert());
 }
 
 #undef LOCTEXT_NAMESPACE

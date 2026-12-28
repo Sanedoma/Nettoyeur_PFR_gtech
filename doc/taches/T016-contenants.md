@@ -1,6 +1,6 @@
 # T016 — Contenants : housse, sacs poubelle, armoire
 
-**Statut :** C++ terminé (2026-12-28). Prochaine étape : `editeur-contenu`, puis prêt pour QA
+**Statut :** Prêt pour QA (C++ et partie éditeur terminés le 2026-12-28)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (Blueprints, types, placement de test), puis `qa`
 **Branche :** `tache/T016-contenants`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -159,6 +159,25 @@ Console : `Nettoyeur.Contenant` écrit l'état de tous les contenants.
 | Sans rien faire, vitesse 1 | **47** dans `L_Maison`, **44** dans `Lvl_FirstPerson` |
 
 **Pas encore testé :** tout le visuel, les vrais Blueprints, les touches physiques, une ronde complète avec l'armoire et le sac placés, une armoire tournée d'un angle quelconque ou redimensionnée. La lampe UV du policier sur un contenant n'a été vérifiée que par la fonction qui décide de ce qu'il voit, pas pendant une ronde.
+
+## Réalisation editeur-contenu (2026-12-28)
+Étapes A à D faites. Gestes, mesures et détails : `doc/agents/editeur-contenu.md`, entrée T016.
+
+- **Assets créés :** `BP_SacPoubelle` (sac `MI_Policier_BleuFonce`, nœud `MI_Housse_Noir`) et `BP_Armoire` (panneaux `MI_Maison_Bois`, portes `MI_Maison_Blanc`). Aucun matériau créé, aucun asset existant modifié.
+- **Positions dans `Lvl_FirstPerson`, celles prévues :** armoire **-400 / -250 / 200**, sac **-170 / 60 / 235**, rotation 0. Posés au sol, immobiles.
+- **Ronde sans rien faire : 44 points**, policier jamais bloqué.
+- **Avec ces deux objets :** ouvrir, ranger, fermer, rouvrir et reprendre marchent. Le prompt à trois lignes est lisible et entier en 1920 × 1080.
+
+**À savoir**
+1. Le policier **traverse le sac** au dernier segment de sa ronde (y = 30). Il n'est pas arrêté ; c'est seulement visuel. Pour l'éviter, déplacer le sac.
+2. Un sac ouvert se reconnaît seulement au nœud absent : le cube paraît plein.
+
+**Pas testé :** touches physiques, autre résolution, ronde avec les contenants ouverts ou pleins, évacuation dehors avec ces Blueprints.
+
+## Retouche avant QA (orchestrateur, 2026-12-28)
+- **Sac ouvert illisible :** il ressemblait à un cube plein. `ASacPoubelle` a maintenant **MeshOuverture**, une plaque sombre de 36 × 36 cm sur le dessus, visible seulement quand il est ouvert. Dans `BP_SacPoubelle`, clique sur **MeshOuverture**, puis mets `MI_Housse_Noir` dans **Matériaux → Élément 0**. **Compiler**, **Enregistrer**.
+- Compilé, puis quatre captures regardées : fermé, ouvert vide, ouvert plein, porté ouvert.
+- **Le policier traverse le sac** à la fin de sa ronde : accepté, c'est la règle des petits objets (D033, D045).
 
 ## Fil pédagogique
 *(À compléter à la fin de la tâche.)*

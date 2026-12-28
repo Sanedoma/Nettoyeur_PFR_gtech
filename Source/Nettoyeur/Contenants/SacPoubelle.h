@@ -33,6 +33,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sac")
 	TObjectPtr<UStaticMeshComponent> MeshNoeud;
 
+	/** L'ouverture : plaque sombre sur le dessus, visible seulement quand le sac est ouvert. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sac")
+	TObjectPtr<UStaticMeshComponent> MeshOuverture;
+
 	/** Volume de depot (Trigger), en cm reels : il ignore l'echelle du mesh. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Sac")
 	TObjectPtr<UBoxComponent> ZoneDepot;
@@ -57,7 +61,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	/** Abonnee a Contenant->OnContenantChange : montre ou cache le noeud. */
+	/** Abonnee a Contenant->OnContenantChange : montre le noeud (ferme) ou l'ouverture (ouvert). */
 	UFUNCTION()
 	void MettreAJourApparence();
 };
