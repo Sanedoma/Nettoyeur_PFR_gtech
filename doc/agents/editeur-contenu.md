@@ -100,7 +100,7 @@ Aucun commit.
 ### 7. Résultat et points ouverts
 - Les étapes A à D de la fiche sont faites, aux positions prévues.
 - **Le policier traverse le sac.** Il est posé sur le dernier segment de la ronde (y = 30). Il ne l'arrête pas, car le sac est intangible pour tous les personnages. C'est seulement étrange à voir (vérifié sur une capture). Je n'ai pas déplacé le sac, puisque la ronde n'est pas gênée.
-- **Un sac ouvert se reconnaît seulement au nœud absent.** Le cube paraît plein. À voir avec le modèle 3D.
+- **Un sac ouvert se reconnaissait seulement au nœud absent.** Corrigé ensuite par l'orchestrateur : `BP_SacPoubelle` a **MeshOuverture**, une plaque sombre sur le dessus (`MI_Housse_Noir`, Élément 0), visible seulement sac ouvert.
 - Fermée, l'armoire est un bloc clair : seule la fente entre les portes la fait lire comme un meuble (ni poignée, ni bois visible de face).
 - Sous la lumière rasante, le dessus du sac paraît gris clair. Les teintes sont provisoires.
 - Le contenu d'un contenant ouvert ne se voit pas : seul le prompt nomme le dernier objet.

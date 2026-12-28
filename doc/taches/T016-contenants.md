@@ -1,6 +1,6 @@
 # T016 — Contenants : housse, sacs poubelle, armoire
 
-**Statut :** Prêt pour QA (C++ et partie éditeur terminés le 2026-12-28)
+**Statut :** Validé QA — en attente du développeur (2026-12-28 ; six défauts mineurs, D1 à D6, dans `doc/agents/qa.md`)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (Blueprints, types, placement de test), puis `qa`
 **Branche :** `tache/T016-contenants`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -80,17 +80,17 @@ La vitesse est recalculée dès qu'un élément entre dans un contenant porté o
 - Police qui ouvre ou fouille un contenant ; sac qui se déchire ; odeur.
 
 ## Critères d'acceptation
-- [ ] Compilation sans erreur ni avertissement.
-- [ ] Sac : ouvrir, ranger un bras, un couteau et un outil, fermer, porter, lancer dehors → tout est évacué et le sac disparaît.
-- [ ] Refus corrects et avec message : corps entier, objet trop grand, trop lourd, trop nombreux, sac ouvert ou vide dehors.
-- [ ] Armoire : ouvrir, ranger, fermer ; portes sans collision gênante ; rien ne la déplace.
-- [ ] F ressort le dernier objet, au bon endroit ; il se reprend et se range à nouveau.
-- [ ] Un objet marqué d'une empreinte : elle entre, sort et s'évacue avec lui, avec toutes ses mains.
-- [ ] Police : contenu fermé non vu (œil et UV), contenu ouvert vu. Housse pleine : toujours vue.
-- [ ] Reste jeté dehors sans contenant : vu au début de la ronde, vraie ou simulée.
-- [ ] La vitesse change dès qu'un objet entre dans un contenant porté ou en sort.
-- [ ] Aucune régression : housse (T009, T013), zone Dehors, ceinture, gants, lampe UV, ronde. Sans rien faire : **47** points dans `L_Maison`, **44** dans `Lvl_FirstPerson`.
-- [ ] Log sans Warning ni Error du jeu.
+- [x] Compilation sans erreur ni avertissement.
+- [x] Sac : ouvrir, ranger un bras, un couteau et un outil, fermer, porter, lancer dehors → tout est évacué et le sac disparaît.
+- [x] Refus corrects et avec message : corps entier, objet trop grand, trop lourd, trop nombreux, sac ouvert ou vide dehors.
+- [x] Armoire : ouvrir, ranger, fermer ; portes sans collision gênante ; rien ne la déplace.
+- [x] F ressort le dernier objet, au bon endroit ; il se reprend et se range à nouveau.
+- [x] Un objet marqué d'une empreinte : elle entre, sort et s'évacue avec lui, avec toutes ses mains.
+- [x] Police : contenu fermé non vu (œil et UV), contenu ouvert vu. Housse pleine : toujours vue.
+- [x] Reste jeté dehors sans contenant : vu au début de la ronde, vraie ou simulée.
+- [x] La vitesse change dès qu'un objet entre dans un contenant porté ou en sort.
+- [x] Aucune régression : housse (T009, T013), zone Dehors, ceinture, gants, lampe UV, ronde. Sans rien faire : **47** points dans `L_Maison`, **44** dans `Lvl_FirstPerson`.
+- [x] Log sans Warning ni Error du jeu.
 - [ ] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes de test (rappel)
@@ -170,7 +170,7 @@ Console : `Nettoyeur.Contenant` écrit l'état de tous les contenants.
 
 **À savoir**
 1. Le policier **traverse le sac** au dernier segment de sa ronde (y = 30). Il n'est pas arrêté ; c'est seulement visuel. Pour l'éviter, déplacer le sac.
-2. Un sac ouvert se reconnaît seulement au nœud absent : le cube paraît plein.
+2. Un sac ouvert se reconnaissait seulement au nœud absent. **Corrigé depuis** par **MeshOuverture**, voir « Retouche avant QA ».
 
 **Pas testé :** touches physiques, autre résolution, ronde avec les contenants ouverts ou pleins, évacuation dehors avec ces Blueprints.
 
@@ -178,6 +178,14 @@ Console : `Nettoyeur.Contenant` écrit l'état de tous les contenants.
 - **Sac ouvert illisible :** il ressemblait à un cube plein. `ASacPoubelle` a maintenant **MeshOuverture**, une plaque sombre de 36 × 36 cm sur le dessus, visible seulement quand il est ouvert. Dans `BP_SacPoubelle`, clique sur **MeshOuverture**, puis mets `MI_Housse_Noir` dans **Matériaux → Élément 0**. **Compiler**, **Enregistrer**.
 - Compilé, puis quatre captures regardées : fermé, ouvert vide, ouvert plein, porté ouvert.
 - **Le policier traverse le sac** à la fin de sa ronde : accepté, c'est la règle des petits objets (D033, D045).
+
+## Retouches après la QA (orchestrateur, 2026-12-28)
+- **D3 corrigé :** viser l'empreinte découverte d'un contenant permet de l'ouvrir (E), de reprendre (F) et de ranger (G). Seule exception : avec le chiffon en main, E nettoie l'empreinte et n'ouvre pas.
+- **D5 corrigé :** pendant la ronde, les lignes « E : Fermer » et « F : Reprendre » disparaissent.
+- **O1 corrigé :** les mains ajoutées par le code ont le même réglage *Disallow Nanite* que celle du Blueprint. L'avertissement du moteur ne sort plus.
+- **D1 et D2 corrigés** dans les journaux.
+- **D4 et D6 laissés :** très rare pour l'un, simple nom pour l'autre. Notés pour T019.
+- **Vérifié en jeu :** ouvrir, reprendre et nettoyer à travers l'empreinte ; lignes de la ronde ; rondes à 47 (`L_Maison`) et 44 (`Lvl_FirstPerson`).
 
 ## Fil pédagogique
 *(À compléter à la fin de la tâche.)*

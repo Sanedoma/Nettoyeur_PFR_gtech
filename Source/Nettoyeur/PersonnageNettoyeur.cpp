@@ -3,6 +3,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Carry/TrajectoireLancerComponent.h"
 #include "Corps/Corps.h"
+#include "ComposantNettoyage.h"
 #include "Contenants/ComposantContenant.h"
 #include "EnhancedInputComponent.h"
 #include "Evidence/ComposantTracesJoueur.h"
@@ -18,7 +19,10 @@
 #include "Mission/WidgetResultat.h"
 #include "WidgetReticule.h"
 #include "Outils/InventaireComponent.h"
+#include "Outils/Outil.h"
+#include "Outils/ToolDataAsset.h"
 #include "Outils/WidgetCeinture.h"
+#include "PreuveNettoyable.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 
 APersonnageNettoyeur::APersonnageNettoyeur()
@@ -402,9 +406,8 @@ void APersonnageNettoyeur::EntreeRamasserOutil()
 {
     // T016 : contenant ouvert et non vide visé : F ressort son dernier objet. Même règle que
     // pour un outil : rien en main (D021).
-    AActor* Cible = InteractionComponent && !InteractionComponent->IsHoldingObject()
-        ? InteractionComponent->GetCurrentFocus() : nullptr;
-    UComposantContenant* Contenant = Cible ? Cible->FindComponentByClass<UComposantContenant>() : nullptr;
+    UComposantContenant* Contenant = InteractionComponent && !InteractionComponent->IsHoldingObject()
+        ? UComposantContenant::TrouverVise(InteractionComponent) : nullptr;
     if (Contenant && Contenant->PeutReprendre())
     {
         Contenant->ReprendreDernier();
@@ -465,6 +468,19 @@ void APersonnageNettoyeur::EntreeUtiliser()
                 // La visée ne bouge pas : on demande au prompt de relire la barre.
                 InteractionComponent->SignalerChangementCible();
             }
+        }
+        return;
+    }
+
+    // Une empreinte collée au contenant ne doit pas empêcher de l'ouvrir, sauf si l'outil en
+    // main peut la nettoyer : E nettoie alors, et ne fait que cela (même règle dans le prompt).
+    if (const APreuveNettoyable* Empreinte = Cast<APreuveNettoyable>(Cible))
+    {
+        const AOutil* Outil = Inventaire ? Inventaire->GetOutilEnMain() : nullptr;
+        UComposantContenant* Dessous = UComposantContenant::TrouverVise(InteractionComponent);
+        if (Dessous && !UComposantNettoyage::EstOutilCompatible(Empreinte, Outil ? Outil->DonneesOutil.Get() : nullptr))
+        {
+            Dessous->Utiliser();
         }
         return;
     }

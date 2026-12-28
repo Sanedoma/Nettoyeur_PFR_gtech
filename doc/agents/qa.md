@@ -4,6 +4,99 @@
 
 ---
 
+## QA T016 — Contenants : housse, sac poubelle, armoire — 2026-12-28
+**Verdict :** ✅ **Validé QA**. Aucun défaut bloquant. Six défauts mineurs (D1 à D6), dont deux de documentation à corriger avant la clôture.
+Commit vérifié : `2e176bc`. Rien n'a été corrigé, enregistré ni commité par la QA.
+
+### Comment les tests ont été faits
+- **Mesures :** processus de jeu séparés, à 60 images/s fixes, ronde à vitesse 1. Les vraies *Input Actions* sont envoyées par script.
+- **Vrais Blueprints :** `BP_SacPoubelle` et `BP_Armoire`, placés dans `Lvl_FirstPerson` ou apparus par script dans `L_Maison`.
+- **Raccourcis :** beaucoup d'objets sont lâchés dans le contenant par script, sans passer par la main du joueur. Les vraies prises et les vrais lancers sont signalés.
+- **Images :** neuf captures en 1920 × 1080, sept regardées.
+- **Aucune vraie souris, aucun clavier.**
+
+### Compilation
+Éditeur fermé, sources marquées comme modifiées pour forcer la recompilation, puis `Build.bat` : 6 unités recompilées, `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+### Critères d'acceptation
+- [x] **Compilation** — ci-dessus.
+- [x] **Sac, de l'ouverture à l'évacuation** — bras, couteau et outils rangés. Sac fermé réellement lancé par la fenêtre du salon : contenu évacué, 4 empreintes sur 4 évacuées, sac disparu. Même résultat dans la zone de `Lvl_FirstPerson`.
+- [x] **Refus** — corps « Trop grand », caisse « Trop lourd », serpillière « Trop grand », 5e objet « Le sac est plein ». Dehors : « Ferme le sac d'abord », puis évacué quand on le ferme ; « Le sac est vide », il reste. Un seul message, même si l'objet rebondit.
+- [x] **Armoire** — essayée à 0, 37, 90, 143, 217 et 301°. Un joueur, une caisse ou un corps dans l'encadrement n'est pas déplacé ; les portes redeviennent solides quand il s'écarte. Caisse lancée à 1 500 cm/s contre elle : déplacement 0.
+- [x] **F** — le dernier rangé sort le premier, n'est pas ravalé, se range à nouveau. Placements au hasard : 190 sorties correctes et 19 refus justifiés ; jamais sous le sol, dans un mur ni dehors. Voir D4.
+- [x] **Empreinte à plusieurs mains** — objet pris de 4 côtés, 6 composants de main avant, pendant et après. Non découverte, elle le reste ; découverte, elle revient visible. Reprise, elle s'essuie en 4 coups, comme sur un objet jamais rangé.
+- [x] **Police** — vraies rondes, tableau ci-dessous.
+- [x] **Reste jeté dehors** — bras seul sous la fenêtre du salon : vu dès le premier instant de la vraie ronde, et vu en ronde simulée.
+- [x] **Vitesse** — sac porté : 600 → 480 (jambe) → 432 (+ bras) → 426 cm/s (+ couteau), égal au calcul à chaque ajout. Housse qui perd le corps en main : 348 → 600.
+- [x] **Aucune régression** — **47** (`L_Maison`) et **44** (`Lvl_FirstPerson`) ; détail plus bas.
+- [x] **Log** — aucun Warning ni Error des catégories du jeu. Un avertissement du moteur, antérieur à T016 : voir O1.
+- [ ] **Journaux, notions, Fil pédagogique** — D1 et D2 à corriger. Le Fil est écrit par l'orchestrateur à la clôture : ce n'est pas un défaut.
+
+| Vraie ronde | Contenu | Résultat |
+|---|---|---|
+| `L_Maison`, sac et armoire fermés | bras, couteau, lampe, chaise | non vus, ni à l'œil ni à l'UV |
+| `L_Maison`, ouverts | les mêmes | vus |
+| `L_Maison`, empreinte **sur** un sac fermé | — | vue à l'UV |
+| `L_Maison`, housse fermée et pleine | corps démembré | vu, 12 points |
+| `L_Maison`, bras seul dans la zone Dehors | — | vu, 4 points |
+| `Lvl_FirstPerson`, contenants placés | fermés / ouverts | contenu non vu / vu |
+
+Policier jamais arrêté dans ces rondes. En ronde simulée, la housse et le bras dehors sont vus aussi : 48 points sur 55, et les 7 qui manquent sont ceux de l'empreinte de la cuisine.
+
+### Non-régression
+- **Housse :** secousses identiques à avant T016, à 3 cm près. Corps cloué refusé, puis accepté une fois décloué au pied-de-biche. Corps tiré (R) avalé. Fuite en marchant, évacuation, « La housse est vide » : conformes. Elle refuse toujours couteau et seau ; F n'y fait rien ; G pose l'outil à côté.
+- **Nettoyage, ceinture, gants, lampe UV, porter, tirer :** suite de T015 identique, une fois le sac écarté de la zone de l'essai.
+- **Zone Dehors :** caisse marquée et outil évacués comme avant.
+
+### Cas limites testés
+| Cas | Résultat |
+|---|---|
+| Clics brefs sur le sac | pire cas (3 images) : 55 cm de haut, 2 m de côté ; contenu gardé. Comme la housse |
+| F dans un angle | « Pas de place », ou une place libre |
+| Objet tenu au début de la ronde | reste en main, se lâche normalement ; rien ne se range pendant la ronde |
+| Sac tenu dans la zone Dehors | pas évacué tant qu'il est tenu, évacué une fois lâché. E n'agit pas quand on tient un objet (règle existante) |
+| Deux sacs ouverts côte à côte | aucun ne prend le contenu de l'autre |
+| Sac ouvert contre une housse ouverte | un bras repris avec F peut tomber dans la housse |
+| S'échapper sac en main | contenu et empreintes comptés « emportés » |
+| G vers un contenant | ouvert : rangé ; refusé ou fermé : l'outil reste en main |
+| Lampe UV allumée puis G | s'éteint, rangée, reprise éteinte |
+| Sac ouvert lancé doucement | peut rester sur le rebord de la fenêtre : il est déjà dans la zone |
+
+### Captures
+- **Sac :** fermé (nœud) et ouvert (plaque sombre) se distinguent tout de suite.
+- **Armoire :** fermée, le joint des portes est fin mais visible ; ouverte, l'intérieur se lit bien. Le contenu est invisible : c'est la règle, et le prompt F le signale.
+- **Refus :** « Trop lourd pour le sac » lisible au-dessus de la ceinture. Prompt à trois lignes entier.
+
+### Défauts mineurs
+1. **D1, documentation (`gameplay-cpp`).** Son §7 dit qu'une empreinte rangée dans un contenant **ouvert** peut être vue à la lampe UV du policier. **Observé :** non vue en vraie ronde, et le code l'exclut. L'objet, lui, est bien vu. Corriger la phrase, ou décider que l'empreinte doit être vue.
+2. **D2, documentation (orchestrateur).** `MeshOuverture` n'est décrite que dans la fiche, dans aucun journal. `editeur-contenu.md` et la fiche (« À savoir », point 2) disent encore qu'un sac ouvert se reconnaît seulement au nœud absent.
+3. **D3, empreinte sur le sac.** Porter le sac sans gants, le poser, découvrir l'empreinte à l'UV, prendre le chiffon et viser le centre du sac du côté de la main. **Attendu :** pouvoir ouvrir. **Observé :** ni E ni F, depuis 3 points de vue sur 16 ; le prompt demande le chiffon. Contournement : viser le dessus ou un autre côté. Gênant, pas bloquant.
+4. **D4, reprise collé au sac.** 1 fois sur 48, le couteau ressort sous le bord du joueur : il part à 64 cm et le joueur est poussé de 10 à 21 cm.
+5. **D5, prompt pendant la ronde.** « E : Fermer » et « F : Reprendre » restent affichés alors qu'ils ne font rien.
+6. **D6, nom générique.** Pour le seau et la caisse : « F : Reprendre (Objet) ».
+
+**O1, hors T016.** Avec l'image, le log répète `LogStaticMesh: Warning: Invalid material [MID_MI_Empreinte_0] used on Nanite static mesh [SM_Cube]` dès qu'une empreinte est découverte (200 lignes sur un essai). Présent dans les essais de T015. Cause probable : les mains ajoutées par le code n'ont pas *Disallow Nanite*, contrairement au mesh réglé dans le Blueprint.
+
+### Relecture du code
+Lisible. `TrouverPlace`, `EstPlaceDehors` et `SortisRecemment` sont déplacés, pas recopiés. Ceinture, prompt, zone et police interrogent le composant. L'armoire n'utilise *Tick* que pendant le mouvement des portes. Pointeurs vérifiés. Rien à signaler.
+
+### Relecture de la documentation
+Sections de la convention présentes, gestes refaisables à la main, liens et ancres de `doc/notions.md` valides. Restent D1 et D2.
+
+### Pas testé
+Vraie souris et vrai clavier ; autre résolution que 1920 × 1080 ; armoire redimensionnée ; version empaquetée.
+
+### Procédure de validation pour le développeur
+1. Ouvre `Lvl_FirstPerson`, **Play**. Vise le sac, **E** : le nœud disparaît, le dessus devient sombre.
+2. Lâche le couteau dans le sac, puis essaie la caisse : « Trop lourd pour le sac ».
+3. **F** : le couteau ressort. Range-le, ferme avec **E**, porte le sac (clic droit) et lance-le dans la zone DEHORS : il disparaît.
+4. Va à l'armoire, **E**. Range un bras, mets-toi dans l'encadrement et ferme : tu ne dois pas être poussé. Recule, avance : les portes te bloquent.
+5. Prends un outil, vise un contenant ouvert, **G** : il est rangé.
+6. Sans gants, porte le sac, pose-le, découvre l'empreinte à la lampe UV, puis essaie de l'ouvrir en visant son centre. Dis si D3 te gêne.
+7. Dans `L_Maison`, lance un bras seul par une fenêtre, puis échappe-toi : le bras doit compter parmi les preuves vues.
+
+---
+
 ## QA T015 — Traces du joueur : pas dans le sang et empreintes — 2026-12-23
 **Verdict :** ✅ **Validé QA au second passage** (commit `dd862d3`). D1, D3 et O1 sont corrigés. Restent D2 (reporté en T018) et deux détails mineurs, D5 et D6.
 Premier passage : commit `4f9c654`, renvoyé pour D1. Rien n'a été corrigé, enregistré ni commité par la QA.

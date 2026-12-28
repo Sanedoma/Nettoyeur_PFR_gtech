@@ -185,8 +185,7 @@ bool UInventaireComponent::Ramasser(AOutil* Outil)
 
 bool UInventaireComponent::LacherDansContenantVise(AOutil& Outil)
 {
-	const AActor* Cible = ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr;
-	UComposantContenant* Contenant = Cible ? Cible->FindComponentByClass<UComposantContenant>() : nullptr;
+	UComposantContenant* Contenant = UComposantContenant::TrouverVise(ComposantInteraction);
 	if (!Contenant || !Contenant->EstOuvert() || !Contenant->bAccepteObjets || !UMissionSubsystem::ActionsJoueurPermises(this))
 	{
 		return false; // G ordinaire : pose devant le joueur
@@ -196,7 +195,7 @@ bool UInventaireComponent::LacherDansContenantVise(AOutil& Outil)
 	// Le depot peut l'avaler tout de suite (ou la zone Dehors le sortir du jeu) : dans les
 	// deux cas il n'a plus de collision, et il n'est plus au joueur.
 	Contenant->OublierRefus(&Outil);
-	Outil.Poser(Cible->GetActorLocation(), Outil.GetActorRotation());
+	Outil.Poser(Contenant->GetOwner()->GetActorLocation(), Outil.GetActorRotation());
 	if (Outil.GetActorEnableCollision() && !Contenant->RangerSiPossible(&Outil))
 	{
 		// Refuse (le contenant a dit pourquoi) : il revient en main, comme si de rien n'etait.

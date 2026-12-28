@@ -444,9 +444,24 @@ void UComposantContenant::GererTenue(bool bTientObjet)
 // Ressortir
 // ---------------------------------------------------------------------------
 
+UComposantContenant* UComposantContenant::TrouverVise(const UInteractionComponent* Interaction)
+{
+	const AActor* Cible = Interaction ? Interaction->GetCibleSaisie() : nullptr;
+	return Cible ? Cible->FindComponentByClass<UComposantContenant>() : nullptr;
+}
+
+FText UComposantContenant::GetTextePrompt() const
+{
+	if (!UMissionSubsystem::ActionsJoueurPermises(this))
+	{
+		return FText::GetEmpty();
+	}
+	return bOuvert ? TexteFermer : TexteOuvrir;
+}
+
 FText UComposantContenant::GetTexteReprendre() const
 {
-	return PeutReprendre() ? FText::Format(TexteReprendre, LireNom(*GetContenu().Last())) : FText::GetEmpty();
+	return PeutReprendre() && UMissionSubsystem::ActionsJoueurPermises(this) ? FText::Format(TexteReprendre, LireNom(*GetContenu().Last())) : FText::GetEmpty();
 }
 
 bool UComposantContenant::ReprendreDernier()
@@ -688,7 +703,7 @@ void UComposantContenant::NotifierChangement()
 
 	// Vise : le prompt relit ses lignes (« Ouvrir » devient « Fermer », nom du dernier objet).
 	UInteractionComponent* Interaction = Joueur->FindComponentByClass<UInteractionComponent>();
-	if (Interaction && Interaction->GetCurrentFocus() == GetOwner())
+	if (Interaction && TrouverVise(Interaction) == this)
 	{
 		Interaction->SignalerChangementCible();
 	}

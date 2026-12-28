@@ -155,8 +155,15 @@ Aucun commit.
 - Un contenant posé dans un autre est refusé **sans message**.
 - Un reste qui roule hors de la zone Dehors n'est pas vu d'office.
 - Le contenu d'une armoire ouverte est vu dès que le regard touche l'armoire, même par l'arrière.
-- Une empreinte rangée dans un contenant **ouvert** peut être vue à la lampe UV du policier.
-- Viser l'empreinte découverte d'un sac ne propose pas E.
+- Une empreinte rangée dans un contenant n'est jamais vue par la police, même ouvert (mesuré par la QA en vraie ronde). L'objet, lui, est vu si le contenant est ouvert.
+
+#### Retouches de l'orchestrateur (2026-12-28)
+- **`MeshOuverture`** (`SacPoubelle.h/.cpp`) : plaque de 36 × 36 × 1 cm sur le dessus du sac, sans collision. `MettreAJourApparence` la montre quand le sac est ouvert, et montre le nœud quand il est fermé.
+- **`UComposantContenant::TrouverVise`** : le contenant visé, même à travers une empreinte collée dessus. Il réutilise `GetCibleSaisie` (T015), devenue publique. E, F, G et le prompt passent tous par lui. Avant, viser la main d'un sac le rendait impossible à ouvrir.
+- **E ne fait qu'une chose à la fois :** si l'outil en main peut nettoyer l'empreinte, E nettoie. Sinon, E ouvre ou ferme.
+- **Prompt pendant la ronde :** `GetTextePrompt` et `GetTexteReprendre` renvoient un texte vide quand les actions sont interdites. `UWidgetInteraction` écoute `OnPhaseChange` pour relire ses lignes au bon moment.
+- **`AjouterMarque`** recopie `bDisallowNanite` : sans cela, le moteur répétait un avertissement pour chaque main ajoutée.
+
 - **Pièges utiles au Fil pédagogique :** la boîte dans le monde qui grandit quand l'objet penche ; la porte solide qui éjecte ; le bras qui traverse la zone.
 
 ---

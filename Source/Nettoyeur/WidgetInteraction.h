@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "InteractionTypes.h"
+#include "Mission/MissionTypes.h"
 #include "WidgetInteraction.generated.h"
 
 class AActor;
@@ -94,6 +95,10 @@ private:
 	/** Abonné à UInteractionComponent::OnFocusChanged. */
 	UFUNCTION()
 	void GererChangementCible(AActor* NouvelleCible);
+
+	/** T016 : abonné à UMissionSubsystem::OnPhaseChange. Pendant la ronde, un contenant n'a plus de ligne. */
+	UFUNCTION()
+	void GererChangementPhase(EPhaseMission NouvellePhase);
 
 	/** Abonné à UInteractionComponent::OnHoldChanged. */
 	UFUNCTION()

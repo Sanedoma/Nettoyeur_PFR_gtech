@@ -187,11 +187,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Contenant")
 	bool DissimuleContenu() const { return bDissimuleSiFerme && !bOuvert; }
 
-	/** Ligne E du prompt. */
-	UFUNCTION(BlueprintPure, Category = "Contenant")
-	FText GetTextePrompt() const { return bOuvert ? TexteFermer : TexteOuvrir; }
+	/**
+	 * Contenant que le joueur vise, directement ou a travers une empreinte collee dessus
+	 * (nullptr sinon). Meme regle pour E, F, G et le prompt.
+	 */
+	static UComposantContenant* TrouverVise(const UInteractionComponent* Interaction);
 
-	/** Ligne F du prompt ; vide si rien a reprendre. */
+	/** Ligne E du prompt ; vide pendant la ronde et le resultat, ou E n'agit pas. */
+	UFUNCTION(BlueprintPure, Category = "Contenant")
+	FText GetTextePrompt() const;
+
+	/** Ligne F du prompt ; vide si rien a reprendre, ou pendant la ronde. */
 	UFUNCTION(BlueprintPure, Category = "Contenant")
 	FText GetTexteReprendre() const;
 

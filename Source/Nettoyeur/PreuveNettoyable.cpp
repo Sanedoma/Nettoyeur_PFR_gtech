@@ -247,6 +247,8 @@ void APreuveNettoyable::AjouterMarque(const FTransform& PositionMonde)
     Marque->SetStaticMesh(MeshPreuve->GetStaticMesh());
     // Meme materiau (dynamique s'il existe) : toutes les marques palissent ensemble.
     Marque->SetMaterial(0, MeshPreuve->GetMaterial(0));
+    // Meme reglage que le mesh du Blueprint : Nanite n'accepte pas ce materiau (avertissement).
+    Marque->bDisallowNanite = MeshPreuve->bDisallowNanite;
     Marque->SetCastShadow(MeshPreuve->CastShadow);
     Marque->BodyInstance.bAutoWeld = false; // ne pas fondre sa forme dans la physique de l'objet
     Marque->SetGenerateOverlapEvents(false);
