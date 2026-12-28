@@ -30,6 +30,7 @@ namespace LigneDeVue
 	/**
 	 * Deux points a viser sur Cible : le centre de sa forme principale, et un point
 	 * MargeAuDessus cm plus haut que son sommet (une tache plate n'est pas cachee par le sol).
+	 * Plus un point devant chaque marque ajoutee (APreuveNettoyable::AjouterMarque).
 	 */
 	TArray<FVector> CalculerPointsVises(const AActor& Cible, float MargeAuDessus);
 

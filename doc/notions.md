@@ -16,6 +16,7 @@
 - **Actor Component (`UActorComponent` vs `USceneComponent`)** — brique logique sans position vs composant placé ; `GetOwner`, `FindComponentByClass` → [explication](agents/gameplay-cpp.md#notion-actor-component)
 - **`TArray`** — tableau dynamique d'Unreal (`Add`, `Contains`, boucle) → [explication](agents/gameplay-cpp.md#notion-tarray) ; `AddUnique`, `Remove`, `RemoveAll`, `IsValidIndex` → [T003](agents/gameplay-cpp.md#notion-tweakobjectptr)
 - **`CreateDefaultSubobject` et constructeur (CDO)** — composants par défaut créés dans le constructeur ; le constructeur n'est pas le début de partie → [explication](agents/gameplay-cpp.md#notion-createdefaultsubobject)
+- **Créer un composant pendant le jeu (`NewObject`, `SetupAttachment`, `RegisterComponent`)** — `CreateDefaultSubobject` ne marche que dans un constructeur ; sans `RegisterComponent()`, le composant existe mais ne s'affiche pas → [explication](agents/gameplay-cpp.md#notion-composant-en-jeu)
 - **`TEXT()`, `FName`, `NAME_None`** — chaînes littérales du moteur et identifiants rapides → [explication](agents/gameplay-cpp.md#notion-text-fname)
 - **`virtual`, `override`, `Super::`** — redéfinir une fonction du parent et appeler sa version → [explication](agents/gameplay-cpp.md#notion-virtual-override-super)
 - **`BlueprintNativeEvent` et `_Implementation`** — fonction C++ redéfinissable en Blueprint (ex. `CanJumpInternal`) → [explication](agents/gameplay-cpp.md#notion-blueprintnativeevent)

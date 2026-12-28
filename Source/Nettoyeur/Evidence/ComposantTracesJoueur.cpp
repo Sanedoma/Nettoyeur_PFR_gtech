@@ -147,15 +147,20 @@ namespace
 		return false;
 	}
 
+	/** Point de l'objet touche en venant de Direction inversee, vers son centre. Faux si le mesh n'y est pas. */
+	bool TrouverFace(UPrimitiveComponent& Objet, const FVector& Direction, FHitResult& OutFace)
+	{
+		const FCollisionQueryParams Simple(SCENE_QUERY_STAT(FaceVisible), false);
+		const FVector Centre = Objet.Bounds.Origin;
+		return Objet.LineTraceComponent(OutFace, Centre - Direction * (Objet.Bounds.SphereRadius + 10.0), Centre, Simple)
+			&& EstSurSurfaceVisible(Objet, OutFace);
+	}
+
 	/** Point du flanc de l'objet, a mi-hauteur. Angle 0 : le cote du joueur ; 180 : le cote oppose. */
 	bool TrouverFlanc(UPrimitiveComponent& Objet, const FVector& Regard, double Angle, FHitResult& OutFlanc)
 	{
-		const FCollisionQueryParams Simple(SCENE_QUERY_STAT(FlancVisible), false);
-		const FVector Centre = Objet.Bounds.Origin;
 		const FVector VersObjet = FVector(Regard.X, Regard.Y, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-		const FVector Direction = VersObjet.RotateAngleAxis(Angle, FVector::UpVector);
-		return Objet.LineTraceComponent(OutFlanc, Centre - Direction * (Objet.Bounds.SphereRadius + 10.0), Centre, Simple)
-			&& EstSurSurfaceVisible(Objet, OutFlanc);
+		return TrouverFace(Objet, VersObjet.RotateAngleAxis(Angle, FVector::UpVector), OutFlanc);
 	}
 
 	/** Vrai si Point est dans une zone Dehors. */
@@ -517,12 +522,54 @@ void UComposantTracesJoueur::LaisserEmpreinte(UPrimitiveComponent& Tenu)
 	PoserAPlat(Empreinte, Point.ImpactPoint, Point.ImpactNormal,
 		FVector::CrossProduct(Doigts, Point.ImpactNormal), MargeEmpreinte);
 
-	// 4. Collee au composant TENU (celui que la physique deplace), pas seulement a l'acteur.
+	// 4. Une main sur chaque autre cote ou elle tient en entier : lache, l'objet roule, et une
+	//    main seule finissait souvent dessous, introuvable. C'est toujours UNE preuve.
+	if (APreuveNettoyable* PreuveMain = Cast<APreuveNettoyable>(&Empreinte))
+	{
+		const FTransform Premiere = Empreinte.GetActorTransform();
+		TArray<FTransform> Autres;
+		TArray<FVector> Faces = { Point.ImpactNormal };
+		for (const FVector& Axe : { FVector::ForwardVector, FVector::RightVector, FVector::UpVector,
+			FVector::BackwardVector, FVector::LeftVector, FVector::DownVector })
+		{
+			FHitResult Face;
+			if (!TrouverFace(Tenu, Repere.TransformVectorNoScale(Axe), Face))
+			{
+				continue;
+			}
+			RamenerSurFace(Face);
+			FVector DoigtsFace = SensDesDoigts(Face);
+			const bool bDejaMarquee = Faces.ContainsByPredicate([&Face](const FVector& Normale)
+			{
+				return FVector::DotProduct(Normale, Face.ImpactNormal) > 0.9;
+			});
+			if (bDejaMarquee || !ChercherPlaceEntiere(Tenu, DemiEmpreinte, Face, DoigtsFace))
+			{
+				continue;
+			}
+			// PoserAPlat calcule la position pour un acteur : on y pose l'empreinte un instant, et on note.
+			PoserAPlat(Empreinte, Face.ImpactPoint, Face.ImpactNormal,
+				FVector::CrossProduct(DoigtsFace, Face.ImpactNormal), MargeEmpreinte);
+			Autres.Add(Empreinte.GetActorTransform());
+			Faces.Add(Face.ImpactNormal);
+		}
+		Empreinte.SetActorTransform(Premiere, false, nullptr, ETeleportType::TeleportPhysics);
+		for (const FTransform& Autre : Autres)
+		{
+			PreuveMain->AjouterMarque(Autre);
+		}
+	}
+
+	// 5. Collee au composant TENU (celui que la physique deplace), pas seulement a l'acteur.
 	Empreinte.AttachToComponent(&Tenu, FAttachmentTransformRules::KeepWorldTransform);
 
 	EmpreintesParObjet.Add(&Objet, Preuve);
 	Objet.OnDestroyed.AddUniqueDynamic(this, &UComposantTracesJoueur::GererObjetDetruit);
 	UE_LOG(LogPreuves, Display, TEXT("Empreinte laissee sur %s (sans gants)."), *Objet.GetActorNameOrLabel());
+	if (Inventaire)
+	{
+		Inventaire->AfficherMessage(NSLOCTEXT("TracesJoueur", "EmpreinteLaissee", "Sans gants : tu laisses tes empreintes"));
+	}
 }
 
 bool UComposantTracesJoueur::TrouverPointVise(UPrimitiveComponent& Tenu, FHitResult& OutPoint, FVector& OutRegard) const

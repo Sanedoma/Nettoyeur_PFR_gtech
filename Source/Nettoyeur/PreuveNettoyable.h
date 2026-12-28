@@ -105,6 +105,16 @@ public:
     UFUNCTION(BlueprintPure, Category = "Nettoyage")
     bool PeutEtreEssuyee() const;
 
+    /** T015 : etiquette des meshes ajoutes par AjouterMarque (LigneDeVue vise aussi chacun d'eux). */
+    static const FName EtiquetteMarque;
+
+    /**
+     * Ajoute une deuxieme (troisieme...) marque a la MEME preuve : une copie du mesh, au
+     * meme materiau. Une seule gravite, et un essuyage efface toutes les marques ensemble.
+     * Ex. : les mains laissees sur chaque cote d'un objet porte.
+     */
+    void AjouterMarque(const FTransform& PositionMonde);
+
 protected:
     virtual void BeginPlay() override;
 

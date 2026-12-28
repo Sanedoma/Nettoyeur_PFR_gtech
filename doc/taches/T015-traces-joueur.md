@@ -1,6 +1,6 @@
 # T015 — Traces du joueur : pas dans le sang et empreintes
 
-**Statut :** Validé QA — en attente du développeur (second passage, 2026-12-23) ; D2 reporté en T018, D5 et D6 mineurs, voir `doc/agents/qa.md`
+**Statut :** ✅ Validée par le développeur (2026-12-28), sous réserve de la correction des empreintes, faite et mesurée le même jour. D2, D5 et D6 reportés en T018, voir `doc/agents/qa.md`
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (types, gants, placement de test), puis `rendu` (traces de pas), puis `qa`
 **Branche :** `tache/T015-traces-joueur`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -63,7 +63,7 @@ Le joueur peut se trahir lui-même : il marche dans le sang, ou touche un objet 
 - [x] `L_Maison` : joueur ganté dès le départ, toujours 40 points sans rien faire. `Lvl_FirstPerson` : toujours 44.
 - [x] Aucune régression : porter, tirer, lancer, nettoyage, ceinture, lampe UV, housse, zone Dehors, ronde.
 - [x] Log sans Warning ni Error du jeu.
-- [ ] Journaux, notions et **Fil pédagogique** conformes.
+- [x] Journaux, notions et **Fil pédagogique** conformes.
 
 ## Consignes de test (rappel)
 - Pas de Python sur les delegates de jeu ; en jeu, `setnopec Classe Propriete Valeur`, jamais `set_editor_property`.
@@ -206,5 +206,21 @@ Demande du développeur avant de valider : « mets les nouvelles features dans l
 
 Le critère « `L_Maison` : joueur ganté dès le départ, 40 points » ci-dessus est donc remplacé par : **sans gants au départ, 47 points**.
 
+## Dernière retouche : une main sur chaque côté (orchestrateur, 2026-12-28)
+Remarque du développeur : « les empreintes ne se posent pas sur les objets portés ». Elles y étaient, mais d'un seul côté, souvent caché après la chute de l'objet.
+- Un objet saisi sans gants porte maintenant une main sur chaque face assez grande. C'est toujours **une seule preuve de 7 points**, effacée d'un seul nettoyage.
+- Un message prévient : « Sans gants : tu laisses tes empreintes ».
+- **Mesuré :** 23 prises, 23 découvertes à la lampe UV. Détail dans `doc/agents/gameplay-cpp.md`.
+- Pas repassé par l'agent `qa` : contrôlé par l'orchestrateur, avec l'accord du développeur pour enchaîner.
+
 ## Fil pédagogique
-*(Rempli à la validation — modèle dans `doc/sprints/README.md` §4.)*
+- **Ce que le joueur voit :** s'il marche dans le sang, il laisse des pas de plus en plus pâles. S'il porte un objet sans gants, il y laisse des mains invisibles, que la lampe UV montre. S'il met les gants, plus rien.
+- **L'idée en mots simples :** c'est comme rentrer du jardin avec les chaussures pleines de boue. Le premier pas est très sale, le suivant un peu moins, et après quelques pas il n'y a plus rien. Pour les mains, pense à un verre propre qu'on attrape avec des doigts gras : la trace reste, même si on ne la voit pas tout de suite. Le nettoyeur peut donc salir la scène qu'il est venu nettoyer.
+- **Ce qu'on apprend :** mesurer un chemin parcouru avec une minuterie ; créer un objet pendant le jeu ; coller un objet à un autre pour qu'il le suive ; la normale d'une surface (la direction qui en sort) et le produit vectoriel, pour poser une main à plat et dans le bon sens ; la différence entre la collision simple et la vraie forme. Voir `doc/notions.md`.
+- **Étapes à refaire :** 1) toutes les 0,05 s, regarder si les pieds touchent du sang ; 2) si oui, charger les semelles pour 6 pas ; 3) tous les 70 cm, poser un pas, gauche puis droit, moins fort que le précédent ; 4) quand un objet est saisi sans gants, chercher où le joueur regarde et y poser une main ; 5) en poser une sur chaque autre côté ; 6) créer les gants, que F fait enfiler ; 7) compter les traces sur l'écran de fin. Détail : entrées T015 de `doc/agents/gameplay-cpp.md`, `editeur-contenu.md` et `rendu.md`.
+- **Pièges rencontrés :**
+  - « Ça ne marche pas » voulait dire « ça ne se voit pas ». L'empreinte existait, mais l'objet roulait dessus en tombant. Le journal du jeu a donné la réponse : regarde toujours ce qui s'est vraiment passé avant de corriger.
+  - La main flottait au-dessus du seau : pour la physique, un seau est bouché comme une boîte. Il a fallu tester la vraie forme.
+  - Les doigts étaient couchés, car le dessin et le code n'avaient pas choisi la même direction pour « devant ».
+  - Un clic très court envoyait le seau à 17 m de haut : l'objet était tiré par un ressort tendu d'un seul coup. On tend maintenant le ressort petit à petit.
+- **Pour aller plus loin :** change *Nombre Pas* et *Distance Entre Pas* du composant `TracesJoueur` dans `BP_FirstPersonCharacter`. Avec 20 pas, peux-tu encore réussir la mission ? Ou invente des surchaussures, l'équivalent des gants pour les pieds.

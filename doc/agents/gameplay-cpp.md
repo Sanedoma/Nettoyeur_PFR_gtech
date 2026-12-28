@@ -185,6 +185,27 @@ Limite acceptée : l'empreinte reste une plaque plate, donc ses bords s'écarten
 
 **3. Accord avec zéro (D3).** `|plural` suit la langue du texte source, l'anglais, où 0 prend un pluriel. On lui passe donc un nombre à part, `{PasVusAccord}`, qui vaut 1 quand le compte vaut 0.
 
+### Retouche « une main sur chaque côté » (orchestrateur, 2026-12-28)
+**Défaut signalé par le développeur :** « les empreintes ne se posent pas sur les objets portés ». Le journal de sa partie montre qu'elles étaient posées (lampe, chaise), mais introuvables : une seule main, d'un seul côté, et l'objet lâché **roule**. Rejoué sur `Lampe_Renversee` : 2 prises sur 5 sans aucune découverte, la main étant dessous ou derrière.
+
+**Correction :**
+- `LaisserEmpreinte` (étape 4) essaie les six directions de l'objet (avant, droite, dessus et leurs opposés) et note chaque face où une main tient en entier, avec les fonctions déjà là (`TrouverFace`, `ChercherPlaceEntiere`).
+- `APreuveNettoyable::AjouterMarque` ajoute une copie du mesh à la **même** preuve. Une gravité (7), un nettoyage pour toutes : elles partagent le même matériau dynamique, donc pâlissent ensemble.
+- `LigneDeVue::CalculerPointsVises` vise aussi un point 3 cm devant chaque marque. La lampe du joueur et celle de la police en profitent toutes les deux.
+- Message à la prise : « Sans gants : tu laisses tes empreintes ».
+
+**Mesuré après correction dans `L_Maison`** (lampe, chaise, seau, couteau ; 6 essais chacun) :
+- 23 prises, 23 découvertes à la lampe UV. Le 24e essai visait un mur : rien n'a été saisi.
+- Mains par objet : lampe 6 ou 7, chaise 6, seau 4 ou 5, couteau 2 (ses tranches sont trop fines).
+- Un seul nettoyage au chiffon les efface toutes.
+- Ronde sans rien faire : toujours 47 points. Seau de `Lvl_FirstPerson` : 48 prises sur 48.
+- Quatre captures regardées. Sur le couteau, la main est petite et peu visible. Compilation réussie, aucun avertissement du jeu dans le journal.
+
+**Pourquoi pas plusieurs preuves ?** Six empreintes de 7 points feraient 42 points pour une seule lampe déplacée, avec un seuil de 13.
+
+<a id="notion-composant-en-jeu"></a>
+> **Notion : créer un composant pendant le jeu.** `CreateDefaultSubobject` ne marche que dans un constructeur. Ensuite, on utilise `NewObject<UStaticMeshComponent>(this)`, puis `SetupAttachment`, puis **`RegisterComponent()`** : sans cette dernière ligne, le composant existe mais ne s'affiche pas et n'a pas de collision.
+
 ### 6. Git
 - Branche : `tache/T015-traces-joueur`. Commits : aucun (consigne de l'orchestrateur).
 
