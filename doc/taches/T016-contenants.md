@@ -1,6 +1,6 @@
 # T016 — Contenants : housse, sacs poubelle, armoire
 
-**Statut :** Validé QA (2026-12-28), petits défauts corrigés ensuite — en attente du développeur
+**Statut :** ✅ Validée par le développeur (2026-12-28)
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (Blueprints, types, placement de test), puis `qa`
 **Branche :** `tache/T016-contenants`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
