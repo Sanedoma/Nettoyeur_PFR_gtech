@@ -5,6 +5,7 @@
 #include "Housse.generated.h"
 
 class UBoxComponent;
+class UComposantContenant;
 class UComposantDepot;
 class UComposantSaignement;
 class UInteractionComponent;
@@ -35,6 +36,8 @@ struct FHitResult;
  * - T013 : ouverte, elle laisse passer un corps qui entre dans ZoneDepot (elle ne le
  *   bloque plus) : on le tire dessus sans la pousser, on le lache, il est range.
  * - On peut la rouvrir dans la maison : le contenu reste dedans (MVP).
+ * - T016 : le rangement, la sortie, l'evacuation et le poids sont dans UComposantContenant,
+ *   partage avec le sac poubelle et l'armoire. Restent ici : fuite, secousses, passage du corps.
  * La housse elle-meme n'est PAS une preuve (pas de UEvidenceComponent).
  */
 UCLASS()
@@ -64,6 +67,13 @@ public:
 	/** Detection des objets deposes dans ZoneDepot (meme mecanique que la zone Dehors). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
 	TObjectPtr<UComposantDepot> Depot;
+
+	/**
+	 * T016 : regles communes aux contenants. Ouverte au depart, poids, delai et textes se
+	 * reglent sur la housse (ci-dessous) : ils y sont recopies au debut de la partie.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
+	TObjectPtr<UComposantContenant> Contenant;
 
 	/** Interactions : Grab et Utiliser (ajoutees par le constructeur, D037). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Housse")
@@ -161,7 +171,7 @@ public:
 	void Fermer();
 
 	UFUNCTION(BlueprintPure, Category = "Housse")
-	bool EstOuverte() const { return bOuverte; }
+	bool EstOuverte() const;
 
 	UFUNCTION(BlueprintPure, Category = "Housse")
 	bool EstVide() const;
@@ -172,7 +182,7 @@ public:
 
 	/** « E : Ouvrir la housse » ou « E : Fermer la housse » (lu par le prompt). */
 	UFUNCTION(BlueprintPure, Category = "Housse")
-	FText GetTextePrompt() const { return bOuverte ? TexteFermer : TexteOuvrir; }
+	FText GetTextePrompt() const;
 
 	/** D037 : masse totale du contenu (kg) : somme des MasseKg des corps et parties ranges. */
 	UFUNCTION(BlueprintPure, Category = "Housse|Poids")
@@ -212,13 +222,6 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Housse")
-	bool bOuverte = false;
-
-	/** Objets ranges. */
-	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Housse")
-	TArray<TObjectPtr<AActor>> Contenu;
-
 	/** T013 : vrai si elle est portee, ouverte et non vide (elle fuit, les secousses comptent). */
 	bool bPortMaladroit = false;
 
@@ -237,9 +240,6 @@ private:
 
 	/** Un recalcul de MettreAJourPassageCorps est deja demande. */
 	bool bPassageDemande = false;
-
-	/** Elements sortis -> heure a partir de laquelle ils peuvent etre ranges a nouveau. */
-	TMap<TWeakObjectPtr<AActor>, double> SortisRecemment;
 
 	/** Composant du joueur dont on ecoute OnHoldChanged. */
 	TWeakObjectPtr<UInteractionComponent> InteractionJoueur;
@@ -265,9 +265,6 @@ private:
 	/** Sort le dernier element range pour lequel il y a de la place a cote de la housse. */
 	void SortirElement();
 
-	/** Cherche une place libre a cote de la housse, sans mur entre les deux et jamais dehors (zone Dehors). */
-	bool TrouverPlace(const AActor* Element, FVector& OutPosition, FQuat& OutRotation) const;
-
 	/** Abonnees a ZoneDepot : un corps entre dans la zone ou en sort. */
 	UFUNCTION()
 	void GererEntreeZone(UPrimitiveComponent* ComposantZone, AActor* AutreActeur, UPrimitiveComponent* AutreComposant,
@@ -283,9 +280,12 @@ private:
 	/** N4 : housse ouverte et corps dans ZoneDepot -> elle ne bloque plus les objets physiques. */
 	void MettreAJourPassageCorps();
 
-	/** Abonnee a Depot->OnObjetDepose. */
+	/** Recopie les reglages de la housse dans Contenant (avant le BeginPlay de celui-ci). */
+	void ConfigurerContenant();
+
+	/** Abonnee a Contenant->OnContenantChange : ouverture, fermeture, rangement, sortie. */
 	UFUNCTION()
-	void GererDepot(AActor* Objet);
+	void GererChangementContenant();
 
 	/** Fermeture eclair visible si fermee. */
 	void MettreAJourApparence();

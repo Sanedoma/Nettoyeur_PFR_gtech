@@ -155,6 +155,11 @@ bool APreuveNettoyable::EstNettoyee() const
     return ComposantPreuve && ComposantPreuve->Etat == EEvidenceState::Neutralisee;
 }
 
+bool APreuveNettoyable::EstRangee() const
+{
+    return ComposantPreuve && ComposantPreuve->Emplacement == EEvidenceEmplacement::Contenant;
+}
+
 bool APreuveNettoyable::PeutEtreEssuyee() const
 {
     // Exiger Intensite > 0 : une preuve remise Active a intensite 0 (commande de
@@ -170,7 +175,9 @@ void APreuveNettoyable::GererChangementPreuve(UEvidenceComponent* Preuve)
 {
     // T014 : decouverte, ou changement de type : tout de suite, meme si un essuyage est
     // en cours d'animation. (Une preuve nettoyee, elle, attend la fin de son effacement.)
-    if (!EstNettoyee() && ComposantPreuve && ComposantPreuve->EstNonRevelee() != bCacheeNonRevelee)
+    // T016 : de meme quand l'objet sur lequel elle est collee entre dans un contenant.
+    if (!EstNettoyee() && ComposantPreuve
+        && (ComposantPreuve->EstNonRevelee() != bCacheeNonRevelee || EstRangee() != bCacheeRangee))
     {
         MettreAJourVisibilite();
     }
@@ -264,10 +271,14 @@ void APreuveNettoyable::MettreAJourVisibilite()
     // T015 : une empreinte collee a un objet jete dehors est partie avec lui.
     const bool bEvacuee = ComposantPreuve && ComposantPreuve->EstEvacuee();
 
-    SetActorHiddenInGame(bNettoyee || bEvacuee);
+    // T016 : ou rangee avec lui dans un contenant. Elle reviendra a l'identique : rien
+    // d'autre que ces deux reglages ne change, qu'elle soit decouverte ou non.
+    bCacheeRangee = EstRangee();
+
+    SetActorHiddenInGame(bNettoyee || bEvacuee || bCacheeRangee);
 
     // Sans collision, ni la visee du joueur ni ses pas ne trahissent une preuve UV cachee.
-    SetActorEnableCollision(!bNettoyee && !bEvacuee && !bNonRevelee);
+    SetActorEnableCollision(!bNettoyee && !bEvacuee && !bCacheeRangee && !bNonRevelee);
 
     // Preuve UV non decouverte : on cache ses COMPOSANTS, pas l'acteur. Un acteur cache
     // veut dire « plus la » pour la police (UEvidenceComponent::GetActeurVisible), alors

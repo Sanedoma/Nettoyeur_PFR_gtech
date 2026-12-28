@@ -129,6 +129,12 @@ private:
     /** Vrai tant que les composants sont caches parce que la preuve UV n'est pas decouverte. */
     bool bCacheeNonRevelee = false;
 
+    /** T016 : vrai tant qu'elle est cachee parce que son objet est range dans un contenant. */
+    bool bCacheeRangee = false;
+
+    /** T016 : vrai si la preuve est a l'emplacement Contenant. */
+    bool EstRangee() const;
+
     /** Vitesse de l'animation en cours (progression par seconde, toujours positive). */
     float VitesseAnimation = 0.0f;
 

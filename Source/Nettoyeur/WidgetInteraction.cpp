@@ -3,8 +3,8 @@
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "ComposantNettoyage.h"
+#include "Contenants/ComposantContenant.h"
 #include "Corps/Corps.h"
-#include "Corps/Housse.h"
 #include "Evidence/EvidenceComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
@@ -178,19 +178,19 @@ void UWidgetInteraction::RafraichirPrompt()
 	const FText FormatAvecOutil = LOCTEXT("AvecOutil", "{0} ({1})");
 
 	// T007 : la cible « utilisable » donne elle-même sa ligne (« E : S'échapper »).
-	// T009 : la housse aussi (« E : Ouvrir la housse » / « E : Fermer la housse »).
+	// T009, T016 : un contenant aussi (« E : Ouvrir la housse », « E : Fermer le sac poubelle »).
 	AActor* CibleVisee = ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr;
 	const ABoutonEchapper* BoutonVise = Cast<ABoutonEchapper>(CibleVisee);
-	const AHousse* HousseVisee = Cast<AHousse>(CibleVisee);
+	const UComposantContenant* ContenantVise = CibleVisee ? CibleVisee->FindComponentByClass<UComposantContenant>() : nullptr;
 	const AGants* GantsVises = Cast<AGants>(CibleVisee);
 	FText TexteUtiliserCible = FText::GetEmpty();
 	if (BoutonVise && !BoutonVise->TextePrompt.IsEmpty())
 	{
 		TexteUtiliserCible = BoutonVise->TextePrompt;
 	}
-	else if (HousseVisee)
+	else if (ContenantVise)
 	{
-		TexteUtiliserCible = HousseVisee->GetTextePrompt();
+		TexteUtiliserCible = ContenantVise->GetTextePrompt();
 	}
 	bool bLigneUtiliserFaite = false;
 
@@ -300,6 +300,14 @@ void UWidgetInteraction::RafraichirPrompt()
 			&& ComposantInteraction->CanFocusPerform(EInteractionType::Utiliser))
 		{
 			Lignes.Add(TexteUtiliserCible);
+		}
+
+		// T016 : « F : Reprendre (Couteau) », même règle que la touche F
+		// (APersonnageNettoyeur::EntreeRamasserOutil). Vide si rien à reprendre.
+		const FText TexteReprendre = ContenantVise ? ContenantVise->GetTexteReprendre() : FText::GetEmpty();
+		if (!TexteReprendre.IsEmpty())
+		{
+			Lignes.Add(TexteReprendre);
 		}
 
 		// Même secours pour Décrocher (table de WBP_Interaction sans ligne Décrocher).

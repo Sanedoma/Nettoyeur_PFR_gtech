@@ -266,6 +266,13 @@ private:
 	void LancerRonde();
 
 	/**
+	 * T016 (D048) : au debut de la ronde, vraie ou simulee, toute preuve visible a l'oeil nu
+	 * qui se trouve dans une zone Dehors est vue d'office. Une preuve dans un contenant ouvert
+	 * laisse dehors aussi. Pas ce que le joueur porte ou emporte.
+	 */
+	void SignalerRestesDehors();
+
+	/**
 	 * Ronde simulee (D025) : toute preuve que la police PEUT voir
 	 * (UEvidenceComponent::PeutEtreVueParPolice : Active, visibilite Directe, pas
 	 * evacuee) est marquee vue. Sert aussi quand le joueur s'echappe : la ronde se

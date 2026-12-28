@@ -276,6 +276,7 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 - Le contenu d'un sac ou d'une armoire **fermé** n'est pas vu par la police. La housse garde la règle de D029 : pleine, elle est toujours vue.
 - Un sac fermé jeté dehors évacue son contenu. F reprend le dernier objet d'un sac ou d'une armoire ouvert.
 - Une preuve visible laissée dans une zone Dehors est **vue d'office au début de la ronde**. Lancer un bras par la fenêtre ne permet plus de le cacher.
+- Ajouts acceptés après l'écriture du code : le sac accepte jusqu'à 88 cm (une jambe en mesure 85) ; **G** range l'outil en main dans le contenant ouvert qu'on vise ; un objet refusé dehors tombe dans la zone, au lieu de la traverser.
 - La mention « jusqu'à T019 » de D047 ne vaut plus : `L_Maison` contient gants et lampe UV depuis la fin de T015, et le joueur commence sans gants.
 
 **Raison :** une housse mortuaire est suspecte par elle-même, un sac poubelle non. Si les restes jetés dehors n'étaient jamais vus, la housse et les sacs seraient inutiles.

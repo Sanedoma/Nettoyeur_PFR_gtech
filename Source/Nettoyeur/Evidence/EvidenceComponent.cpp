@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "EvidenceSubsystem.h"
 #include "EvidenceTypeDataAsset.h"
+#include "Nettoyeur/Contenants/ComposantContenant.h"
 
 UEvidenceComponent::UEvidenceComponent()
 {
@@ -234,7 +235,26 @@ bool UEvidenceComponent::PeutEtreVueParPolice(bool bAvecLampeUV) const
 	return !bVueParPolice
 		&& Etat == EEvidenceState::Active
 		&& !EstEvacuee()
+		&& !EstDissimulee()
 		&& bVisibilitePermise;
+}
+
+bool UEvidenceComponent::EstDissimulee() const
+{
+	if (Emplacement != EEvidenceEmplacement::Contenant)
+	{
+		return false;
+	}
+
+	// On remonte les attaches : empreinte -> couteau -> sac.
+	for (const AActor* Acteur = GetOwner(); Acteur; Acteur = Acteur->GetAttachParentActor())
+	{
+		if (const UComposantContenant* Contenant = Acteur->FindComponentByClass<UComposantContenant>())
+		{
+			return Contenant->DissimuleContenu();
+		}
+	}
+	return false;
 }
 
 bool UEvidenceComponent::MarquerVueParPolice(bool bAvecLampeUV)

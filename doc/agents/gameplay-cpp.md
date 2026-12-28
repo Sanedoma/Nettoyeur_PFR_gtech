@@ -4,6 +4,163 @@
 
 ---
 
+## T016 — Contenants : housse, sac poubelle, armoire — 2026-12-28
+
+**Objectif :** ranger des preuves ailleurs que dans la housse : dans un sac qu'on jette dehors, ou dans une armoire fixe.
+**Étape du GDD :** §5, §10.2 ; décisions D027, D029, D037, D043, D047, D048.
+**Branche :** `tache/T016-contenants` (pas de commit : l'orchestrateur commite).
+
+### 1. Fichiers créés / modifiés
+Tous les chemins sont sous `Source/Nettoyeur/`.
+- `Contenants/ComposantContenant.h/.cpp` — **créé** — tout ce qui est commun : ouvrir, ranger, limites, reprendre, évacuer. Commande `Nettoyeur.Contenant`.
+- `Contenants/SacPoubelle.h/.cpp` — **créé** — le sac, qui se porte et se lance.
+- `Contenants/Armoire.h/.cpp` — **créé** — l'armoire et ses deux portes.
+- `Corps/Housse.h/.cpp` — modifié — utilise le composant ; garde la fuite, les secousses et le passage du corps.
+- `Corps/PartieCorps.h` — modifié — un commentaire.
+- `Mission/ZoneDehors.h/.cpp` — modifié — évacue tout contenant ; `ContientActeur` ; un objet refusé tombe dans la zone.
+- `Mission/MissionSubsystem.h/.cpp` — modifié — `SignalerRestesDehors` au début de la ronde.
+- `Evidence/EvidenceComponent.h/.cpp` — modifié — `EstDissimulee()`, lue par la police.
+- `PreuveNettoyable.h/.cpp` — modifié — une empreinte rangée se cache elle-même.
+- `Outils/InventaireComponent.h/.cpp` — modifié — vitesse selon le contenant porté ; G range l'outil dans le contenant visé.
+- `PersonnageNettoyeur.cpp`, `WidgetInteraction.cpp` — modifiés — touches E et F, lignes du prompt.
+- `Police/Policier.cpp` — modifié — commentaires seulement.
+
+### 2. Implémentation du code
+
+#### 2.1 Un composant pour trois objets
+La housse, le sac et l'armoire rangent des objets de la même façon. Ce code est donc dans un seul [composant réutilisable](#notion-composant-reutilisable), `UComposantContenant`. Chaque classe lui donne ses réglages dans son constructeur : le sac prend 15 kg, l'armoire 40.
+
+Quand quelque chose change (ouvert, fermé, objet entré ou sorti), il diffuse `OnContenantChange`. Le sac montre alors son nœud, l'armoire bouge ses portes, la housse gonfle. Le composant n'a pas à connaître ces détails.
+
+**Les réglages de la housse restent sur la housse.** Unreal enregistre les valeurs [par nom et par objet](#notion-renommer-uproperty). Déplacer `FacteurVitesseCharge` dans le composant aurait effacé sans prévenir une valeur changée dans `BP_Housse`. Je garde donc les propriétés sur `AHousse`, et `ConfigurerContenant()` les recopie dans le composant au `BeginPlay`. Vérifié avant de commencer : ni `BP_Housse` ni les deux niveaux n'ont de valeur modifiée.
+
+#### 2.2 Ranger
+`RangerSiPossible` pose les questions dans l'ordre : est-ce accepté ? est-ce libre (ni attaché, ni tenu) ? est-ce ouvert ? est-ce trop grand, trop lourd, est-ce plein ? Ensuite, l'objet est [caché](#notion-cacher-detruire) puis attaché au contenant.
+
+**Les empreintes.** Cacher un objet ne cache pas les acteurs collés dessus. Le composant change donc l'emplacement de **toutes** les preuves : celle de l'objet et celles de ses empreintes. Chaque empreinte se cache en apprenant qu'elle est dans un contenant. À la sortie elle relit son état : découverte ou non, nettoyée ou non. Rien n'est mémorisé à part, donc rien ne peut se dérégler.
+
+**La taille** est celle de l'objet dans son propre repère. Sa boîte dans le monde grandit quand il est penché : un bras de 60 cm aurait été refusé une fois sur deux.
+
+**Un seul message par dépôt.** Un objet refusé rebondit et entre plusieurs fois dans le volume. On retient l'heure du refus. Le message revient si l'objet est repris en main, si le contenant est rouvert, ou après 3 s.
+
+#### 2.3 Reprendre avec F
+`TrouverPlace` existait dans la housse ; je l'ai **déplacée**, pas recopiée. Elle essaie les quatre côtés (ou l'avant, pour l'armoire), et refuse une place dans un mur, dans le joueur ou dehors.
+
+Nouveau : l'objet ressort couché, sa longueur en travers du chemin. Il faut alors savoir quelle place il prend dans une direction.
+
+<a id="notion-demi-largeur"></a>
+> **Notion nouvelle — Place prise par une boîte tournée dans une direction**
+> Une boîte de 60 × 10 × 10 cm prend 30 cm vers l'avant si elle pointe devant, 5 cm si elle est en travers. Pour toutes les positions entre les deux : on regarde la direction **depuis la boîte** (`Rotation.UnrotateVector(Direction)`), on enlève les signes (`GetAbs()`), puis on fait le produit scalaire avec les demi-tailles. Le résultat est la demi-largeur dans cette direction. (Ajoutée à `doc/notions.md`.)
+
+#### 2.4 L'outil et la touche G
+Mon premier essai suivait la fiche à la lettre : un outil « posé » dans le sac y entre. En jeu, ça ne marchait presque pas. G pose l'outil à 70 cm **devant le joueur**, quoi qu'il vise. À plus de 90 cm du sac, l'outil tombait à côté, ou G était refusé.
+
+Maintenant, si le joueur **vise un contenant ouvert qui accepte les objets**, G range l'outil dedans. Refusé (« Trop grand pour le sac »), l'outil reste en main. Sinon, G fait exactement comme avant. La housse n'est pas concernée.
+
+#### 2.5 L'armoire et ses portes
+Origine au sol, au milieu ; l'avant est **+X**. Extérieur 74 × 110 × 210 cm, intérieur 65 × 100 × 200 cm.
+
+<a id="notion-gond"></a>
+> **Notion nouvelle — Un composant vide comme gond**
+> Un objet tourne autour de son pivot. Le pivot du cube est en son centre : la porte tournerait comme un tourniquet. On place donc un `USceneComponent` vide sur l'arête, on y attache la porte décalée d'une demi-largeur, et on tourne le composant vide. (Ajoutée à `doc/notions.md`.)
+
+**Les portes ne poussent rien.** Une porte solide qui tourne éjecterait le joueur. Elle n'est solide que **fermée et immobile**. Avant de la rendre solide, on vérifie que l'encadrement est libre, sinon on réessaie toutes les 0,25 s. Elle arrête toujours le canal *Visibility* : la visée du joueur et le regard du policier.
+
+<a id="notion-overlap-type-objet"></a>
+> **Notion nouvelle — `OverlapAnyTestByObjectType` : chercher par type d'objet**
+> Le [test de chevauchement](#notion-overlap-test) par canal demande « qu'est-ce qui me **bloquerait** ? ». Le sac ignore le joueur : il ne le verrait pas. Par **type d'objet**, on demande « y a-t-il un pion ou un objet physique ici ? », quelles que soient les réponses de collision. (Ajoutée à `doc/notions.md`.)
+
+Le [Tick](#notion-tick) ne tourne que pendant le mouvement des portes.
+
+#### 2.6 Ce que voit la police
+`UEvidenceComponent::EstDissimulee()` répond vrai si la preuve est dans un contenant fermé qui dissimule. Une empreinte cherche aussi le contenant de l'objet qui la porte. `PeutEtreVueParPolice` lit cette fonction : la vraie ronde, la ronde simulée et la lampe UV du policier passent toutes par là. La housse a *Dissimule Si Ferme* décoché : elle reste vue (D029).
+
+#### 2.7 Les restes dehors
+Au début de la ronde, `SignalerRestesDehors` marque comme vue toute preuve active, visible à l'œil nu, qui se trouve dans une zone Dehors. L'appel vient après le départ du joueur, donc ce qu'il emporte n'est plus là.
+
+**Un piège trouvé en testant :** lancé à pleine puissance, un bras traversait la zone et finissait 12 m plus loin. Refusé, mais plus jamais vu. `RetenirDansZone` annule maintenant sa vitesse horizontale : il tombe sur place, dans la zone.
+
+### 3. Configuration
+Aucune (ni `.Build.cs`, ni `.ini`). Réglages exposés, dans le composant **Contenant** :
+
+| Réglage | Sac | Armoire |
+|---|---|---|
+| *Masse Max* / *Nombre Max* / *Taille Max* | 15 kg / 4 / **88 cm** | 40 kg / 8 / 120 cm |
+| *Masse Reference* | 30 kg | sans effet (jamais portée) |
+| *Accepte Corps* / *Accepte Objets* | non / oui | non / oui |
+| *Sortie* | Autour | Devant |
+
+Sur le sac : *Masse Kg* = 2. Sur l'armoire : *Angle Ouverture* = 100°, *Duree Mouvement* = 0,5 s.
+
+**Pourquoi 88 cm ?** Une jambe mesure 85 cm. Avec 80 cm, elle n'entrait pas, alors que la fiche demande que les parties tiennent. La chaise (90 cm) reste refusée.
+
+### 4. Étapes dans l'éditeur (Unreal et/ou Blender)
+Aucune faite par moi. Celles qui restent sont dans la fiche T016, section « Réalisation gameplay-cpp ».
+
+### 5. Compilation et tests
+**Compilation :** éditeur fermé, `Build.bat` → `Result: Succeeded`, 0 erreur, 0 avertissement.
+
+**Essais :** jeu lancé dans un processus séparé, sans image, à 60 images/s fixes. Le sac et l'armoire ont été créés pendant la partie. Aucun asset ni niveau enregistré.
+
+| Sac | Obtenu |
+|---|---|
+| Fermé, on dépose dessus | rien n'entre |
+| Bras, couteau (porter puis lâcher), chiffon (G), puis fermer et lancer par la fenêtre | tout est évacué, empreintes comprises, le sac disparaît |
+| Corps, caisse, serpillière, 5e objet | refusés, avec le bon message |
+| Chaise qui rebondit sur le sac pendant 2,5 s | un seul message |
+| Ouvert / vide dans la zone | « Ferme le sac d'abord », puis évacué dès qu'on le ferme / « Le sac est vide » |
+| Vide mais marqué d'une empreinte | évacué |
+| Ouvert et secoué | ne perd rien, ne fuit pas |
+| S'échapper sac en main | 4 preuves emportées, non vues |
+
+| Armoire | Obtenu |
+|---|---|
+| Joueur qui avance vers la porte fermée | arrêté |
+| Joueur ou caisse dans l'encadrement à la fermeture | pas déplacés ; portes solides seulement après leur départ |
+| Caisse lancée dessus à 1500 cm/s | l'armoire ne bouge pas |
+| Sac posé dedans | refusé, sans message |
+
+| Reprendre (F) et outils (G) | Obtenu |
+|---|---|
+| F, plusieurs fois | le dernier rangé sort en premier ; pas ravalé après 2 s |
+| Mur, fenêtre, porte extérieure, joueur collé | jamais dans un mur, dans le joueur, ni dans une zone Dehors |
+| Entouré de quatre armoires ; jambe dans un angle de pièce | « Pas de place pour le ressortir ici », l'objet reste dedans |
+| Outil repris | se ramasse avec F |
+| G en visant le contenant ouvert, de 60 à 170 cm (chiffon, éponge) | rangé |
+| G avec la serpillière (100 cm) | refusée par le sac et gardée en main ; acceptée par l'armoire |
+| Outils à la ceinture et en main, joueur sur le sac ouvert | jamais avalés |
+
+| Police, empreintes, vitesse | Obtenu |
+|---|---|
+| Lampe et couteau dans l'armoire **fermée** / **ouverte**, vraie ronde | non vus / vus (31 points au lieu de 22) |
+| Bras dans un sac fermé, vraie ronde / ronde simulée | non vu / non vu |
+| Empreinte à six mains sur la chaise : cachée, découverte, nettoyée | après rangement et reprise, état identique dans les trois cas |
+| Lampe UV du joueur sur un contenu rangé | rien n'est révélé |
+| Bras jeté dehors, ou dans un sac **ouvert** laissé dehors | vu au début de la ronde (vraie ; le bras seul aussi en simulée) |
+| Sac porté, contenu qui change | 480, 432 puis 426 cm/s : égal au calcul |
+| Housse portée qui perd le corps, puis le bras | 333,6 → 585,6 → 600 cm/s : égal au calcul |
+
+**Non-régression.** Sans rien faire : **47** points dans `L_Maison`, **44** dans `Lvl_FirstPerson`. Essai complet des secousses de la housse : résultats identiques avant et après le changement. Corps cloué, housse vide, ouverte et pleine : comme avant. Aucun Warning ni Error du jeu dans le log.
+
+**Erreurs de mes essais, pas du jeu :** plusieurs scripts posaient l'objet au mauvais endroit (sac dans un mur, housse derrière un mur). Refaits et relus dans le log.
+
+### 6. Git
+Aucun commit.
+
+### 7. Résultat et points ouverts
+- **Pas testé :** le visuel (tailles, portes, nœud, prompts à l'écran), les vrais Blueprints, les touches physiques, une ronde complète avec un sac et une armoire hors du trajet, une armoire tournée d'un angle quelconque ou redimensionnée. La lampe UV du policier sur un contenant n'a été vérifiée que par la fonction qui décide de ce qu'il voit.
+- **L'armoire bloque la ronde si elle est sur son trajet.** Posée en travers dans mon essai, elle a arrêté le policier. À prévoir pour T019.
+- **Écart :** taille maximale du sac 88 cm au lieu de 80.
+- **Ajout non écrit dans la fiche :** G vers le contenant visé (§2.4) et l'objet refusé qui tombe dans la zone (§2.7).
+- Un contenant posé dans un autre est refusé **sans message**.
+- Un reste qui roule hors de la zone Dehors n'est pas vu d'office.
+- Le contenu d'une armoire ouverte est vu dès que le regard touche l'armoire, même par l'arrière.
+- Une empreinte rangée dans un contenant **ouvert** peut être vue à la lampe UV du policier.
+- Viser l'empreinte découverte d'un sac ne propose pas E.
+- **Pièges utiles au Fil pédagogique :** la boîte dans le monde qui grandit quand l'objet penche ; la porte solide qui éjecte ; le bras qui traverse la zone.
+
+---
+
 ## T015 — Traces du joueur : pas dans le sang, gants, empreintes — 2026-12-23
 
 **Objectif :** le joueur peut se trahir (marcher dans le sang, toucher à mains nues), l'éviter ou réparer.

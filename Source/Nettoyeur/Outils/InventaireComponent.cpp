@@ -15,7 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
-#include "Nettoyeur/Corps/Housse.h"
+#include "Nettoyeur/Contenants/ComposantContenant.h"
 #include "Nettoyeur/Evidence/EvidenceComponent.h"
 #include "Nettoyeur/InteractionComponent.h"
 #include "Nettoyeur/Mission/ComposantDepot.h"
@@ -183,6 +183,33 @@ bool UInventaireComponent::Ramasser(AOutil* Outil)
 	return true;
 }
 
+bool UInventaireComponent::LacherDansContenantVise(AOutil& Outil)
+{
+	const AActor* Cible = ComposantInteraction ? ComposantInteraction->GetCurrentFocus() : nullptr;
+	UComposantContenant* Contenant = Cible ? Cible->FindComponentByClass<UComposantContenant>() : nullptr;
+	if (!Contenant || !Contenant->EstOuvert() || !Contenant->bAccepteObjets || !UMissionSubsystem::ActionsJoueurPermises(this))
+	{
+		return false; // G ordinaire : pose devant le joueur
+	}
+
+	// Un outil attache au joueur n'est jamais range : on le pose d'abord dans le contenant.
+	// Le depot peut l'avaler tout de suite (ou la zone Dehors le sortir du jeu) : dans les
+	// deux cas il n'a plus de collision, et il n'est plus au joueur.
+	Contenant->OublierRefus(&Outil);
+	Outil.Poser(Cible->GetActorLocation(), Outil.GetActorRotation());
+	if (Outil.GetActorEnableCollision() && !Contenant->RangerSiPossible(&Outil))
+	{
+		// Refuse (le contenant a dit pourquoi) : il revient en main, comme si de rien n'etait.
+		Outil.PrendreEnMain(SupportOutils);
+		return true;
+	}
+
+	Emplacements[IndexEnMain] = nullptr;
+	IndexEnMain = INDEX_NONE;
+	NotifierChangement();
+	return true;
+}
+
 void UInventaireComponent::LacherOutilEnMain()
 {
 	AOutil* Outil = GetOutilEnMain();
@@ -199,6 +226,12 @@ void UInventaireComponent::LacherOutilEnMain()
 
 	UWorld* Monde = GetWorld();
 	if (!Monde)
+	{
+		return;
+	}
+
+	// T016 : un contenant ouvert est vise, l'outil va dedans.
+	if (LacherDansContenantVise(*Outil))
 	{
 		return;
 	}
@@ -547,16 +580,17 @@ void UInventaireComponent::MettreAJourVitesse()
 	 */
 	const float Charge = FMath::Min(GetPoidsTotal() / FMath::Max(PoidsDeReference, 0.1f), 1.0f);
 
-	// T009 / D037 : objet tenu qui ralentit le joueur. Seule la housse le fait, selon la
-	// masse de son contenu (AHousse::GetFacteurVitesse : un corps de 70 kg -> 0,58 par
-	// defaut -> 600 x 0,58 = 348 cm/s sans outil).
+	// T009 / D037 : objet tenu qui ralentit le joueur. Seul un contenant (housse, sac : T016)
+	// le fait, selon la masse de son contenu (UComposantContenant::GetFacteurVitesse : un
+	// corps de 70 kg dans la housse -> 0,58 -> 600 x 0,58 = 348 cm/s sans outil).
 	// Les autres objets tenus ne changent rien (comportement T006 inchange).
 	float FacteurObjetTenu = 1.0f;
 	const UPhysicsHandleComponent* Poignee = GetOwner() ? GetOwner()->FindComponentByClass<UPhysicsHandleComponent>() : nullptr;
 	const UPrimitiveComponent* Tenu = Poignee ? Poignee->GrabbedComponent.Get() : nullptr;
-	if (const AHousse* Housse = Tenu ? Cast<AHousse>(Tenu->GetOwner()) : nullptr)
+	const AActor* ActeurTenu = Tenu ? Tenu->GetOwner() : nullptr;
+	if (const UComposantContenant* Contenant = ActeurTenu ? ActeurTenu->FindComponentByClass<UComposantContenant>() : nullptr)
 	{
-		FacteurObjetTenu = Housse->GetFacteurVitesse();
+		FacteurObjetTenu = Contenant->GetFacteurVitesse();
 	}
 
 	Mouvement->MaxWalkSpeed = VitesseBase * (1.0f - ReductionVitesseMax * Charge) * FacteurObjetTenu;

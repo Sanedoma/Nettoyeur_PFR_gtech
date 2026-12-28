@@ -15,6 +15,7 @@
 #include "Nettoyeur/PreuveNettoyable.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "TimerManager.h"
+#include "ZoneDehors.h"
 
 DEFINE_LOG_CATEGORY(LogMission);
 
@@ -342,10 +343,12 @@ void UMissionSubsystem::LancerRonde()
 		{
 			FaireQuitterMaison();
 		}
+		SignalerRestesDehors(); // apres le depart du joueur : ce qu'il emporte n'est plus la
 		return; // le dernier policier arrive appellera SignalerFinChemin -> TerminerRonde
 	}
 
 	// Niveau sans policier : ronde SIMULEE et immediate (T007), joueur echappe ou non.
+	SignalerRestesDehors();
 	SimulerRonde();
 	TerminerRonde();
 }
@@ -487,6 +490,38 @@ void UMissionSubsystem::ArreterPoliciers()
 		}
 	}
 	PoliciersEnRonde.Reset();
+}
+
+void UMissionSubsystem::SignalerRestesDehors()
+{
+	const UEvidenceSubsystem* Registre = GetWorld() ? GetWorld()->GetSubsystem<UEvidenceSubsystem>() : nullptr;
+	if (!Registre)
+	{
+		return;
+	}
+
+	const APlayerController* Controleur = GetWorld()->GetFirstPlayerController();
+	const AActor* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
+	for (UEvidenceComponent* Preuve : Registre->GetPreuves())
+	{
+		// Acteur a regarder : la preuve, ou le contenant ouvert ou elle est rangee.
+		const AActor* Cible = Preuve && Preuve->PeutEtreVueParPolice() ? Preuve->GetActeurVisible() : nullptr;
+		if (!Cible || EstPreuveEmportee(Preuve) || EstPorteParJoueur(Preuve->GetOwner(), Joueur))
+		{
+			continue;
+		}
+
+		for (TActorIterator<AZoneDehors> It(GetWorld()); It; ++It)
+		{
+			if (It->ContientActeur(Cible) && Preuve->MarquerVueParPolice())
+			{
+				UE_LOG(LogMission, Display, TEXT("Restes dehors : la police trouve %s (%s) dans %s, gravite %.2f."),
+					*Preuve->GetOwner()->GetActorNameOrLabel(), *Preuve->NomAffiche.ToString(),
+					*It->GetActorNameOrLabel(), Preuve->Gravite);
+				break;
+			}
+		}
+	}
 }
 
 void UMissionSubsystem::SimulerRonde()

@@ -1,6 +1,6 @@
 # T016 — Contenants : housse, sacs poubelle, armoire
 
-**Statut :** En cours (démarrée le 2026-12-28)
+**Statut :** C++ terminé (2026-12-28). Prochaine étape : `editeur-contenu`, puis prêt pour QA
 **Agents :** `gameplay-cpp`, puis `editeur-contenu` (Blueprints, types, placement de test), puis `qa`
 **Branche :** `tache/T016-contenants`, depuis `master`
 **Sprint :** 2 — Plus de façons de dissimuler (D042)
@@ -26,7 +26,7 @@ Le joueur peut ranger des preuves ailleurs que dans la housse : dans un **sac po
 | Corps entier (décapité ou démembré compris) | oui, s'il n'est pas cloué | non | non |
 | Parties du corps | oui | oui | oui |
 | Petits objets et outils | non (inchangé) | oui | oui |
-| Limites proposées | aucune (inchangé) | 15 kg, 4 objets, 80 cm | 40 kg, 8 objets, 120 cm |
+| Limites proposées | aucune (inchangé) | 15 kg, 4 objets, 88 cm | 40 kg, 8 objets, 120 cm |
 
 « Petits objets » = tout ce qui se porte (profil Grab) ou se tire (Pull), preuve ou non, et les outils posés. Ni les gants, ni un objet attaché à autre chose. La taille est la plus grande dimension de l'objet, pas de sa boîte dans le monde. Les parties du corps doivent tenir dans le sac : vérifier la taille réelle des bras et des jambes et ajuster.
 
@@ -97,6 +97,68 @@ La vitesse est recalculée dès qu'un élément entre dans un contenant porté o
 - Pas de Python sur les delegates de jeu ; en jeu, `setnopec Classe Propriete Valeur`, jamais `set_editor_property`.
 - Mesures dans un processus de jeu séparé, à 60 images/s fixes ; ronde à vitesse 1.
 - Trois processus de jeu en parallèle au maximum, un seul s'il affiche une image. S'arrêter sous 4 Go libres sur C:.
+
+## Réalisation gameplay-cpp (2026-12-28)
+Code écrit, compilé (0 erreur, 0 avertissement) et essayé en jeu sans image, avec des formes simples du moteur. Détail et mesures : `doc/agents/gameplay-cpp.md`, entrée T016.
+
+### Tranché par l'orchestrateur (2026-12-28) : 1, 2 et 3 acceptés ; 4 noté pour T019
+1. **Taille maximale du sac : 88 cm** au lieu de 80. Une jambe mesure 85 cm. Bras 60 cm, tête 22 cm ; la chaise (90 cm) reste refusée.
+2. **Touche G, ajout non écrit dans la fiche.** Si le joueur vise un contenant ouvert, G range l'outil dedans. Avant, G le posait à 70 cm devant le joueur, et il n'entrait dans le sac que de très près. Refusé, l'outil reste en main.
+3. **Objet refusé dans une zone Dehors, ajout non écrit.** Il tombe sur place. Sans cela, un bras lancé fort traversait la zone et n'était plus jamais vu.
+4. **Une armoire posée sur le trajet du policier l'arrête.** À prévoir pour T019.
+
+### Étapes pour `editeur-contenu`
+**A. Sac.**
+1. Dans `Content/Nettoyeur/`, crée le dossier `Contenants`. Dedans : clic droit → **Classe Blueprint** → **Toutes les classes** → `SacPoubelle` → `BP_SacPoubelle`.
+2. **MeshSac** et **MeshNoeud** : un matériau sombre simple. Ne change ni les formes, ni les échelles, ni la collision.
+3. Clique sur **Contenant** et vérifie : *Masse Max* **15**, *Nombre Max* **4**, *Taille Max* **88**, *Masse Reference* **30**.
+4. **Compiler**, **Enregistrer**.
+
+**B. Armoire.**
+1. Même dossier, même geste avec `Armoire` → `BP_Armoire`.
+2. Les cinq panneaux et les deux portes : un matériau simple, une teinte différente pour les portes. Ne change pas la collision : le code règle celle des portes.
+3. Clique sur **Contenant** et vérifie : *Masse Max* **40**, *Nombre Max* **8**, *Taille Max* **120**, *Sortie* **Devant**.
+4. **Compiler**, **Enregistrer**.
+
+**C. Placement dans `Lvl_FirstPerson`.** L'origine de l'armoire est **au sol**, celle du sac **au milieu**. L'avant de l'armoire est +X.
+- `BP_Armoire` : **-400 / -250 / 200**, rotation **0**.
+- `BP_SacPoubelle` : **-170 / 60 / 235**.
+
+Ce sont les endroits de mes essais. Lance ensuite une ronde sans rien faire : elle doit donner **44** points, sans que le policier soit arrêté. Je ne l'ai pas mesuré avec ces deux objets en place. S'il bute, déplace l'objet et note-le ici.
+
+**D. Écran.** Vérifie que trois lignes tiennent dans le prompt : « Clic droit (maintenir) : Porter », « E : Fermer le sac poubelle », « F : Reprendre (Couteau) ».
+
+Rien à faire dans `BP_Housse`, `IMC_Default`, `WBP_Interaction` ni `L_Maison`.
+
+### Procédure QA
+Console : `Nettoyeur.Contenant` écrit l'état de tous les contenants.
+
+| Vérifier | Attendu |
+|---|---|
+| E sur le sac, sur l'armoire | « Ouvrir » / « Fermer » avec le bon nom ; nœud visible sac fermé ; portes en 0,5 s |
+| Lâcher un bras, un couteau dans le sac ouvert ; G avec le chiffon en le visant | rangés et cachés |
+| Même chose, sac fermé | rien n'entre |
+| Corps, caisse, serpillière dans le sac | « Trop grand » ou « Trop lourd pour le sac », une seule fois par dépôt ; la serpillière reste en main |
+| Un cinquième objet | « Le sac est plein » |
+| Gants, ou sac dans l'armoire | rien, sans message |
+| F, contenant ouvert et visé | le dernier rangé ressort à côté (ou devant l'armoire), pas ravalé ; il se range à nouveau |
+| F au fond d'un angle | « Pas de place pour le ressortir ici », ou une place libre ; jamais dans un mur ni dehors |
+| Outil repris | se ramasse avec F |
+| Porter le sac plein | plus lent ; la vitesse change si un objet entre ou sort |
+| Sac fermé lancé dehors | tout est évacué, empreintes comprises ; le sac disparaît |
+| Sac ouvert / vide dehors | « Ferme le sac d'abord », évacué si on le ferme / « Le sac est vide », il reste |
+| Sac vide marqué d'une empreinte, dehors | évacué |
+| Secouer le sac ouvert | rien ne sort, rien ne coule |
+| S'échapper sac en main | contenu compté « emporté » |
+| Se tenir dans l'encadrement, fermer l'armoire | les portes passent au travers, puis deviennent solides quand on s'écarte |
+| Objet marqué d'une empreinte : ranger, reprendre | l'empreinte disparaît puis revient, avec toutes ses mains |
+| Ronde : preuve dans un contenant fermé / ouvert | non vue / vue |
+| Ronde : housse fermée et pleine dans la maison | vue |
+| Bras lancé fort par une fenêtre | « Il faut un contenant fermé, sinon la police le trouvera » ; il tombe dans la zone ; vu au début de la ronde |
+| Housse : ranger, fuite, secousse, évacuation, corps cloué | comme avant T016 |
+| Sans rien faire, vitesse 1 | **47** dans `L_Maison`, **44** dans `Lvl_FirstPerson` |
+
+**Pas encore testé :** tout le visuel, les vrais Blueprints, les touches physiques, une ronde complète avec l'armoire et le sac placés, une armoire tournée d'un angle quelconque ou redimensionnée. La lampe UV du policier sur un contenant n'a été vérifiée que par la fonction qui décide de ce qu'il voit, pas pendant une ronde.
 
 ## Fil pédagogique
 *(À compléter à la fin de la tâche.)*

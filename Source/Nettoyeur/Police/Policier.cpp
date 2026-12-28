@@ -719,7 +719,8 @@ void APolicier::Regarder()
 	const APawn* Joueur = Controleur ? Controleur->GetPawn() : nullptr;
 
 	// 1. Les preuves. La regle « visible par la police » est celle de la preuve
-	//    (PeutEtreVueParPolice : Active, Directe ou UV sous sa lampe, pas evacuee, pas deja vue) ;
+	//    (PeutEtreVueParPolice : Active, Directe ou UV sous sa lampe, pas evacuee, pas deja vue,
+	//    et T016 : pas dans un sac ou une armoire fermes) ;
 	//    « portee par le joueur » est celle de la mission (EstPorteParJoueur) : ce que
 	//    le joueur porte n'est pas vu a part, c'est le joueur qu'on voit.
 	//    T014 (D046) : a un arret, il eclaire a l'UV et voit aussi les preuves UV.
@@ -736,9 +737,9 @@ void APolicier::Regarder()
 				continue;
 			}
 
-			// Acteur a regarder : la preuve, ou la housse qui la contient (D029).
+			// Acteur a regarder : la preuve, ou le contenant ou elle est rangee (D029, D048).
 			const AActor* Cible = Preuve->GetActeurVisible();
-			// T014 : une preuve UV dans une housse n'est pas eclairee par la lampe.
+			// T014 : une preuve UV dans un contenant n'est pas eclairee par la lampe.
 			const bool bPreuveUV = Preuve->Visibilite == EEvidenceVisibilite::UVSeulement;
 			if (!Cible || (bPreuveUV && Cible != Preuve->GetOwner()))
 			{
