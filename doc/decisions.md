@@ -268,3 +268,14 @@ Règles à trancher au démarrage des tâches, avec une proposition :
 - Les gants se mettent une fois pour toutes, hors de la ceinture. Une mission peut faire commencer le joueur déjà ganté : c'est le cas de `L_Maison` jusqu'à T019, car elle n'a encore ni gants ni lampe UV. (Orchestrateur.)
 
 **Raison :** ce qui est nettoyé ne compte plus, la règle reste claire. Deux nouvelles façons de se trahir suffisent pour ce sprint. Limiter les empreintes évite qu'une partie sans gants soit perdue d'avance.
+
+## D048 — Contenants : housse, sacs poubelle, armoire — 2026-12-28
+**Décision (orchestrateur, dans le cadre de D042 et du plan du Sprint 2 accepté par le développeur) :**
+- Un seul composant de contenant pour la housse, le sac poubelle et l'armoire.
+- Le corps ne va que dans la housse. Ses parties vont aussi dans un sac ou dans l'armoire.
+- Le contenu d'un sac ou d'une armoire **fermé** n'est pas vu par la police. La housse garde la règle de D029 : pleine, elle est toujours vue.
+- Un sac fermé jeté dehors évacue son contenu. F reprend le dernier objet d'un sac ou d'une armoire ouvert.
+- Une preuve visible laissée dans une zone Dehors est **vue d'office au début de la ronde**. Lancer un bras par la fenêtre ne permet plus de le cacher.
+- La mention « jusqu'à T019 » de D047 ne vaut plus : `L_Maison` contient gants et lampe UV depuis la fin de T015, et le joueur commence sans gants.
+
+**Raison :** une housse mortuaire est suspecte par elle-même, un sac poubelle non. Si les restes jetés dehors n'étaient jamais vus, la housse et les sacs seraient inutiles.
